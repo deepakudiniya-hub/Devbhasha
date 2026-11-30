@@ -5,7 +5,6 @@ import java.util.Base64
 import java.util.Properties
 
 plugins {
-  id("org.jetbrains.kotlin.plugin.serialization") version "2.2.10"
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   // alias(libs.plugins.google.devtools.ksp)
@@ -23,29 +22,25 @@ val versionProps = Properties().apply {
     }
 }
 
-val currentVersionCode = (versionProps.getProperty("versionCode")?.toIntOrNull() ?: 3)
-val versionMajor = (versionProps.getProperty("versionMajor")?.toIntOrNull() ?: 3)
+val currentVersionCode = (versionProps.getProperty("versionCode")?.toIntOrNull() ?: 43)
+val versionMajor = (versionProps.getProperty("versionMajor")?.toIntOrNull() ?: 43)
 val versionMinor = (versionProps.getProperty("versionMinor")?.toIntOrNull() ?: 0)
 val versionPatch = (versionProps.getProperty("versionPatch")?.toIntOrNull() ?: 0)
 val currentVersionName = if (versionPatch > 0) "$versionMajor.$versionMinor.$versionPatch" else "$versionMajor.$versionMinor"
 
-val localPropsFile = rootProject.file("local.properties")
-val localProps = Properties().apply {
-    if (localPropsFile.exists()) {
-        FileInputStream(localPropsFile).use { load(it) }
-    }
+val rootDebugKeystore = file("${rootDir}/debug.keystore")
+val rootDebugKeystoreB64 = file("${rootDir}/debug.keystore.base64")
+if (!rootDebugKeystore.exists() && rootDebugKeystoreB64.exists()) {
+    rootDebugKeystore.writeBytes(
+        Base64.getDecoder().decode(rootDebugKeystoreB64.readText().replace("\\s".toRegex(), ""))
+    )
 }
 
-fun getSigningProp(key: String): String? {
-    return System.getenv(key) ?: localProps.getProperty(key)
+val aoslJni by configurations.creating {
+    isTransitive = false
 }
 
-val ksPath = getSigningProp("DEVBHASHA_KEYSTORE_PATH")
-val ksPassword = getSigningProp("DEVBHASHA_KEYSTORE_PASSWORD")
-val kAlias = getSigningProp("DEVBHASHA_KEY_ALIAS")
-val kPassword = getSigningProp("DEVBHASHA_KEY_PASSWORD")
-
-val hasReleaseSigning = !ksPath.isNullOrBlank() && !ksPassword.isNullOrBlank() && !kAlias.isNullOrBlank() && !kPassword.isNullOrBlank()
+val extractedAoslJniDir = file("build/generated/aoslJniLibs")
 
 android {
   namespace = "com.example"
@@ -55,22 +50,51 @@ android {
     applicationId = "com.aistudio.devbhasha.kxmpzq"
     minSdk = 24
     targetSdk = 36
-    versionCode = currentVersionCode
-    versionName = currentVersionName
+    versionCode = 43
+    versionName = "43.0.1"
     
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
   signingConfigs {
+    val defaultDebug = getByName("debug")
+    val releaseStorePath = System.getenv("KEYSTORE_PATH")
+      ?: System.getenv("DEVBHASHA_KEYSTORE_PATH")
+      ?: (project.findProperty("DEVBHASHA_KEYSTORE_PATH") as? String)
+    val releaseStorePwd = System.getenv("STORE_PASSWORD")
+      ?: System.getenv("DEVBHASHA_KEYSTORE_PASSWORD")
+      ?: (project.findProperty("DEVBHASHA_KEYSTORE_PASSWORD") as? String)
+    val configuredKeyAlias = (System.getenv("KEY_ALIAS")
+      ?: System.getenv("DEVBHASHA_KEY_ALIAS")
+      ?: (project.findProperty("DEVBHASHA_KEY_ALIAS") as? String))
+      ?.takeIf { it.isNotBlank() }
+    val releaseKeyPwd = System.getenv("KEY_PASSWORD")
+      ?: System.getenv("DEVBHASHA_KEY_PASSWORD")
+      ?: (project.findProperty("DEVBHASHA_KEY_PASSWORD") as? String)
+
     create("release") {
-      if (hasReleaseSigning) {
-        storeFile = file(ksPath!!)
-        storePassword = ksPassword
-        keyAlias = kAlias
-        keyPassword = kPassword
+      val customKeystore = releaseStorePath?.takeIf { it.isNotBlank() }?.let { file(it) }
+      if (customKeystore != null && customKeystore.exists() &&
+        !releaseStorePwd.isNullOrBlank() &&
+        !releaseKeyPwd.isNullOrBlank()
+      ) {
+        storeFile = customKeystore
+        storePassword = releaseStorePwd
+        keyAlias = configuredKeyAlias ?: "upload"
+        keyPassword = releaseKeyPwd
+      } else {
+        storeFile = if (rootDebugKeystore.exists()) rootDebugKeystore else defaultDebug.storeFile
+        storePassword = defaultDebug.storePassword
+        keyAlias = defaultDebug.keyAlias
+        keyPassword = defaultDebug.keyPassword
       }
     }
-
+    create("debugConfig") {
+      storeFile = if (rootDebugKeystore.exists()) rootDebugKeystore else defaultDebug.storeFile
+      storePassword = defaultDebug.storePassword
+      keyAlias = defaultDebug.keyAlias
+      keyPassword = defaultDebug.keyPassword
+    }
   }
 
   buildTypes {
@@ -78,23 +102,34 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       isCrunchPngs = false
-      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      if (hasReleaseSigning) {
-        signingConfig = signingConfigs.getByName("release")
+      ndk {
+        abiFilters += listOf("arm64-v8a", "armeabi-v7a")
       }
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      signingConfig = signingConfigs.getByName("release")
       
       // Additional R8 configuration for better stability
       matchingFallbacks += listOf("release")
 
       configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
-        mappingFileUploadEnabled = true
+        mappingFileUploadEnabled = false
       }
     }
     debug {
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = signingConfigs.getByName("debugConfig")
       configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
         mappingFileUploadEnabled = false
       }
+    }
+  }
+  packaging {
+    jniLibs {
+      excludes += listOf("**/libagora-ffmpeg.so")
+    }
+  }
+  sourceSets {
+    getByName("main") {
+      jniLibs.directories.add("build/generated/aoslJniLibs")
     }
   }
   compileOptions {
@@ -144,14 +179,15 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
-  implementation(libs.androidx.navigation.compose)
+  // implementation(libs.androidx.navigation.compose)
   // implementation(libs.androidx.room.ktx)
   // implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
+  implementation(libs.lottie.compose)
   // Retrofit / OkHttp now resolved from the version catalog only (single source of truth)
-  implementation(libs.converter.kotlinx.serialization)
-  implementation(libs.kotlinx.serialization.json)
-  implementation(libs.converter.moshi)
+  // implementation(libs.converter.kotlinx.serialization)
+  // implementation(libs.kotlinx.serialization.json)
+  // implementation(libs.converter.moshi)
   implementation(libs.converter.gson)
 
   // Razorpay Checkout SDK
@@ -165,11 +201,12 @@ dependencies {
   implementation(libs.agora.voice) {
     exclude(group = "io.agora.infra", module = "aosl")
   }
+  aoslJni("io.agora.infra:aosl:1.2.13@aar")
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.kotlinx.coroutines.play.services)
   implementation(libs.logging.interceptor)
-  implementation(libs.moshi.kotlin)
+  // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
@@ -180,12 +217,14 @@ dependencies {
   implementation(libs.firebase.auth)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.messaging)
-  implementation(libs.firebase.ai)
+  // implementation(libs.firebase.ai)
   implementation(libs.firebase.functions)
   implementation(libs.firebase.analytics)
   implementation(libs.firebase.crashlytics)
+  implementation(libs.firebase.config)
+  implementation(libs.firebase.perf)
   implementation(libs.firebase.storage)
-  implementation(libs.facebook.login)
+  // implementation(libs.facebook.login)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
@@ -204,6 +243,48 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   // "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
+}
+
+abstract class ExtractAoslJniTask : DefaultTask() {
+  @get:org.gradle.api.tasks.InputFiles
+  @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.NONE)
+  abstract val aarFiles: org.gradle.api.file.ConfigurableFileCollection
+
+  @get:org.gradle.api.tasks.OutputDirectory
+  abstract val outputDir: org.gradle.api.file.DirectoryProperty
+
+  @get:javax.inject.Inject
+  abstract val archiveOps: org.gradle.api.file.ArchiveOperations
+
+  @get:javax.inject.Inject
+  abstract val fsOps: org.gradle.api.file.FileSystemOperations
+
+  @org.gradle.api.tasks.TaskAction
+  fun extract() {
+    val archiveOperations = archiveOps
+    val targetDir = outputDir.get().asFile
+    fsOps.sync {
+      aarFiles.files.forEach { aar ->
+        from(archiveOperations.zipTree(aar)) {
+          include("jni/**/libaosl.so")
+          eachFile {
+            relativePath = RelativePath(true, *relativePath.segments.drop(1).toTypedArray())
+          }
+          includeEmptyDirs = false
+        }
+      }
+      into(targetDir)
+    }
+  }
+}
+
+val extractAoslJniLibs = tasks.register<ExtractAoslJniTask>("extractAoslJniLibs") {
+  aarFiles.from(aoslJni)
+  outputDir.set(layout.projectDirectory.dir("build/generated/aoslJniLibs"))
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+  dependsOn(extractAoslJniLibs)
 }
 
 // Tasks to automatically bump version in version.properties
@@ -232,4 +313,68 @@ tasks.register("incrementVersionMinor") {
     FileOutputStream(versionPropsFile).use { versionProps.store(it, "Updated by incrementVersionMinor task") }
     println("Updated version: versionCode=$nextCode, versionName=$versionMajor.$nextMinor")
   }
+}
+
+abstract class VerifyReleaseFirebaseIntegrationTask : DefaultTask() {
+  @get:org.gradle.api.tasks.Input
+  abstract val resolvedCoordinates: org.gradle.api.provider.SetProperty<String>
+
+  @get:org.gradle.api.tasks.Input
+  abstract val expectedAppId: org.gradle.api.provider.Property<String>
+
+  @get:org.gradle.api.tasks.InputFile
+  @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.NONE)
+  abstract val googleServicesJson: org.gradle.api.file.RegularFileProperty
+
+  @org.gradle.api.tasks.TaskAction
+  fun verify() {
+    val coords = resolvedCoordinates.get()
+    val requiredSdks = listOf(
+      "com.google.firebase:firebase-crashlytics",
+      "com.google.firebase:firebase-analytics",
+      "com.google.firebase:firebase-perf"
+    )
+
+    println("=== Release Firebase Integration Verification ===")
+    val missing = mutableListOf<String>()
+    for (sdk in requiredSdks) {
+      val match = coords.firstOrNull { it.startsWith("$sdk:") }
+      if (match != null) {
+        println("  [OK] Resolved in releaseRuntimeClasspath: $match")
+      } else {
+        println("  [MISSING] Not found in releaseRuntimeClasspath: $sdk")
+        missing.add(sdk)
+      }
+    }
+
+    val gsFile = googleServicesJson.get().asFile
+    val appId = expectedAppId.get()
+    if (!gsFile.exists() || !gsFile.readText().contains("\"package_name\": \"$appId\"")) {
+      throw GradleException("google-services.json is missing or does not contain package_name '$appId'.")
+    }
+    println("  [OK] google-services.json verified for package: $appId")
+
+    if (missing.isNotEmpty()) {
+      throw GradleException("Missing required Firebase SDKs in releaseRuntimeClasspath: ${missing.joinToString(", ")}")
+    }
+    println("SUCCESS: Firebase Crashlytics, Analytics, and Performance Monitoring are integrated in the release variant.")
+  }
+}
+
+tasks.register<VerifyReleaseFirebaseIntegrationTask>("verifyReleaseFirebaseIntegration") {
+  group = "verification"
+  description = "Verifies that Firebase Crashlytics, Analytics, and Performance Monitoring are integrated into the release build variant."
+  dependsOn("processReleaseGoogleServices", "injectCrashlyticsMappingFileIdRelease")
+
+  val releaseRuntime = configurations.named("releaseRuntimeClasspath")
+  resolvedCoordinates.set(
+    releaseRuntime.map { cfg ->
+      cfg.incoming.resolutionResult.allComponents.mapNotNull { component ->
+        val id = component.moduleVersion
+        if (id != null) "${id.group}:${id.name}:${id.version}" else null
+      }.toSet()
+    }
+  )
+  expectedAppId.set(android.defaultConfig.applicationId ?: "com.aistudio.devbhasha.kxmpzq")
+  googleServicesJson.set(layout.projectDirectory.file("google-services.json"))
 }

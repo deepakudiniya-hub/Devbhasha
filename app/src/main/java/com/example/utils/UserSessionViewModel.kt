@@ -38,6 +38,6 @@ class UserSessionViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     companion object {
-        val globalAvatarIdFlow = MutableStateFlow("avatar_01")
+        val globalAvatarIdFlow = MutableStateFlow("")
     }
 }

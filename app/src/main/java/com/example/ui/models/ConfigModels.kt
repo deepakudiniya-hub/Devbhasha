@@ -1,7 +1,14 @@
 package com.example.ui.models
 
-import com.google.firebase.Timestamp
+import android.content.Context
+import androidx.annotation.Keep
+import com.example.security.AppCheckInitializer
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import com.google.firebase.firestore.IgnoreExtraProperties
 
+@Keep
+@IgnoreExtraProperties
 data class AppConfig(
     val maintenanceMode: Boolean = false,
     val minVersionCodeSeeker: Int = 0,
@@ -9,14 +16,25 @@ data class AppConfig(
     val supportCall: String = "",
     val supportWhatsapp: String = "",
     val supportEmail: String = ""
-)
+) {
+    companion object {
+        /**
+         * Ensures Firebase App Check is installed with Play Integrity (release) or Debug provider.
+         */
+        fun initializeAppCheck(context: Context) {
+            AppCheckInitializer.configureAppCheck(context)
+        }
 
-data class Banner(
-    val id: String = "",
-    val imageUrl: String = "",
-    val link: String = "",
-    val order: Int = 0,
-    val active: Boolean = true,
-    val startAt: Timestamp? = null,
-    val endAt: Timestamp? = null
-)
+        /**
+         * Directly installs the Play Integrity App Check provider factory on the shared FirebaseAppCheck instance.
+         */
+        fun installPlayIntegrityProvider() {
+            val firebaseAppCheck = FirebaseAppCheck.getInstance()
+            firebaseAppCheck.setTokenAutoRefreshEnabled(true)
+            firebaseAppCheck.installAppCheckProviderFactory(
+                PlayIntegrityAppCheckProviderFactory.getInstance(),
+                true
+            )
+        }
+    }
+}

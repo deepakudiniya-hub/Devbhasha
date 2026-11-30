@@ -14,7 +14,7 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "de
 class ThemePreferencesManager(private val context: Context) {
     companion object {
         private val DARK_MODE_KEY = booleanPreferencesKey("dark_mode_enabled")
-        
+
         @Volatile
         private var INSTANCE: ThemePreferencesManager? = null
 
@@ -34,5 +34,15 @@ class ThemePreferencesManager(private val context: Context) {
         context.dataStore.edit { preferences ->
             preferences[DARK_MODE_KEY] = enabled
         }
+    }
+
+    suspend fun toggleDarkMode(): Boolean {
+        var newMode = false
+        context.dataStore.edit { preferences ->
+            val current = preferences[DARK_MODE_KEY] ?: false
+            newMode = !current
+            preferences[DARK_MODE_KEY] = newMode
+        }
+        return newMode
     }
 }

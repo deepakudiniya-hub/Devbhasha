@@ -60,12 +60,12 @@ data class SpiritualCategoryItem(
 
 val SPIRITUAL_CATEGORIES = listOf(
     SpiritualCategoryItem(
-        id = "kundli",
-        nameHi = "कुंडली विश्लेषण एवं मिलान",
-        nameEn = "Kundli Matching & Analysis",
-        subtitleHi = "ग्रह दोष, दशा एवं लग्न विचार",
-        subtitleEn = "Planetary placements, Dasha & Muhurat",
-        targetView = "kundli",
+        id = "seekerDetails",
+        nameHi = "साधक विवरण विश्लेषण",
+        nameEn = "Seeker Details Analysis",
+        subtitleHi = "आध्यात्मिक मार्ग व मार्गदर्शन",
+        subtitleEn = "Spiritual path, guidance & details",
+        targetView = "seekerDetails",
         iconType = "psychology"
     ),
     SpiritualCategoryItem(
@@ -261,7 +261,7 @@ fun VedicAnimatedSearchBar(
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(
                                     onClick = { onSearchQueryChange("") },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Close,
@@ -279,11 +279,11 @@ fun VedicAnimatedSearchBar(
                                         onFocusChange(false)
                                         focusManager.clearFocus()
                                     },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(32.dp)
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 ) {
                                     Text(
-                                        text = if (isHindi) "रद्द" else "Done",
+                                        text = if (isHindi) "पूर्ण" else "Done",
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             color = SaffronPrimary,
                                             fontWeight = FontWeight.SemiBold
@@ -342,9 +342,9 @@ fun VedicAnimatedSearchBar(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         val suggestions = listOf(
-                            "ज्योतिष परामर्श",
+                            "आध्यात्मिक परामर्श",
                             "स्वप्न विचार",
-                            "कुंडली मिलान",
+                            "मार्गदर्शन मिलान",
                             "पारिवारिक समस्या",
                             "स्वास्थ्य"
                         )
@@ -433,19 +433,17 @@ fun VedicAnimatedSearchBar(
                                             .padding(10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .background(SaffronContainer, CircleShape),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = if (isHindi) sadhak.initialHi else sadhak.initialEn,
-                                                fontWeight = FontWeight.Bold,
-                                                color = SaffronPrimary,
-                                                fontSize = 13.sp
-                                            )
-                                        }
+                                        SadhakAvatar(
+                                            sadhak = sadhak,
+                                            isHindi = isHindi,
+                                            size = 36.dp,
+                                            borderColor = null,
+                                            borderWidth = 0.dp,
+                                            backgroundColor = SaffronContainer,
+                                            initialTextColor = SaffronPrimary,
+                                            initialFontSize = 13.sp,
+                                            showOnlineBadge = false
+                                        )
 
                                         Spacer(modifier = Modifier.width(10.dp))
 

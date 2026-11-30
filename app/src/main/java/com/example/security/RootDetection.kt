@@ -80,7 +80,7 @@ object RootDetection {
      * Fast synchronous check to determine if the device is rooted.
      */
     fun isRooted(context: Context): Boolean {
-        if (simulateCompromisedForTesting) return true
+        if (BuildConfig.DEBUG && simulateCompromisedForTesting) return true
         return checkSuBinary() || checkTestKeys() || checkRootPackages(context) || checkDangerousProps() || checkBusyBox()
     }
 
@@ -88,7 +88,7 @@ object RootDetection {
      * Fast synchronous check to determine if the device is running in an emulator.
      */
     fun isEmulator(): Boolean {
-        if (simulateCompromisedForTesting) return true
+        if (BuildConfig.DEBUG && simulateCompromisedForTesting) return true
         return checkEmulatorProps() || checkQemuPipes()
     }
 
@@ -96,7 +96,7 @@ object RootDetection {
      * Determines whether wallet access should be restricted based on device integrity.
      */
     fun isWalletRestricted(context: Context): Boolean {
-        if (simulateCompromisedForTesting) return true
+        if (BuildConfig.DEBUG && simulateCompromisedForTesting) return true
 
         val rooted = isRooted(context)
         val emulator = isEmulator()

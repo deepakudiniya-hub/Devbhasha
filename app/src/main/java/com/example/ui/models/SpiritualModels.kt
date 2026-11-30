@@ -1,19 +1,9 @@
 package com.example.ui.models
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import java.text.SimpleDateFormat
-import java.util.*
-import com.example.ui.theme.SaffronPrimary
-
-enum class BottomNavTab(val labelHi: String, val labelEn: String) {
-    HOME("होम", "Home"),
-    CHAT("चैट", "Chat"),
-    CALL("कॉल", "Call"),
-    REMEDY("उपाय", "Remedy"),
-    PROFILE("प्रोफ़ाइल", "Profile"),
-    SADHAK("Sadhak", "Sadhak")
-}
+import java.util.Date
+import java.util.Locale
 
 enum class AppLanguage {
     HINDI, ENGLISH, HINGLISH, SANSKRIT;
@@ -36,265 +26,6 @@ enum class AppLanguage {
     }
 }
 
-data class CircleCategoryItem(
-    val id: String,
-    val titleHi: String,
-    val titleEn: String,
-    val symbol: String = "🪔",
-    val icon: ImageVector? = null,
-    val primaryColor: Color = SaffronPrimary,
-    val softBgColor: Color = Color(0xFFFAFAFA),
-    val borderColor: Color = Color(0xFFEFEFEF)
-)
-
-val DEFAULT_CIRCLE_CATEGORIES = listOf(
-    CircleCategoryItem(
-        id = "family_problems",
-        titleHi = "पारिवारिक समस्या",
-        titleEn = "Family Problems",
-        symbol = "",
-        primaryColor = SaffronPrimary,
-        softBgColor = Color(0xFFFAFAFA),
-        borderColor = Color(0xFFEFEFEF)
-    ),
-    CircleCategoryItem(
-        id = "upanishad",
-        titleHi = "उपनिषद सार",
-        titleEn = "Upanishad Essence",
-        symbol = "",
-        primaryColor = Color(0xFFE11D48),
-        softBgColor = Color(0xFFFEE2E2),
-        borderColor = Color(0xFFFECDD3)
-    ),
-    CircleCategoryItem(
-        id = "chat_astrologer",
-        titleHi = "Sadhak चैट",
-        titleEn = "Chat",
-        symbol = "",
-        primaryColor = Color(0xFF0284C7),
-        softBgColor = Color(0xFFE0F2FE),
-        borderColor = Color(0xFFBAE6FD)
-    ),
-    CircleCategoryItem(
-        id = "call_astrologer",
-        titleHi = "Sadhak कॉल",
-        titleEn = "Call",
-        symbol = "",
-        primaryColor = Color(0xFF16A34A),
-        softBgColor = Color(0xFFDCFCE7),
-        borderColor = Color(0xFFBBF7D0)
-    ),
-    CircleCategoryItem(
-        id = "pooja",
-        titleHi = "पूजा-पाठ",
-        titleEn = "Pooja",
-        symbol = "",
-        primaryColor = SaffronPrimary,
-        softBgColor = Color(0xFFFAFAFA),
-        borderColor = Color(0xFFEFEFEF)
-    ),
-    CircleCategoryItem(
-        id = "dream",
-        titleHi = "स्वप्न विचार",
-        titleEn = "Dreams",
-        symbol = "",
-        primaryColor = Color(0xFF9333EA),
-        softBgColor = Color(0xFFF3E8FF),
-        borderColor = Color(0xFFE9D5FF)
-    ),
-    CircleCategoryItem(
-        id = "vastu",
-        titleHi = "वास्तु",
-        titleEn = "Vastu",
-        symbol = "",
-        primaryColor = Color(0xFF2563EB),
-        softBgColor = Color(0xFFEFF6FF),
-        borderColor = Color(0xFFBFDBFE)
-    ),
-    CircleCategoryItem(
-        id = "mantra",
-        titleHi = "मंत्र जप",
-        titleEn = "Mantra Jap",
-        symbol = "",
-        primaryColor = SaffronPrimary,
-        softBgColor = Color(0xFFFAFAFA),
-        borderColor = Color(0xFFEFEFEF)
-    )
-)
-
-data class RashiHoroscope(
-    val id: String,
-    val nameHi: String,
-    val nameEn: String,
-    val dates: String,
-    val symbol: String,
-    val rulingPlanet: String,
-    val luckyColor: String,
-    val luckyNumber: Int,
-    val rating: String,
-    val predictionHi: String,
-    val predictionEn: String
-)
-
-val DEFAULT_RASHIS = listOf(
-    RashiHoroscope(
-        id = "mesh",
-        nameHi = "मेष",
-        nameEn = "Aries",
-        dates = "21 मार्च - 19 अप्रैल",
-        symbol = "ARI",
-        rulingPlanet = "मंगल",
-        luckyColor = "लाल (Red)",
-        luckyNumber = 9,
-        rating = "4.5 / 5",
-        predictionHi = "आज आपके पराक्रम और आत्मविश्वास में वृद्धि होगी। कार्यक्षेत्र में नए अवसर मिलेंगे। पारिवारिक सहयोग से मानसिक शांति मिलेगी।",
-        predictionEn = "Today your courage and confidence will increase. New opportunities in career. Family will provide peace and support."
-    ),
-    RashiHoroscope(
-        id = "vrishabh",
-        nameHi = "वृषभ",
-        nameEn = "Taurus",
-        dates = "20 अप्रैल - 20 मई",
-        symbol = "TAU",
-        rulingPlanet = "शुक्र",
-        luckyColor = "सफेद (White)",
-        luckyNumber = 6,
-        rating = "4.8 / 5",
-        predictionHi = "आर्थिक दृष्टि से आज का दिन शुभ रहेगा। अटके हुए धन की प्राप्ति संभव है। कला व रचनात्मक कार्यों में सफलता मिलेगी।",
-        predictionEn = "Financially favorable day. Recovery of stalled funds is possible. Success in artistic and creative endeavors."
-    ),
-    RashiHoroscope(
-        id = "mithun",
-        nameHi = "मिथुन",
-        nameEn = "Gemini",
-        dates = "21 मई - 20 जून",
-        symbol = "GEM",
-        rulingPlanet = "बुध",
-        luckyColor = "हरा (Green)",
-        luckyNumber = 5,
-        rating = "4.2 / 5",
-        predictionHi = "संचार कौशल से लाभ होगा। मित्रों और सहकर्मियों का साथ मिलेगा। नए व्यापारिक संपर्क स्थापित होंगे।",
-        predictionEn = "Communication skills will bring success. Support from friends and colleagues. New business contacts will form."
-    ),
-    RashiHoroscope(
-        id = "kark",
-        nameHi = "कर्क",
-        nameEn = "Cancer",
-        dates = "21 जून - 22 जुलाई",
-        symbol = "CAN",
-        rulingPlanet = "चंद्र",
-        luckyColor = "दूधिया सफेद (Pearl)",
-        luckyNumber = 2,
-        rating = "4.7 / 5",
-        predictionHi = "आध्यात्मिक चिंतन में मन लगेगा। माता के स्वास्थ्य में सुधार होगा। घर में सकारात्मक ऊर्जा का संचार रहेगा।",
-        predictionEn = "Inclination towards spirituality. Improvement in mother's health. Positive energy in household."
-    ),
-    RashiHoroscope(
-        id = "singh",
-        nameHi = "सिंह",
-        nameEn = "Leo",
-        dates = "23 जुलाई - 22 अगस्त",
-        symbol = "LEO",
-        rulingPlanet = "सूर्य",
-        luckyColor = "सुनहरा (Golden)",
-        luckyNumber = 1,
-        rating = "4.9 / 5",
-        predictionHi = "सूर्य देव की कृपा से समाज में मान-सम्मान बढ़ेगा। नेतृत्व क्षमता की सराहना होगी। राजकीय कार्यों में सफलता निश्चित है।",
-        predictionEn = "Surya Dev's blessings will bring high respect in society. Leadership recognized. Success in administrative work."
-    ),
-    RashiHoroscope(
-        id = "kanya",
-        nameHi = "कन्या",
-        nameEn = "Virgo",
-        dates = "23 अगस्त - 22 सितंबर",
-        symbol = "VIR",
-        rulingPlanet = "बुध",
-        luckyColor = "हल्का हरा (Emerald)",
-        luckyNumber = 5,
-        rating = "4.3 / 5",
-        predictionHi = "बुद्धि और विवेक से सभी जटिल समस्याएं सुलझेंगी। स्वास्थ्य के प्रति सतर्क रहें। नए ज्ञान के प्रति रुचि बढ़ेगी।",
-        predictionEn = "Intellect and wisdom will resolve complex problems. Stay alert about diet. Interest in new studies."
-    ),
-    RashiHoroscope(
-        id = "tula",
-        nameHi = "तुला",
-        nameEn = "Libra",
-        dates = "23 सितंबर - 22 अक्टूबर",
-        symbol = "LIB",
-        rulingPlanet = "शुक्र",
-        luckyColor = "गुलाबी (Pink)",
-        luckyNumber = 7,
-        rating = "4.6 / 5",
-        predictionHi = "दांपत्य जीवन में मधुरता आएगी। साझेदारी के व्यापार में लाभ होगा। सौंदर्य व वस्त्रों की खरीदारी के योग हैं।",
-        predictionEn = "Harmony in marital life. Profits in partnerships. Good time for buying clothes and jewelry."
-    ),
-    RashiHoroscope(
-        id = "vrishchik",
-        nameHi = "वृश्चिक",
-        nameEn = "Scorpio",
-        dates = "23 अक्टूबर - 21 नवंबर",
-        symbol = "SCO",
-        rulingPlanet = "मंगल",
-        luckyColor = "गहरा लाल (Maroon)",
-        luckyNumber = 9,
-        rating = "4.4 / 5",
-        predictionHi = "गूढ़ ज्ञान व साधना में प्रगति होगी। गुप्त शत्रुओं पर विजय प्राप्त होगी। आकस्मिक लाभ के शुभ योग हैं।",
-        predictionEn = "Progress in deep spiritual knowledge. Victory over adversaries. Auspicious signs of sudden gain."
-    ),
-    RashiHoroscope(
-        id = "dhanu",
-        nameHi = "धनु",
-        nameEn = "Sagittarius",
-        dates = "22 नवंबर - 21 दिसंबर",
-        symbol = "SAG",
-        rulingPlanet = "बृहस्पति (गुरु)",
-        luckyColor = "पीला (Yellow)",
-        luckyNumber = 3,
-        rating = "4.9 / 5",
-        predictionHi = "गुरु कृपा से भाग्य चमकेगा। धार्मिक यात्रा या तीर्थाटन का योग बन सकता है। उच्च अध्ययन में सफलता मिलेगी।",
-        predictionEn = "Guru blessings bring auspicious fortune. Divine pilgrimage trip indicated. Excellence in higher studies."
-    ),
-    RashiHoroscope(
-        id = "makar",
-        nameHi = "मकर",
-        nameEn = "Capricorn",
-        dates = "22 दिसंबर - 19 जनवरी",
-        symbol = "CAP",
-        rulingPlanet = "शनि",
-        luckyColor = "नीला (Blue)",
-        luckyNumber = 8,
-        rating = "4.2 / 5",
-        predictionHi = "कठिन परिश्रम का पूरा फल मिलेगा। पैतृक संपत्ति से जुड़े मामलों में राहत। कर्मठता से अधिकारी प्रसन्न होंगे।",
-        predictionEn = "Hard work pays full dividends. Relief in ancestral property matters. Seniors impressed by diligence."
-    ),
-    RashiHoroscope(
-        id = "kumbh",
-        nameHi = "कुंभ",
-        nameEn = "Aquarius",
-        dates = "20 जनवरी - 18 फरवरी",
-        symbol = "AQU",
-        rulingPlanet = "शनि",
-        luckyColor = "आसमानी (Sky Blue)",
-        luckyNumber = 4,
-        rating = "4.5 / 5",
-        predictionHi = "नवाचार और समाज सेवा के कार्यों में मन लगेगा। मित्रों का सहयोग आर्थिक लाभ कराएगा। आध्यात्मिक चेतना जागेगी।",
-        predictionEn = "Innovative thinking and public welfare. Friendly cooperation brings financial progress."
-    ),
-    RashiHoroscope(
-        id = "meen",
-        nameHi = "मीन",
-        nameEn = "Pisces",
-        dates = "19 फरवरी - 20 मार्च",
-        symbol = "PIS",
-        rulingPlanet = "बृहस्पति (गुरु)",
-        luckyColor = "सुनहरा पीला (Golden)",
-        luckyNumber = 3,
-        rating = "4.8 / 5",
-        predictionHi = "अंतर्ज्ञान बहुत तीव्र रहेगा। ईश्वर आराधना में परम शांति की अनुभूति होगी। संतान पक्ष से शुभ समाचार मिलेगा।",
-        predictionEn = "Strong intuition and inner peace through worship. Joyous news regarding children."
-    )
-)
-
 data class SadhakItem(
     val id: String = "",
     val nameHi: String = "",
@@ -313,30 +44,18 @@ data class SadhakItem(
     val phone: String = "",
     val chatPricePerMin: Int = 0,
     val callPricePerMin: Int = 0,
-    val sessionPrice30Min: Int = 0
+    val sessionPrice30Min: Int = 0,
+    val photoUrl: String = ""
 ) {
     fun getAvatarRes(): Int {
         val hash = if (id.isNotBlank()) Math.abs(id.hashCode()) else Math.abs(nameHi.hashCode())
         val index = (hash % 15) + 1
-        val avatarId = String.format(java.util.Locale.US, "avatar_%02d", index)
+        val avatarId = String.format(Locale.US, "avatar_%02d", index)
         return getAvatarDrawableRes(avatarId)
     }
 }
 
 typealias Sadhak = SadhakItem
-
-
-
-data class DreamMeaningItem(
-    val queryKey: String,
-    val titleHi: String,
-    val titleEn: String,
-    val isAuspicious: Boolean, // शुभ या अशुभ
-    val meaningHi: String,
-    val meaningEn: String,
-    val remedyHi: String,
-    val remedyEn: String
-)
 
 data class Seeker(
     val id: String = "",
@@ -349,7 +68,7 @@ data class Seeker(
 
 fun Seeker.toSadhakItem(): SadhakItem {
     val displayName = if (name.isNotBlank()) name else "Vedic Sadhak"
-    val displayRating = if (rating > 0.0) String.format(java.util.Locale.US, "%.1f", rating) else "5.0"
+    val displayRating = if (rating > 0.0) String.format(Locale.US, "%.1f", rating) else "5.0"
     val displayTitle = if (status.isNotBlank()) status else "Vedic Guidance"
     val checkOnline = isOnline ||
         status.equals("online", ignoreCase = true) ||
@@ -421,17 +140,13 @@ val ALL_AVATAR_OPTIONS = listOf(
 )
 
 fun getAvatarById(id: String): AvatarOption {
-    return ALL_AVATAR_OPTIONS.find { it.id == id } 
+    return ALL_AVATAR_OPTIONS.find { it.id == id }
         ?: ALL_AVATAR_OPTIONS.first()
 }
 
 fun getAvatarDrawableRes(id: String): Int {
     return getAvatarById(id).drawableRes
 }
-
-// -------------------------------------------------------------
-// Bento Editorial Models (Dream Journal, Remedy Shop, Wallet Activity)
-// -------------------------------------------------------------
 
 data class DreamJournalEntry(
     val id: String,
@@ -485,8 +200,6 @@ data class DreamJournalEntry(
     }
 }
 
-
-
 data class RemedyProductItem(
     val id: String,
     val name: String,
@@ -499,15 +212,6 @@ data class RemedyProductItem(
     val themeGradientEnd: Color = Color(0xFFDCBD85)
 )
 
-
-data class UserProfile(
-    val authUid: String = "",
-    val displayName: String = "",
-    val email: String = "",
-    val role: String = "user",
-    val createdAt: Long = System.currentTimeMillis()
-)
-
 data class WalletTransaction(
     val id: String,
     val title: String,
@@ -517,6 +221,3 @@ data class WalletTransaction(
     val timestamp: Long = System.currentTimeMillis(),
     val status: String = "success" // "success" or "failed"
 )
-
-
-

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.models.ALL_AVATAR_OPTIONS
 import com.example.ui.models.AVATAR_PACKAGES
@@ -123,7 +124,7 @@ fun BentoEditorialRechargeSheet(
                     color = InkSoft
                 )
                 Text(
-                    text = currentBalance?.let { "₹${it.toInt()}" } ?: "₹0",
+                    text = currentBalance?.let { "₹${it.toInt()}" } ?: "—",
                     fontFamily = AppFontFamily,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -226,10 +227,10 @@ fun BentoEditorialRechargeSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(999.dp))
-                    .clickable { onConfirmRecharge(selectedAmount * 2) }
+                    .clickable { onConfirmRecharge(selectedAmount) }
             ) {
                 Text(
-                    text = if (language == "hi") "भुगतान करें ₹$selectedAmount और पाएं ₹${selectedAmount * 2}" else "Pay ₹$selectedAmount & Get ₹${selectedAmount * 2}",
+                    text = if (language == "hi") "भुगतान करें ₹$selectedAmount" else "Proceed to Pay ₹$selectedAmount",
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
@@ -258,24 +259,22 @@ fun BentoEditorialProfileSheet(
     onHelpClick: () -> Unit,
     onLogoutClick: () -> Unit
 ) {
-    val isEn = language == "en"
+    val isEn = language != "hi"
     val isHi = language == "hi"
-    val isHing = language == "hinglish"
     
     val langLabel = when(language) {
         "hi" -> "भाषा · हिंदी"
-        "hinglish" -> "Language · Hinglish"
         else -> "Language · English"
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = PaperBg,
+        containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = {
             Surface(
                 shape = RoundedCornerShape(2.dp),
-                color = EditorialLineStrong,
+                color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier
                     .padding(top = 12.dp, bottom = 8.dp)
                     .size(width = 36.dp, height = 4.dp)
@@ -285,7 +284,12 @@ fun BentoEditorialProfileSheet(
         val context = LocalContext.current
         val haptic = LocalHapticFeedback.current
         val userSession = remember { UserSession(context) }
-        var currentAvatarId by remember { mutableStateOf(userSession.getAvatarId()) }
+        val isAuthenticated = userSession.isAuthenticatedUser()
+        val globalAvatarId by com.example.utils.UserSessionViewModel.globalAvatarIdFlow.collectAsState()
+        var currentAvatarId by remember(globalAvatarId, isAuthenticated) {
+            mutableStateOf(if (isAuthenticated) globalAvatarId.ifBlank { userSession.getAvatarId() } else "")
+        }
+        val hasSelectedAvatar = isAuthenticated && currentAvatarId.startsWith("avatar_")
         val avatar = remember(currentAvatarId) { getAvatarById(currentAvatarId) }
         var showAvatarModalDialog by remember { mutableStateOf(false) }
 
@@ -304,21 +308,40 @@ fun BentoEditorialProfileSheet(
                 Box(
                     modifier = Modifier.clickable {
                         HapticFeedbackHelper.playClick(haptic)
-                        showAvatarModalDialog = true
+                        if (userSession.isAuthenticatedUser()) {
+                            showAvatarModalDialog = true
+                        } else {
+                            Toast.makeText(context, "अवतार सेट करने के लिए कृपया पहले लॉगिन करें", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 ) {
                     Surface(
                         shape = CircleShape,
+                        color = if (hasSelectedAvatar) avatar.bgColor else SaffronContainer,
                         border = BorderStroke(2.5.dp, MaterialTheme.colorScheme.secondary),
                         shadowElevation = 3.dp,
                         modifier = Modifier.size(58.dp)
                     ) {
-                        Image(
-                            painter = painterResource(id = avatar.drawableRes),
-                            contentDescription = avatar.nameHi,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        if (hasSelectedAvatar) {
+                            Image(
+                                painter = painterResource(id = avatar.drawableRes),
+                                contentDescription = avatar.nameHi,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                            )
+                        } else {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Text(
+                                    text = (userName.ifBlank { "Sadhak" }).take(1).uppercase(),
+                                    fontFamily = AppFontFamily,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SaffronDeep
+                                )
+                            }
+                        }
                     }
                     // Small edit icon badge at the corner
                     Surface(
@@ -350,26 +373,32 @@ fun BentoEditorialProfileSheet(
                             fontFamily = AppFontFamily,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Ink
+                            color = MaterialTheme.colorScheme.onBackground
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = SaffronSoft
-                        ) {
-                            Text(
-                                text = avatar.badgeHi,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SaffronDeep,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
+                        if (hasSelectedAvatar) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = avatar.badgeHi,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
                     Text(
-                        text = avatar.nameHi + " • " + (if (userEmail.isNotBlank()) userEmail else "साधना पथ"),
+                        text = if (hasSelectedAvatar) {
+                            avatar.nameHi + " • " + (if (userEmail.isNotBlank()) userEmail else "साधना पथ")
+                        } else {
+                            if (userEmail.isNotBlank()) userEmail else "साधना पथ"
+                        },
                         fontSize = 11.5.sp,
-                        color = InkSoft,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -404,7 +433,7 @@ fun BentoEditorialProfileSheet(
                                 color = SaffronPrimary
                             ) {
                                 Text(
-                                    text = "12+ उपलब्ध",
+                                    text = "${ALL_AVATAR_OPTIONS.size} उपलब्ध",
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -419,7 +448,11 @@ fun BentoEditorialProfileSheet(
                             color = SaffronPrimary,
                             modifier = Modifier.clickable {
                                 HapticFeedbackHelper.playClick(haptic)
-                                showAvatarModalDialog = true
+                                if (userSession.isAuthenticatedUser()) {
+                                    showAvatarModalDialog = true
+                                } else {
+                                    Toast.makeText(context, "अवतार सेट करने के लिए कृपया पहले लॉगिन करें", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         )
                     }
@@ -430,9 +463,8 @@ fun BentoEditorialProfileSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        val sadhakAvatars = ALL_AVATAR_OPTIONS.filter { it.packageId == "sadhaks" }
-                        items(sadhakAvatars) { opt ->
-                            val isSelected = (opt.id == currentAvatarId)
+                        items(ALL_AVATAR_OPTIONS, key = { it.id }) { opt ->
+                            val isSelected = hasSelectedAvatar && (opt.id == currentAvatarId)
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (isSelected) Color.White else Color(0xFFF1F5F9),
@@ -445,9 +477,12 @@ fun BentoEditorialProfileSheet(
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         HapticFeedbackHelper.playClick(haptic)
-                                        currentAvatarId = opt.id
-                                        userSession.setAvatarId(opt.id)
-                                        Toast.makeText(context, "अवतार चुना गया: ${opt.nameHi}", Toast.LENGTH_SHORT).show()
+                                        if (userSession.setAvatarId(opt.id)) {
+                                            currentAvatarId = opt.id
+                                            Toast.makeText(context, "अवतार चुना गया: ${opt.nameHi}", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, "अवतार सेट करने के लिए कृपया पहले लॉगिन करें", Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                             ) {
                                 Row(
@@ -458,11 +493,17 @@ fun BentoEditorialProfileSheet(
                                     Surface(
                                         shape = CircleShape,
                                         color = opt.bgColor,
-                                        modifier = Modifier.size(24.dp)
+                                        border = BorderStroke(1.dp, if (isSelected) SaffronPrimary else Color(0xFFE2E8F0)),
+                                        modifier = Modifier.size(26.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(text = opt.symbol, fontSize = 13.sp)
-                                        }
+                                        Image(
+                                            painter = painterResource(id = opt.drawableRes),
+                                            contentDescription = opt.nameHi,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                        )
                                     }
                                     Text(
                                         text = opt.nameHi,
@@ -490,10 +531,11 @@ fun BentoEditorialProfileSheet(
             Spacer(modifier = Modifier.height(18.dp))
 
             // Settings Rows
+            val colorScheme = MaterialTheme.colorScheme
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = PaperCard,
-                border = BorderStroke(1.dp, EditorialLine),
+                color = colorScheme.surface,
+                border = BorderStroke(1.dp, colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
@@ -505,13 +547,13 @@ fun BentoEditorialProfileSheet(
                             showAvatarModalDialog = true
                         }
                     )
-                    HorizontalDivider(color = EditorialLine)
+                    HorizontalDivider(color = colorScheme.outlineVariant)
                     ProfileMenuRow(
                         icon = Icons.Outlined.Edit,
                         title = if (isHi) "प्रोफ़ाइल एवं जन्म विवरण बदलें" else "Edit profile & details",
                         onClick = onEditProfile
                     )
-                    HorizontalDivider(color = EditorialLine)
+                    HorizontalDivider(color = colorScheme.outlineVariant)
                     
                     // Language Selection
                     var showLanguageOptions by remember { mutableStateOf(false) }
@@ -524,15 +566,15 @@ fun BentoEditorialProfileSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            shape = CircleShape, // Circular tonal background
-                            color = Color(0xFFF3F4F6),
+                            shape = CircleShape,
+                            color = colorScheme.surfaceVariant,
                             modifier = Modifier.size(30.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Outlined.Language,
                                     contentDescription = null,
-                                    tint = Color(0xFF1F2937),
+                                    tint = colorScheme.onSurface,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -542,13 +584,13 @@ fun BentoEditorialProfileSheet(
                             text = langLabel,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
-                            color = Color(0xFF1F2937),
+                            color = colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
                         Icon(
                             imageVector = if (showLanguageOptions) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                             contentDescription = null,
-                            tint = Color(0xFF9CA3AF),
+                            tint = colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -561,7 +603,7 @@ fun BentoEditorialProfileSheet(
                                 .padding(bottom = 11.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val languages = listOf("en" to "English", "hi" to "Hindi", "hinglish" to "Hinglish")
+                            val languages = listOf("en" to "English", "hi" to "हिंदी")
                             languages.forEach { (code, label) ->
                                 val isSelected = language == code
                                 OutlinedButton(
@@ -569,10 +611,10 @@ fun BentoEditorialProfileSheet(
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(8.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = if (isSelected) SaffronSoftBg else Color.Transparent,
-                                        contentColor = if (isSelected) Terra else Ink
+                                        containerColor = if (isSelected) colorScheme.primaryContainer else Color.Transparent,
+                                        contentColor = if (isSelected) colorScheme.primary else colorScheme.onSurface
                                     ),
-                                    border = BorderStroke(1.dp, if (isSelected) Terra else EditorialLine),
+                                    border = BorderStroke(1.dp, if (isSelected) colorScheme.primary else colorScheme.outlineVariant),
                                     contentPadding = PaddingValues(0.dp)
                                 ) {
                                     Text(text = label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -580,11 +622,11 @@ fun BentoEditorialProfileSheet(
                             }
                         }
                     }
-                    HorizontalDivider(color = EditorialLine)
+                    HorizontalDivider(color = colorScheme.outlineVariant)
                     // Dark Mode Toggle Row using DataStore
                     val scope = rememberCoroutineScope()
                     val themePrefs = remember { com.example.utils.ThemePreferencesManager.getInstance(context) }
-                    val isDarkTheme by themePrefs.darkModeFlow.collectAsStateWithLifecycle(initialValue = false)
+                    val isDarkTheme by themePrefs.darkModeFlow.collectAsStateWithLifecycle(initialValue = LocalDarkTheme.current)
 
                     Row(
                         modifier = Modifier
@@ -601,26 +643,27 @@ fun BentoEditorialProfileSheet(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFFF3F4F6),
+                            color = colorScheme.secondaryContainer,
                             modifier = Modifier.size(30.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = if (isDarkTheme) Icons.Filled.DarkMode else Icons.Outlined.DarkMode,
+                                    imageVector = if (isDarkTheme) Icons.Filled.DarkMode else Icons.Filled.LightMode,
                                     contentDescription = null,
-                                    tint = Color(0xFF1F2937),
+                                    tint = colorScheme.onSecondaryContainer,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = if (isHi) "डार्क मोड (Dark Mode)" else "Dark Mode",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF1F2937),
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isHi) "डार्क मोड (Dark Mode)" else "Appearance • ${if (isDarkTheme) "Dark" else "Light"}",
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colorScheme.onSurface
+                            )
+                        }
                         Switch(
                             checked = isDarkTheme,
                             onCheckedChange = { checked ->
@@ -630,12 +673,15 @@ fun BentoEditorialProfileSheet(
                                 }
                             },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = SaffronPrimary
-                            )
+                                checkedThumbColor = colorScheme.onPrimary,
+                                checkedTrackColor = colorScheme.primary,
+                                uncheckedThumbColor = colorScheme.outline,
+                                uncheckedTrackColor = colorScheme.surfaceVariant
+                            ),
+                            modifier = Modifier.testTag("profile_dark_mode_switch")
                         )
                     }
-                    HorizontalDivider(color = EditorialLine)
+                    HorizontalDivider(color = colorScheme.outlineVariant)
                     ProfileMenuRow(icon = Icons.AutoMirrored.Outlined.HelpOutline, title = if (isHi) "सहायता एवं समर्थन" else "Help & support", onClick = onHelpClick)
                 }
             }
@@ -676,10 +722,14 @@ fun BentoEditorialProfileSheet(
                 currentAvatarId = currentAvatarId,
                 onDismiss = { showAvatarModalDialog = false },
                 onAvatarSelected = { newAvatarId ->
-                    currentAvatarId = newAvatarId
-                    userSession.setAvatarId(newAvatarId)
-                    showAvatarModalDialog = false
-                    Toast.makeText(context, "अवतार सफलतापूर्वक सहेजा गया", Toast.LENGTH_SHORT).show()
+                    if (userSession.setAvatarId(newAvatarId)) {
+                        currentAvatarId = newAvatarId
+                        showAvatarModalDialog = false
+                        Toast.makeText(context, "अवतार सफलतापूर्वक सहेजा गया", Toast.LENGTH_SHORT).show()
+                    } else {
+                        showAvatarModalDialog = false
+                        Toast.makeText(context, "अवतार सेट करने के लिए कृपया पहले लॉगिन करें", Toast.LENGTH_SHORT).show()
+                    }
                 }
             )
         }
@@ -692,10 +742,11 @@ private fun ProfileStatBox(
     value: String,
     modifier: Modifier = Modifier
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     val isActive = value == "Active" || value == "सक्रिय"
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFF3F4F6), // Soft grey background
+        color = colorScheme.surfaceVariant,
         modifier = modifier
     ) {
         Column(
@@ -705,7 +756,7 @@ private fun ProfileStatBox(
             if (isActive) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = Color(0xFFDCFCE7), // Soft green background
+                    color = colorScheme.tertiaryContainer,
                     modifier = Modifier.padding(vertical = 2.dp)
                 ) {
                     Text(
@@ -713,7 +764,7 @@ private fun ProfileStatBox(
                         fontFamily = com.example.ui.theme.ManropeHindFontFamily,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF16A34A), // Green text
+                        color = colorScheme.tertiary,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
@@ -723,7 +774,7 @@ private fun ProfileStatBox(
                     fontFamily = com.example.ui.theme.ManropeHindFontFamily,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1F2937)
+                    color = colorScheme.onSurface
                 )
             }
             Spacer(modifier = Modifier.height(2.dp))
@@ -731,7 +782,7 @@ private fun ProfileStatBox(
                 text = label,
                 fontSize = 10.sp,
                 letterSpacing = 0.5.sp,
-                color = Color(0xFF4B5563), // High contrast
+                color = colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -745,6 +796,7 @@ private fun ProfileMenuRow(
     isDestructive: Boolean = false,
     onClick: () -> Unit
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -755,15 +807,15 @@ private fun ProfileMenuRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
-            shape = CircleShape, // Circular tonal background
-            color = Color(0xFFF3F4F6),
+            shape = CircleShape,
+            color = colorScheme.surfaceVariant,
             modifier = Modifier.size(30.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isDestructive) Color(0xFFEF4444) else Color(0xFF1F2937),
+                    tint = if (isDestructive) colorScheme.error else colorScheme.onSurface,
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -773,7 +825,7 @@ private fun ProfileMenuRow(
             text = title,
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
-            color = if (isDestructive) Color(0xFFEF4444) else Color(0xFF1F2937),
+            color = if (isDestructive) colorScheme.error else colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
 
@@ -781,7 +833,7 @@ private fun ProfileMenuRow(
             Icon(
                 imageVector = Icons.Filled.ChevronRight,
                 contentDescription = null,
-                tint = Color(0xFF9CA3AF),
+                tint = colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -864,21 +916,17 @@ fun BentoEditorialBookingSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color(0xFF4D8F7C),
-                                    modifier = Modifier.size(38.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = sadhak.initialEn.take(2),
-                                            fontFamily = AppFontFamily,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White
-                                        )
-                                    }
-                                }
+                                com.example.ui.components.SadhakAvatar(
+                                    sadhak = sadhak,
+                                    isHindi = false,
+                                    size = 38.dp,
+                                    borderColor = null,
+                                    borderWidth = 0.dp,
+                                    backgroundColor = Color(0xFF4D8F7C),
+                                    initialTextColor = Color.White,
+                                    initialFontSize = 14.sp,
+                                    showOnlineBadge = false
+                                )
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -971,14 +1019,15 @@ fun PoochhoProblemConsultSheet(
 ) {
     var problemText by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(initialCategory ?: "करियर / व्यापार") }
-    var selectedSadhak by remember { mutableStateOf<SadhakItem?>(sadhaks.firstOrNull()) }
+    var selectedSadhak by remember(sadhaks) { mutableStateOf<SadhakItem?>(sadhaks.firstOrNull()) }
     var isListening by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     val quickProblems = listOf(
         "करियर / व्यापार",
         "विवाह / संबंध",
         "स्वास्थ्य / शांति",
-        "कुंडली / ग्रह दोष",
+        "मार्गदर्शन / ग्रह दोष",
         "पारिवारिक क्लेश",
         "साधना / मंत्र"
     )
@@ -1120,50 +1169,18 @@ fun PoochhoProblemConsultSheet(
                             .height(84.dp)
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (isListening) SaffronLight else Color.White,
-                            border = BorderStroke(1.dp, if (isListening) Saffron else BorderLight),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable {
-                                    isListening = !isListening
-                                    if (isListening && problemText.isBlank()) {
-                                        problemText = "मेरे व्यापार में बार-बार बाधा आ रही है, उचित उपाय व मार्गदर्शन बताएं..."
-                                    }
-                                }
+                    if (problemText.isNotBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Mic,
-                                    contentDescription = "Mic",
-                                    tint = if (isListening) Saffron else Color(0xFF000000),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = if (isListening) "बोलें (Recording...)" else "माइक से बोलें",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isListening) Saffron else Color(0xFF000000)
-                                )
-                            }
-                        }
-
-                        if (problemText.isNotBlank()) {
                             Text(
                                 text = "मिटाएं",
                                 fontSize = 11.sp,
                                 color = Color(0xFF737373),
-                                modifier = Modifier.clickable { problemText = "" }
+                                modifier = Modifier
+                                    .clickable { problemText = "" }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -1201,33 +1218,20 @@ fun PoochhoProblemConsultSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color(0xFFF0F0F0),
-                                    border = if (sadhak.isOnline) BorderStroke(2.dp, Saffron) else null,
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = sadhak.initialEn.take(2).ifEmpty { "SA" },
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF000000)
-                                        )
-                                    }
-                                }
-                                if (sadhak.isOnline) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .size(9.dp)
-                                            .clip(CircleShape)
-                                            .background(Saffron)
-                                            .border(1.5.dp, Color.White, CircleShape)
-                                    )
-                                }
-                            }
+                            com.example.ui.components.SadhakAvatar(
+                                sadhak = sadhak,
+                                isHindi = isHindi,
+                                size = 36.dp,
+                                borderColor = if (sadhak.isOnline) Saffron else null,
+                                borderWidth = if (sadhak.isOnline) 2.dp else 0.dp,
+                                backgroundColor = Color(0xFFF0F0F0),
+                                initialTextColor = Color(0xFF000000),
+                                initialFontSize = 13.sp,
+                                showOnlineBadge = true,
+                                onlineBadgeSize = 9.dp,
+                                onlineBadgeColor = Saffron,
+                                onlineBadgeBorderWidth = 1.5.dp
+                            )
 
                             Column {
                                 Text(
@@ -1269,6 +1273,12 @@ fun PoochhoProblemConsultSheet(
                             if (active != null) {
                                 onStartChat(active, problemText)
                                 onDismiss()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    if (isHindi) "अभी कोई साधक ऑनलाइन नहीं है, कृपया थोड़ी देर बाद प्रयास करें" else "No Sadhak is currently online. Please try again shortly.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         }
                 ) {
@@ -1284,8 +1294,11 @@ fun PoochhoProblemConsultSheet(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
+                        val activeForChat = selectedSadhak ?: sadhaks.firstOrNull()
+                        val chatPrice = activeForChat?.chatPricePerMin ?: 0
+                        val chatLabel = if (chatPrice > 0) "चैट (₹$chatPrice/मि)" else "चैट"
                         Text(
-                            text = "चैट (₹${Pricing.TEXT_QUESTION_PRICE_RUPEES})",
+                            text = chatLabel,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
@@ -1307,6 +1320,12 @@ fun PoochhoProblemConsultSheet(
                             if (active != null) {
                                 onStartCall(active, problemText)
                                 onDismiss()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    if (isHindi) "अभी कोई साधक ऑनलाइन नहीं है, कृपया थोड़ी देर बाद प्रयास करें" else "No Sadhak is currently online. Please try again shortly.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         }
                 ) {
@@ -1444,7 +1463,7 @@ fun DreamQuickRecorderSheet(
                     shape = CircleShape,
                     color = Color(0xFFFAFAFA),
                     border = BorderStroke(1.dp, BorderLight),
-                    modifier = Modifier.size(36.dp).clickable { onDismiss() }
+                    modifier = Modifier.size(48.dp).clickable { onDismiss() }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -1459,172 +1478,54 @@ fun DreamQuickRecorderSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Mode Toggle Pills: Write vs Voice Record
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // Write Input Field
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFFFAFAFA),
+                border = BorderStroke(1.dp, BorderLight),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (mode == "write") Color(0xFF000000) else Color.White,
-                    border = BorderStroke(1.dp, if (mode == "write") Color(0xFF000000) else BorderLight),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable { mode = "write" }
-                ) {
-                    Text(
-                        text = "लिखना (Write Dream)",
-                        fontSize = 12.sp,
-                        fontWeight = if (mode == "write") FontWeight.Bold else FontWeight.Medium,
-                        color = if (mode == "write") Color.White else Color(0xFF737373),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (mode == "voice") Color(0xFF000000) else Color.White,
-                    border = BorderStroke(1.dp, if (mode == "voice") Color(0xFF000000) else BorderLight),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable { mode = "voice" }
-                ) {
-                    Text(
-                        text = "वॉइस रिकॉर्डर (Voice Record)",
-                        fontSize = 12.sp,
-                        fontWeight = if (mode == "voice") FontWeight.Bold else FontWeight.Medium,
-                        color = if (mode == "voice") Color.White else Color(0xFF737373),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            if (mode == "write") {
-                // Write Input Field
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFFAFAFA),
-                    border = BorderStroke(1.dp, BorderLight),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        OutlinedTextField(
-                            value = dreamText,
-                            onValueChange = { dreamText = it },
-                            placeholder = {
-                                Text(
-                                    text = "सपने में क्या देखा? (उदा. पावन नदी, मंदिर के शिखर, सफेद अश्व अथवा उड़ते हुए दृश्य)...",
-                                    fontSize = 13.5.sp,
-                                    color = Color(0xFFA8A8A8)
-                                )
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent,
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(95.dp)
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    OutlinedTextField(
+                        value = dreamText,
+                        onValueChange = { dreamText = it },
+                        placeholder = {
                             Text(
-                                text = "${dreamText.length} अक्षर",
-                                fontSize = 10.5.sp,
+                                text = "सपने में क्या देखा? (उदा. पावन नदी, मंदिर के शिखर, सफेद अश्व अथवा उड़ते हुए दृश्य)...",
+                                fontSize = 13.5.sp,
                                 color = Color(0xFFA8A8A8)
                             )
-                            if (dreamText.isNotBlank()) {
-                                Text(
-                                    text = "हटाएं (Clear)",
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF737373),
-                                    modifier = Modifier.clickable { dreamText = "" }
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                // Voice Recorder Mode UI
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFFAFAFA),
-                    border = BorderStroke(1.dp, if (isRecording) Saffron else BorderLight),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .height(95.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Pulsing Mic Button
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isRecording) SaffronLight else Color.White,
-                            border = BorderStroke(2.dp, if (isRecording) Saffron else BorderLight),
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    isRecording = !isRecording
-                                    if (isRecording) {
-                                        toastNote = "वॉइस रिकॉर्डिंग शुरू..."
-                                    } else {
-                                        if (dreamText.isBlank()) {
-                                            dreamText = "सपने में पावन गंगा तट और आरती के दर्शन हुए, मन में अपार शांति की अनुभूति हुई..."
-                                        }
-                                        toastNote = "ऑडियो रिकॉर्ड हो गया"
-                                    }
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
-                                    contentDescription = "Record",
-                                    tint = if (isRecording) Saffron else Color(0xFF000000),
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        val formattedSec = String.format("%02d:%02d", recordingSeconds / 60, recordingSeconds % 60)
                         Text(
-                            text = if (isRecording) "रिकॉर्डिंग चालू • $formattedSec" else (if (dreamText.isNotBlank()) "ऑडियो तैयार • टैप कर पुनः रिकॉर्ड करें" else "टैप करें और अपना सपना बोलें"),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isRecording) Saffron else Color(0xFF000000)
+                            text = "${dreamText.length} अक्षर",
+                            fontSize = 10.5.sp,
+                            color = Color(0xFFA8A8A8)
                         )
-
                         if (dreamText.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color.White,
-                                border = BorderStroke(1.dp, BorderLight),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "ट्रांसक्रिप्शन: $dreamText",
-                                    fontSize = 11.5.sp,
-                                    color = Color(0xFF737373),
-                                    modifier = Modifier.padding(10.dp)
-                                )
-                            }
+                            Text(
+                                text = "हटाएं (Clear)",
+                                fontSize = 11.sp,
+                                color = Color(0xFF737373),
+                                modifier = Modifier
+                                    .clickable { dreamText = "" }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
                         }
                     }
                 }

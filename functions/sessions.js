@@ -35,30 +35,42 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       if (a.exists || b.exists) throw new E('failed-precondition','A participant already has a pending or active session.');
       const balance = Number.isSafeInteger(u.walletBalance) ? u.walletBalance : 0;
       const isFreeTrial = type === 'DREAM_CHAT' && !!trial && !trialSnap.exists;
-      let amountPaise=0, pricePerMinPaise=0, durationMinutes=5;
-      if (!isFreeTrial) {
-        if (type === 'DREAM_CHAT') amountPaise=19900;
-        else if (type === 'DREAM_CALL') amountPaise=29900;
-        else if (type === 'SESSION_30') {
-          if (!Number.isInteger(p.sessionPrice30Min) || p.sessionPrice30Min<199 || p.sessionPrice30Min>2999) throw new E('failed-precondition','Invalid session rate.');
-          amountPaise=p.sessionPrice30Min*100; durationMinutes=30;
+      let amountPaise = 0, pricePerMinPaise = 0, durationMinutes = 5, reservedPaise = 0;
+      if (type === 'SESSION_30') {
+        if (!Number.isInteger(p.sessionPrice30Min) || p.sessionPrice30Min < 199 || p.sessionPrice30Min > 2999) {
+          throw new E('failed-precondition', 'Invalid session rate.');
+        }
+        amountPaise = p.sessionPrice30Min * 100;
+        durationMinutes = 30;
+        reservedPaise = amountPaise;
+      } else {
+        const isChatType = type === 'CHAT_PER_MIN' || type === 'DREAM_CHAT';
+        const rate = isChatType ? p.chatPricePerMin : p.callPricePerMin;
+        if (!Number.isInteger(rate) || rate < 5 || rate > 100) {
+          throw new E('failed-precondition', 'Invalid minute rate.');
+        }
+        pricePerMinPaise = rate * 100;
+        if (isFreeTrial) {
+          const extraPaidMinutes = Math.min(60, Math.floor(balance / pricePerMinPaise));
+          durationMinutes = 5 + extraPaidMinutes;
+          reservedPaise = extraPaidMinutes * pricePerMinPaise;
         } else {
-          const rate=type === 'CHAT_PER_MIN' ? p.chatPricePerMin : p.callPricePerMin;
-          if (!Number.isInteger(rate) || rate<5 || rate>100) throw new E('failed-precondition','Invalid minute rate.');
-          pricePerMinPaise=rate*100;
-          durationMinutes=Math.min(120,Math.floor(balance/pricePerMinPaise));
-          if (durationMinutes<1) throw new E('failed-precondition','Insufficient balance.');
+          durationMinutes = Math.min(60, Math.floor(balance / pricePerMinPaise));
+          if (durationMinutes < 1) throw new E('failed-precondition', 'Insufficient balance.');
+          reservedPaise = durationMinutes * pricePerMinPaise;
         }
       }
-      const reservedPaise=pricePerMinPaise ? durationMinutes*pricePerMinPaise : amountPaise;
-      if (balance<reservedPaise) throw new E('failed-precondition','Insufficient balance.');
+      if (balance < reservedPaise) throw new E('failed-precondition', 'Insufficient balance.');
       const now=Date.now(), acceptBy=T.fromMillis(now+120000);
       const questionText=typeof d.questionText==='string' ? d.questionText.trim().slice(0,4000) : '';
-      const s={sessionId,seekerId,providerId,participants:[seekerId,providerId],type,status:'pending',
+      const userName = String(u.userName || u.name || 'Devotee');
+      const firstName = userName.trim().split(' ')[0].slice(0, 50) || 'Devotee';
+      const s={sessionId,seekerId,providerId,sadhakId:providerId,participants:[seekerId,providerId],type,status:'pending',
         isFreeTrial,amountPaise,pricePerMinPaise,reservedPaise,durationMinutes,sharePercent:Number.isInteger(c.sadhakSharePercent) && c.sadhakSharePercent>=0 && c.sadhakSharePercent<=100 ? c.sadhakSharePercent : 60,
         createdAt:stamp(),acceptBy,endsAt:acceptBy,settleAfter:acceptBy,settled:false,
         providerAccepted:false,channel:channel(sessionId),chatId:sessionId,
-        seekerName: String(u.name || 'Devotee').slice(0,100), providerName:String(p.name || p.displayName || 'Provider').slice(0,100), questionText};
+        seekerName: firstName, providerName:String(p.name || p.displayName || 'Provider').slice(0,100), questionText,
+        ...(questionText ? {initialMessageSent:true,seekerParticipated:true} : {})};
       if (isFreeTrial) {s.trialClaimPath=trial.path;tx.create(trial,{uid:seekerId,sessionId,providerId,claimedAt:stamp()});}
       tx.set(ref,s);
       for (const participant of [seekerId,providerId]) tx.create(lock(participant),{sessionId,createdAt:stamp()});
@@ -66,8 +78,14 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
         tx.set(userRef,{walletBalance:F.increment(-reservedPaise),reservedBalance:F.increment(reservedPaise)},{merge:true});
         tx.create(ledger(seekerId,sessionId,'hold'),{uid:seekerId,sessionId,amountPaise:-reservedPaise,purpose:'session_hold',createdAt:stamp()});
       }
-      tx.create(db.doc(`chats/${sessionId}`),{sessionId,chatId:sessionId,seekerId,providerId,participants:s.participants,
-        seekerName:s.seekerName,type,status:'pending',createdAt:stamp()});
+      const chatDoc={sessionId,chatId:sessionId,seekerId,providerId,sadhakId:providerId,participants:s.participants,
+        seekerName:s.seekerName,providerName:s.providerName,sadhakName:s.providerName,type,status:'pending',createdAt:stamp(),
+        ...(questionText ? {lastMessage:questionText,lastMessageAt:stamp(),lastSenderId:seekerId,updatedAt:stamp(),initialMessageSent:true} : {})};
+      tx.create(db.doc(`chats/${sessionId}`),chatDoc);
+      if (questionText) {
+        tx.create(db.doc(`chats/${sessionId}/messages/initial`),{id:'initial',senderId:seekerId,senderName:s.seekerName,
+          text:questionText,isFromUser:true,fromUser:true,timestamp:now,createdAt:stamp(),expireAt:T.fromMillis(now+365*86400000)});
+      }
       if (['DREAM_CALL','CALL_PER_MIN','SESSION_30'].includes(type)) tx.create(db.doc(`active_calls/${sessionId}`),{
         sessionId,callId:sessionId,callerId:seekerId,callerName:s.seekerName,providerId,status:'ringing',
         consultationType:type,channelName:s.channel,createdAt:stamp(),timestamp:stamp()});
@@ -88,16 +106,41 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       if (s.providerId!==providerId) throw new E('permission-denied','Only the assigned provider may accept.');
       if (!eligibleProvider(p) || p.acceptedAgreementVersion!==(c.agreementVersion||'2.0')) throw new E('failed-precondition','Provider unavailable or agreement pending.');
       if (s.settled || ms(s.endsAt)<=Date.now()) throw new E('failed-precondition','Session expired or settled.');
-      if (['active','accepted'].includes(s.status) && s.providerAccepted) return response(s);
+      if (['active','accepted'].includes(s.status) && s.providerAccepted) {
+        tx.set(db.doc(`chats/${sessionId}`),{status:'active',updatedAt:stamp()},{merge:true});
+        return response(s);
+      }
       if (s.status!=='pending' || ms(s.acceptBy)<=Date.now()) throw new E('failed-precondition','Session is no longer awaiting acceptance.');
       if(['DREAM_CALL','CALL_PER_MIN','SESSION_30'].includes(s.type)) {
         tx.update(ref,{status:'accepted',providerAccepted:true,acceptedAt:stamp()});
+        tx.set(db.doc(`chats/${sessionId}`),{status:'active',updatedAt:stamp()},{merge:true});
         return {...response(s),status:'accepted'};
       }
-      const endsAt=T.fromMillis(Date.now()+s.durationMinutes*60000);
-      tx.update(ref,{status:'active',providerAccepted:true,acceptedAt:stamp(),startedAt:stamp(),endsAt,settleAfter:endsAt});
-      tx.update(db.doc(`chats/${sessionId}`),{status:'active'});
-      return {...response(s),status:'active',endsAt:ms(endsAt)};
+      const nowMs=Date.now(), endsAt=T.fromMillis(nowMs+s.durationMinutes*60000), warnAt=T.fromMillis(nowMs+Math.max(0,(s.durationMinutes-1))*60000);
+      tx.update(ref,{status:'active',providerAccepted:true,acceptedAt:stamp(),startedAt:stamp(),endsAt,warnAt,settleAfter:endsAt});
+      tx.set(db.doc(`chats/${sessionId}`),{status:'active',updatedAt:stamp()},{merge:true});
+      return {...response(s),status:'active',endsAt:ms(endsAt),warnAt:ms(warnAt)};
+    });
+  }
+  async function sendInitialMessage(request) {
+    const seekerId=uid(request), d=request.data||{}, sessionId=id(d.sessionId,'sessionId');
+    const text=typeof d.text==='string' ? d.text.trim() : '';
+    if (!text || text.length>4000) throw new E('invalid-argument','Message text must be 1 to 4000 characters.');
+    const ref=db.doc(`sessions/${sessionId}`), chatRef=db.doc(`chats/${sessionId}`), msgRef=db.doc(`chats/${sessionId}/messages/initial`);
+    return db.runTransaction(async tx=>{
+      const [snap,chatSnap,msgSnap]=await Promise.all([tx.get(ref),tx.get(chatRef),tx.get(msgRef)]);
+      if (!snap.exists) throw new E('not-found','Session not found.');
+      const s=snap.data();
+      if (s.seekerId!==seekerId) throw new E('permission-denied','Only the session seeker may send the initial message.');
+      const now=Date.now();
+      if (s.settled || s.status!=='pending' || ms(s.acceptBy)<=now) throw new E('failed-precondition','Session is not awaiting initial message.');
+      if (s.initialMessageSent || chatSnap.get('initialMessageSent') || msgSnap.exists) throw new E('already-exists','Initial message already sent while session is pending.');
+      const senderName=typeof d.senderName==='string' && d.senderName.trim() ? d.senderName.trim().slice(0,50) : (s.seekerName || 'Devotee');
+      const expireAt=T.fromMillis(now+365*86400000);
+      tx.create(msgRef,{id:'initial',senderId:seekerId,senderName,text,isFromUser:true,fromUser:true,timestamp:now,createdAt:stamp(),expireAt});
+      tx.set(chatRef,{lastMessage:text,lastMessageAt:stamp(),lastSenderId:seekerId,updatedAt:stamp(),initialMessageSent:true},{merge:true});
+      tx.update(ref,{initialMessageSent:true,seekerParticipated:true,questionText:s.questionText||text});
+      return {success:true,sessionId,messageId:'initial'};
     });
   }
   async function settle(sessionId,endedBy) {
@@ -116,20 +159,22 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       if (s.reservedPaise>0) tx.set(db.doc(`users/${s.seekerId}`),{walletBalance:F.increment(r.refund),reservedBalance:F.increment(-s.reservedPaise)},{merge:true});
       if(r.refund>0) tx.create(ledger(s.seekerId,sessionId,'release'),{uid:s.seekerId,sessionId,amountPaise:r.refund,purpose:'session_hold_release',createdAt:stamp()});
       if(!prior.exists && r.payout>0) {
-        tx.create(pTx,{id:pTx.id,type:'session_earning',sessionId,seekerId:s.seekerId,amountPaise:r.payout,grossPaise:r.charged,status:'completed',timestamp:stamp()});
+        tx.create(pTx,{id:pTx.id,type:'session_earning',sessionId,seekerId:s.seekerId,amountPaise:r.payout,grossPaise:r.payout?r.charged:0,status:'completed',timestamp:stamp()});
         tx.set(db.doc(`providers/${s.providerId}/wallet/summary`),{balance:F.increment(r.payout),totalEarnings:F.increment(r.payout),updatedAt:stamp()},{merge:true});
       }
       if(a.get('sessionId')===sessionId)tx.delete(aRef);
       if(b.get('sessionId')===sessionId)tx.delete(bRef);
       if(!s.providerAccepted && claim?.get('sessionId')===sessionId)tx.delete(claim.ref);
       const status=s.providerAccepted?'ended':'cancelled_noshow';
+      const sadhakShare = r.payout;
+      const platformFee = r.charged - r.payout;
       tx.update(ref,{status,settled:true,settledAt:stamp(),endedAt:stamp(),endedBy:endedBy||'system',endsAt:T.now(),
-        settleAfter:F.delete(),amountPaise:r.charged,refundedPaise:r.refund,sadhakPayoutPaise:r.payout,platformSharePaise:r.charged-r.payout,
+        settleAfter:F.delete(),amountPaise:r.charged,refundedPaise:r.refund,sadhakPayoutPaise:sadhakShare,sadhakShare,platformSharePaise:platformFee,platformFee,
         durationMinutes:r.minutes,expireAt:T.fromMillis(Date.now()+365*86400000)});
       tx.set(db.doc(`chats/${sessionId}`),{status,expireAt:T.fromMillis(Date.now()+365*86400000)},{merge:true});
       if(question.exists)tx.update(question.ref,{settled:true,settlementStatus:'paid_via_session',...(s.providerAccepted?{}:{status:'rejected',rejectReason:'no_show'})});
       if(call.exists)tx.update(call.ref,{status:'ENDED',endedAt:stamp()});
-      return {settled:true,amountPaise:r.charged,sadhakPayoutPaise:r.payout,refundedPaise:r.refund};
+      return {settled:true,amountPaise:r.charged,sadhakPayoutPaise:sadhakShare,sadhakShare,platformFee,refundedPaise:r.refund};
     });
   }
   async function confirm(request) {
@@ -141,12 +186,12 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       const field=participant===s.providerId?'providerJoined':'seekerJoined';
       const changes={[field]:true};
       if(s.providerAccepted && (s.providerJoined || field==='providerJoined') && (s.seekerJoined || field==='seekerJoined') && !s.startedAt) {
-        const endsAt=T.fromMillis(Date.now()+s.durationMinutes*60000);
-        Object.assign(changes,{status:'active',startedAt:stamp(),endsAt,settleAfter:endsAt});
-        tx.update(db.doc(`chats/${sessionId}`),{status:'active'});
+        const nowMs=Date.now(), endsAt=T.fromMillis(nowMs+s.durationMinutes*60000), warnAt=T.fromMillis(nowMs+Math.max(0,(s.durationMinutes-1))*60000);
+        Object.assign(changes,{status:'active',startedAt:stamp(),endsAt,warnAt,settleAfter:endsAt});
+        tx.set(db.doc(`chats/${sessionId}`),{status:'active',updatedAt:stamp()},{merge:true});
       }
       tx.update(ref,changes);return {success:true};
     });
   }
-  return {start,accept,settle,confirm};
+  return {start,accept,sendInitialMessage,settle,confirm};
 };

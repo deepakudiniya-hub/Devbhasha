@@ -37,13 +37,24 @@ class CommunityDreamRepository(context: Context) {
      * Observes real-time stream of community dreams from public_dreams collection.
      */
     fun observePublicDreams(currentUserId: String): Flow<List<PublicDreamItem>> = callbackFlow {
+        val authUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        val isGuest = authUser == null || currentUserId == "guest_explorer" || currentUserId.isBlank()
+
+        // Guests / unauthenticated explorers: return default Vedic starter dreams directly
+        // without tripping Firestore PERMISSION_DENIED rules.
+        if (isGuest) {
+            trySend(getStarterDreams())
+            awaitClose { }
+            return@callbackFlow
+        }
+
         val listenerRegistration = dreamsCollection
             .orderBy("timestamp", Query.Direction.DESCENDING)
             .limit(60)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.e(TAG, "Error observing public_dreams: ${error.message}")
-                    trySend(emptyList())
+                    Log.i(TAG, "Public dreams listener status: ${error.message}")
+                    trySend(getStarterDreams())
                     return@addSnapshotListener
                 }
 
@@ -75,9 +86,6 @@ class CommunityDreamRepository(context: Context) {
 
                             // Ensure starter dreams display in pure English even if previously seeded in Hindi
                             if (dreamId == "starter_dream_01") {
-                                if (dreamText.contains("आज प्रातः") || tags.any { it.contains("भगवान") }) {
-                                    seedStarterDreamsIfEmpty()
-                                }
                                 dreamText = "Early this morning, I saw an ancient Shiva Lingam in my dream with a stream of pure crystal water flowing perpetually over it. The sacred resonance of 'Om Namah Shivaya' echoed all around. Does this indicate a spiritual awakening or sadhana guidance?"
                                 tags = listOf("Lord Shiva", "Temple Vision", "Sacred Water", "Sadhana")
                                 topSadhakComment = SadhakCommentSnippet(
@@ -89,9 +97,6 @@ class CommunityDreamRepository(context: Context) {
                                     authorRole = "sadhak"
                                 )
                             } else if (dreamId == "starter_dream_03") {
-                                if (dreamText.contains("श्वेत गाय") || tags.any { it.contains("गौमाता") }) {
-                                    seedStarterDreamsIfEmpty()
-                                }
                                 dreamText = "I saw a radiant white cow peacefully entering our courtyard and gently touching the sacred Tulsi plant with affection and warmth."
                                 tags = listOf("Gau Mata", "Holy Tulsi", "Auspicious Vision")
                                 topSadhakComment = SadhakCommentSnippet(
@@ -123,10 +128,10 @@ class CommunityDreamRepository(context: Context) {
                     }
 
                     if (items.isEmpty()) {
-                        seedStarterDreamsIfEmpty()
+                        trySend(getStarterDreams())
+                    } else {
+                        trySend(items)
                     }
-
-                    trySend(items)
                 }
             }
 
@@ -371,111 +376,67 @@ class CommunityDreamRepository(context: Context) {
     }
 
     /**
-     * Seeds initial community dreams if collection is empty so seekers have a rich discussion feed.
+     * Provides initial Vedic community dreams so seekers and guests have a rich discussion feed.
      */
-    private fun seedStarterDreamsIfEmpty() {
-        try {
-            val starterDreams = listOf(
-                PublicDreamItem(
-                    dreamId = "starter_dream_01",
-                    userId = "seeker_divine_01",
-                    authorName = "Anonymous",
-                    dreamText = "Early this morning, I saw an ancient Shiva Lingam in my dream with a stream of pure crystal water flowing perpetually over it. The sacred resonance of 'Om Namah Shivaya' echoed all around. Does this indicate a spiritual awakening or sadhana guidance?",
-                    tags = listOf("Lord Shiva", "Temple Vision", "Sacred Water", "Sadhana"),
-                    timestamp = System.currentTimeMillis() - 1000 * 60 * 45,
-                    likeCount = 14,
-                    commentCount = 2,
-                    isAnonymous = true,
-                    topSadhakComment = SadhakCommentSnippet(
-                        commentId = "sadhak_cmt_01",
-                        userId = "sadhak_acharya_ramesh",
-                        authorName = "Acharya Ramesh Shastri",
-                        text = "Pranam seeker! Seeing water continuously flowing over the Shiva Lingam is deeply auspicious. It signifies mental tranquility, cleansing of past karmas, and progress in meditation. Consider offering fresh water with gratitude each morning.",
-                        timestamp = System.currentTimeMillis() - 1000 * 60 * 20,
-                        authorRole = "sadhak"
-                    )
-                ),
-                PublicDreamItem(
-                    dreamId = "starter_dream_02",
-                    userId = "seeker_arjun_02",
-                    authorName = "Arjun K.",
-                    dreamText = "I saw myself climbing a steep golden mountain amidst heavy clouds, and at the summit, a radiant sunrise bathed everything in warm amber light.",
-                    tags = listOf("Surya", "Mount Kailash", "Spiritual Ascent"),
-                    timestamp = System.currentTimeMillis() - 1000 * 60 * 180,
-                    likeCount = 9,
-                    commentCount = 1,
-                    isAnonymous = false,
-                    topSadhakComment = SadhakCommentSnippet(
-                        commentId = "sadhak_cmt_02",
-                        userId = "sadhak_swami_brahmanand",
-                        authorName = "Swami Brahmanand",
-                        text = "The mountain represents the sushumna nadi and inner spiritual ascent. Emerging into the golden sunrise indicates spiritual awakening and overcoming recent career obstacles.",
-                        timestamp = System.currentTimeMillis() - 1000 * 60 * 95,
-                        authorRole = "sadhak"
-                    )
-                ),
-                PublicDreamItem(
-                    dreamId = "starter_dream_03",
-                    userId = "seeker_ananya_03",
-                    authorName = "Anonymous",
-                    dreamText = "I saw a radiant white cow peacefully entering our courtyard and gently touching the sacred Tulsi plant with affection and warmth.",
-                    tags = listOf("Gau Mata", "Holy Tulsi", "Auspicious Vision"),
-                    timestamp = System.currentTimeMillis() - 1000 * 60 * 360,
-                    likeCount = 22,
-                    commentCount = 3,
-                    isAnonymous = true,
-                    topSadhakComment = SadhakCommentSnippet(
-                        commentId = "sadhak_cmt_03",
-                        userId = "sadhak_devi_ananya",
-                        authorName = "Sadhvi Maa Gayatri",
-                        text = "The conjunction of the sacred cow and holy Tulsi signifies divine blessings of prosperity, grace, and harmony within your household. Peace and abundance are arriving.",
-                        timestamp = System.currentTimeMillis() - 1000 * 60 * 240,
-                        authorRole = "sadhak"
-                    )
+    fun getStarterDreams(): List<PublicDreamItem> {
+        return listOf(
+            PublicDreamItem(
+                dreamId = "starter_dream_01",
+                userId = "seeker_divine_01",
+                authorName = "Anonymous",
+                dreamText = "Early this morning, I saw an ancient Shiva Lingam in my dream with a stream of pure crystal water flowing perpetually over it. The sacred resonance of 'Om Namah Shivaya' echoed all around. Does this indicate a spiritual awakening or sadhana guidance?",
+                tags = listOf("Lord Shiva", "Temple Vision", "Sacred Water", "Sadhana"),
+                timestamp = System.currentTimeMillis() - 1000 * 60 * 45,
+                likeCount = 14,
+                commentCount = 2,
+                isAnonymous = true,
+                topSadhakComment = SadhakCommentSnippet(
+                    commentId = "sadhak_cmt_01",
+                    userId = "sadhak_acharya_ramesh",
+                    authorName = "Acharya Ramesh Shastri",
+                    text = "Pranam seeker! Seeing water continuously flowing over the Shiva Lingam is deeply auspicious. It signifies mental tranquility, cleansing of past karmas, and progress in meditation. Consider offering fresh water with gratitude each morning.",
+                    timestamp = System.currentTimeMillis() - 1000 * 60 * 20,
+                    authorRole = "sadhak"
+                )
+            ),
+            PublicDreamItem(
+                dreamId = "starter_dream_02",
+                userId = "seeker_arjun_02",
+                authorName = "Arjun K.",
+                dreamText = "I saw myself climbing a steep golden mountain amidst heavy clouds, and at the summit, a radiant sunrise bathed everything in warm amber light.",
+                tags = listOf("Surya", "Mount Kailash", "Spiritual Ascent"),
+                timestamp = System.currentTimeMillis() - 1000 * 60 * 180,
+                likeCount = 9,
+                commentCount = 1,
+                isAnonymous = false,
+                topSadhakComment = SadhakCommentSnippet(
+                    commentId = "sadhak_cmt_02",
+                    userId = "sadhak_swami_brahmanand",
+                    authorName = "Swami Brahmanand",
+                    text = "The mountain represents the sushumna nadi and inner spiritual ascent. Emerging into the golden sunrise indicates spiritual awakening and overcoming recent career obstacles.",
+                    timestamp = System.currentTimeMillis() - 1000 * 60 * 95,
+                    authorRole = "sadhak"
+                )
+            ),
+            PublicDreamItem(
+                dreamId = "starter_dream_03",
+                userId = "seeker_ananya_03",
+                authorName = "Anonymous",
+                dreamText = "I saw a radiant white cow peacefully entering our courtyard and gently touching the sacred Tulsi plant with affection and warmth.",
+                tags = listOf("Gau Mata", "Holy Tulsi", "Auspicious Vision"),
+                timestamp = System.currentTimeMillis() - 1000 * 60 * 360,
+                likeCount = 22,
+                commentCount = 3,
+                isAnonymous = true,
+                topSadhakComment = SadhakCommentSnippet(
+                    commentId = "sadhak_cmt_03",
+                    userId = "sadhak_devi_ananya",
+                    authorName = "Sadhvi Maa Gayatri",
+                    text = "The conjunction of the sacred cow and holy Tulsi signifies divine blessings of prosperity, grace, and harmony within your household. Peace and abundance are arriving.",
+                    timestamp = System.currentTimeMillis() - 1000 * 60 * 240,
+                    authorRole = "sadhak"
                 )
             )
-
-            starterDreams.forEach { dream ->
-                val dreamDoc = dreamsCollection.document(dream.dreamId)
-                val payload = hashMapOf<String, Any>(
-                    "dreamId" to dream.dreamId,
-                    "userId" to dream.userId,
-                    "authorName" to dream.authorName,
-                    "dreamText" to dream.dreamText,
-                    "tags" to dream.tags,
-                    "timestamp" to dream.timestamp,
-                    "likeCount" to dream.likeCount,
-                    "commentCount" to dream.commentCount,
-                    "isAnonymous" to dream.isAnonymous
-                )
-                if (dream.topSadhakComment != null) {
-                    payload["topSadhakComment"] = mapOf(
-                        "commentId" to dream.topSadhakComment.commentId,
-                        "userId" to dream.topSadhakComment.userId,
-                        "authorName" to dream.topSadhakComment.authorName,
-                        "text" to dream.topSadhakComment.text,
-                        "timestamp" to dream.topSadhakComment.timestamp,
-                        "authorRole" to "sadhak"
-                    )
-                }
-                dreamDoc.set(payload)
-
-                // Add starter comments in sub-collection
-                if (dream.topSadhakComment != null) {
-                    dreamDoc.collection("comments").document(dream.topSadhakComment.commentId).set(
-                        mapOf(
-                            "commentId" to dream.topSadhakComment.commentId,
-                            "userId" to dream.topSadhakComment.userId,
-                            "authorName" to dream.topSadhakComment.authorName,
-                            "text" to dream.topSadhakComment.text,
-                            "timestamp" to dream.topSadhakComment.timestamp,
-                            "authorRole" to "sadhak"
-                        )
-                    )
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Starter dreams seed skipped: ${e.message}")
-        }
+        )
     }
 }

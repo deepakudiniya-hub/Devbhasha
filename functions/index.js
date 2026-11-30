@@ -15,24 +15,31 @@
  */
 
 const { onCall: firebaseOnCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
-const { onDocumentUpdated, onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onDocumentUpdated, onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { defineSecret, defineString } = require("firebase-functions/params");
+const { setGlobalOptions } = require("firebase-functions/v2");
+setGlobalOptions({ region: "us-central1" });
 const admin = require("firebase-admin");
 const crypto = require("crypto");
 const Razorpay = require("razorpay");
 const { RtcTokenBuilder, RtcRole } = require("agora-token");
 
-admin.initializeApp();
-const { getFirestore } = require("firebase-admin/firestore");
+if (!admin.apps || admin.apps.length === 0) {
+  admin.initializeApp();
+}
+const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { getStorage } = require("firebase-admin/storage");
+const { getAuth } = require("firebase-admin/auth");
+const { getMessaging } = require("firebase-admin/messaging");
 const PDFDocument = require("pdfkit");
 const FIRESTORE_DB_ID = require('./backend-config').database;
+const { validRates } = require('./session-policy');
 const db = getFirestore(FIRESTORE_DB_ID);
 // App Check is mandatory on all callable endpoints. Webhooks authenticate separately.
 function onCall(options, handler) {
   if (typeof options === 'function') { handler=options; options={}; }
-  return firebaseOnCall({...options, enforceAppCheck:true}, async request => {
+  return firebaseOnCall({ region: "us-central1", enforceAppCheck: true, ...options }, async request => {
     const uid=requireUid(request);
     await db.runTransaction(async tx => {
       const ref=db.doc(`callableRateLimits/${uid}`), profile=db.doc(`users/${uid}`), provider=db.doc(`providers/${uid}`);
@@ -41,13 +48,11 @@ function onCall(options, handler) {
       const now=Date.now(), previous=snap.data()||{}, same=now-(previous.windowStart||0)<60000;
       const count=same?(previous.count||0)+1:1;
       if(count>90) throw new HttpsError('resource-exhausted','Too many requests. Retry shortly.');
-      tx.set(ref,{count,windowStart:same?previous.windowStart:now,expireAt:admin.firestore.Timestamp.fromMillis(now+86400000)});
+      tx.set(ref,{count,windowStart:same?previous.windowStart:now,expireAt:Timestamp.fromMillis(now+86400000)});
     });
     return handler(request);
   });
 }
-const FieldValue = admin.firestore.FieldValue;
-const Timestamp = admin.firestore.Timestamp;
 
 const RAZORPAY_KEY_ID = defineSecret("RAZORPAY_KEY_ID");
 const RAZORPAY_KEY_SECRET = defineSecret("RAZORPAY_KEY_SECRET");
@@ -84,26 +89,23 @@ async function assertSadhakAgreement(uid) {
     db.collection("providers").doc(uid).get(),
   ]);
 
-  const profile = sadhakSnap.exists ? sadhakSnap.data() : (provSnap.exists ? provSnap.data() : {});
-  if (profile.acceptedAgreementVersion !== requiredVersion) {
+  const sadhakAccepted = sadhakSnap.exists && sadhakSnap.get("acceptedAgreementVersion") === requiredVersion;
+  const provAccepted = provSnap.exists && provSnap.get("acceptedAgreementVersion") === requiredVersion;
+  if (!sadhakAccepted && !provAccepted) {
     throw new HttpsError("failed-precondition", "AGREEMENT_NOT_ACCEPTED");
   }
   return true;
 }
 
 // ---------------------------------------------------------------------------
-// Single price table — integer paise, server-only. Change prices HERE only.
-// ---------------------------------------------------------------------------
-const PRICE_TABLE = Object.freeze({
-  DREAM_CHAT: Object.freeze({ amountPaise: 19900, durationMinutes: 5 }),  // ₹199
-  DREAM_CALL: Object.freeze({ amountPaise: 29900, durationMinutes: 5 }), // ₹299
-});
+// Session pricing — DREAM_CHAT / CHAT_PER_MIN use provider's chatPricePerMin,
+// DREAM_CALL / CALL_PER_MIN use provider's callPricePerMin, SESSION_30 uses sessionPrice30Min.
 // First dream chat is free for 5 minutes, once per verified phone number.
+// ---------------------------------------------------------------------------
 const FREE_TRIAL = Object.freeze({
   type: "DREAM_CHAT",
-  amountPaise: 0,
-  durationMinutes: 5,
-  sadhakPayoutPaise: 5000, // ₹50 fixed payout to the sadhak, paid by Devbhasha
+  freeMinutes: 5,
+  sadhakPayoutPaise: 5000, // ₹50 fixed subsidy to the sadhak for the first 5 free minutes
 });
 const SADHAK_SHARE_PERCENT = 60; // Devbhasha keeps the remaining 40%
 // Answered text questions (legacy flow): fixed server price, same as the
@@ -278,11 +280,19 @@ async function creditCapturedPayment(uid, orderId, paymentId) {
     // ---- all reads first (Firestore transactions require reads before writes)
     const [paySnap, userSnap, currentOrder] = await Promise.all([tx.get(payRef), tx.get(userRef), tx.get(orderRef)]);
     if (paySnap.exists) {
-      return { alreadyProcessed: true, balancePaise: balancePaiseOf(userSnap) };
+      return {
+        alreadyProcessed: true,
+        balancePaise: balancePaiseOf(userSnap),
+        creditedPaise: order.amountPaise,
+      };
     }
     if(currentOrder.get('status')==='paid') {
       if(currentOrder.get('paymentId')!==paymentId) throw new HttpsError('already-exists','Order already credited.');
-      return {alreadyProcessed:true,balancePaise:balancePaiseOf(userSnap)};
+      return {
+        alreadyProcessed: true,
+        balancePaise: balancePaiseOf(userSnap),
+        creditedPaise: order.amountPaise,
+      };
     }
     const referral = await readReferral(tx, uid, userSnap);
 
@@ -309,6 +319,7 @@ async function creditCapturedPayment(uid, orderId, paymentId) {
     return {
       alreadyProcessed: false,
       balancePaise: balancePaiseOf(userSnap) + order.amountPaise + referralBonus,
+      creditedPaise: order.amountPaise,
     };
   });
 }
@@ -377,6 +388,39 @@ exports.claimSignupBonus = onCall(async (request) => {
   return { alreadyClaimed: true, bonusDisabled: true, balancePaise: balancePaiseOf(userSnap) };
 });
 
+exports.applyReferralCode = onCall(async (request) => {
+  const uid = requireUid(request);
+  const myCode = `DEV_${uid.slice(-6).toUpperCase()}`;
+  const rawCode = typeof request.data?.referralCode === "string" ? request.data.referralCode.trim().toUpperCase() : "";
+  const userRef = db.collection("users").doc(uid);
+
+  return db.runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    const data = userSnap.data() || {};
+    const updates = {};
+    if (!data.referralCode) {
+      updates.referralCode = myCode;
+    }
+    if (rawCode) {
+      if (rawCode === myCode || rawCode === data.referralCode) {
+        throw new HttpsError("invalid-argument", "Cannot apply your own referral code.");
+      }
+      if (data.referredBy) {
+        throw new HttpsError("already-exists", "A referral code has already been applied.");
+      }
+      const refQuery = await tx.get(db.collection("users").where("referralCode", "==", rawCode).limit(1));
+      if (refQuery.empty || refQuery.docs[0].id === uid) {
+        throw new HttpsError("not-found", "Invalid referral code.");
+      }
+      updates.referredBy = rawCode;
+    }
+    if (Object.keys(updates).length > 0) {
+      tx.set(userRef, updates, { merge: true });
+    }
+    return { referralCode: data.referralCode || myCode, referredBy: updates.referredBy || data.referredBy || null };
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Sessions: startSession / extendSession / getAgoraToken / endSession
 //
@@ -391,6 +435,7 @@ exports.claimSignupBonus = onCall(async (request) => {
 const sessions = require('./sessions')({db,FieldValue,Timestamp,HttpsError,config:getServerConfig,id:requireId,uid:requireUid,channel:channelFor});
 exports.startSession = onCall(sessions.start);
 exports.confirmSessionConnection = onCall(sessions.confirm);
+exports.sendInitialSessionMessage = onCall(sessions.sendInitialMessage);
 
 exports.getAgoraToken = onCall({ secrets: [AGORA_APP_CERTIFICATE] }, async (request) => {
   const uid = requireUid(request);
@@ -417,7 +462,7 @@ exports.getAgoraToken = onCall({ secrets: [AGORA_APP_CERTIFICATE] }, async (requ
   }
   const channel = s.channel || channelFor(sessionId);
   const agoraUid = agoraUidFor(uid);
-  const ttl = Math.max(1, Math.min(120, Math.ceil((endsAtMs - nowMs) / 1000)));
+  const ttl = Math.max(1, Math.min(300, Math.ceil((endsAtMs - nowMs) / 1000)));
   const token = RtcTokenBuilder.buildTokenWithUid(
     appId, cert, channel, agoraUid, RtcRole.PUBLISHER, ttl, ttl
   );
@@ -460,7 +505,7 @@ async function settleLegacySession(sessionId, endedBy) {
     }
     const providerId = s.providerId;
     const seekerId = s.seekerId;
-    const isPerMinute = s.type === "CHAT_PER_MIN" || s.type === "CALL_PER_MIN";
+    const isPerMinute = s.type !== "SESSION_30";
 
     const providerTxRef = db.collection("providers").doc(providerId)
       .collection("transactions").doc(`session_${sessionId}`);
@@ -468,9 +513,16 @@ async function settleLegacySession(sessionId, endedBy) {
       .collection("wallet").doc("summary");
     const userRef = db.collection("users").doc(seekerId);
 
-    const [providerTxSnap, userSnap] = await Promise.all([
+    const callRef = db.collection("active_calls").doc(sessionId);
+    const seekerLockRef = seekerId ? db.collection("sessionLocks").doc(seekerId) : null;
+    const providerLockRef = providerId ? db.collection("sessionLocks").doc(providerId) : null;
+
+    const [providerTxSnap, userSnap, callSnap, seekerLockSnap, providerLockSnap] = await Promise.all([
       tx.get(providerTxRef),
       isPerMinute ? tx.get(userRef) : Promise.resolve(null),
+      tx.get(callRef),
+      seekerLockRef ? tx.get(seekerLockRef) : Promise.resolve(null),
+      providerLockRef ? tx.get(providerLockRef) : Promise.resolve(null),
     ]);
 
     const nowMs = Date.now();
@@ -520,7 +572,9 @@ async function settleLegacySession(sessionId, endedBy) {
       amountPaise,
       durationMinutes: actualMinutes,
       sadhakPayoutPaise,
+      sadhakShare: sadhakPayoutPaise,
       platformSharePaise,
+      platformFee: platformSharePaise,
     };
     if (s.status !== "ended") {
       update.status = "ended";
@@ -549,25 +603,47 @@ async function settleLegacySession(sessionId, endedBy) {
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
     }
+    if (seekerLockSnap && seekerLockSnap.exists && seekerLockSnap.get("sessionId") === sessionId) {
+      tx.delete(seekerLockRef);
+    }
+    if (providerLockSnap && providerLockSnap.exists && providerLockSnap.get("sessionId") === sessionId) {
+      tx.delete(providerLockRef);
+    }
     tx.update(sessionRef, update);
-    // Also set expireAt on the corresponding chat document
-    tx.set(db.collection("chats").doc(sessionId), { expireAt }, { merge: true });
+    // Mark corresponding chat and active call as ended
+    tx.set(db.collection("chats").doc(sessionId), { status: "ended", expireAt, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    if (callSnap && callSnap.exists) {
+      tx.update(callRef, { status: "ENDED", endedAt: FieldValue.serverTimestamp() });
+    }
     return { settled: true, sadhakPayoutPaise, amountPaise, minutesBilled: actualMinutes };
   });
 }
 
 /** Settles sessions whose time ran out without anyone calling endSession. */
 exports.settleExpiredSessions = onSchedule("every 1 minutes", async () => {
-  const due = await db.collection("sessions")
-    .where("settleAfter", "<=", Timestamp.now())
-    .orderBy("settleAfter")
-    .limit(200)
-    .get();
-  for (const doc of due.docs) {
+  const now = Timestamp.now();
+  const [expiredByEndsAtSnap, dueBySettleAfterSnap] = await Promise.all([
+    db.collection("sessions")
+      .where("status", "in", ["active", "accepted", "pending"])
+      .where("endsAt", "<=", now)
+      .limit(200)
+      .get(),
+    db.collection("sessions")
+      .where("settleAfter", "<=", now)
+      .orderBy("settleAfter")
+      .limit(200)
+      .get(),
+  ]);
+
+  const sessionIds = new Set();
+  expiredByEndsAtSnap.docs.forEach((doc) => sessionIds.add(doc.id));
+  dueBySettleAfterSnap.docs.forEach((doc) => sessionIds.add(doc.id));
+
+  for (const sessionId of sessionIds) {
     try {
-      await settleSession(doc.id, "system");
+      await settleSession(sessionId, "system");
     } catch (e) {
-      console.error(`[settleExpiredSessions] ${doc.id}`, e);
+      console.error(`[settleExpiredSessions] ${sessionId}`, e);
     }
   }
 });
@@ -609,7 +685,7 @@ async function sendPayoutNotification(providerId, title, body) {
     const tokens = await resolveFcmTokens(providerId, true);
     if (tokens.length === 0) return;
 
-    const response = await admin.messaging().sendEachForMulticast({
+    const response = await getMessaging().sendEachForMulticast({
       tokens,
       notification: { title, body },
       data: { type: "payout" }
@@ -629,6 +705,16 @@ async function sendPayoutNotification(providerId, title, body) {
   } catch (e) {
     console.error("Failed to send payout notification", e);
   }
+}
+
+async function sendEarningNotification(providerId, amountPaise) {
+  if (!providerId || !amountPaise || amountPaise <= 0) return;
+  const rupees = Math.round(Number(amountPaise) / 100);
+  await sendPayoutNotification(
+    providerId,
+    "नई आय प्राप्त हुई (New Earning Credited)",
+    `आपके वॉलेट में ₹${rupees} जमा किए गए हैं।`
+  );
 }
 
 async function executeSettleQuestion(questionId) {
@@ -741,7 +827,9 @@ exports.settleQuestion = onDocumentUpdated(
 exports.settleQuestionCallable = onCall(async (request) => {
   requireAdmin(request);
   const questionId = requireId((request.data || {}).questionId, "questionId");
-  return executeSettleQuestion(questionId);
+  const res = await executeSettleQuestion(questionId);
+  await logAdminAudit(request.auth.uid, "ADMIN_SETTLE_QUESTION", { questionId });
+  return res;
 });
 
 // Admin-only manual settle of a session (e.g. ops fixing a stuck one).
@@ -754,6 +842,7 @@ exports.adminSettleSession = onCall(async (request) => {
       const s = await db.collection("sessions").doc(sessionId).get();
       if (s.exists) await sendEarningNotification(s.data().providerId, result.sadhakPayoutPaise);
   }
+  await logAdminAudit(request.auth.uid, "ADMIN_SETTLE_SESSION", { sessionId, result });
   return { sessionId, status: "ended", ...result };
 });
 
@@ -904,8 +993,11 @@ exports.requestPayout = onCall(async (request) => {
     const currentProvider = await tx.get(db.doc(`providers/${uid}`));
     if(currentProvider.get('deletionPending') || currentProvider.get('status')!=='APPROVED' || currentProvider.get('isVerified')!==true) throw new HttpsError('failed-precondition','Provider is unavailable.');
     const walletSnap = await tx.get(walletRef);
-    const balance = walletSnap.exists ? walletSnap.data().balance || 0 : 0;
-    if (balance < amountPaise) throw new HttpsError("failed-precondition", "Insufficient balance.");
+    const walletData = walletSnap.exists ? walletSnap.data() || {} : {};
+    const balance = walletData.balance || 0;
+    const heldBalance = walletData.heldBalancePaise || 0;
+    const availableBalance = balance - heldBalance;
+    if (availableBalance < amountPaise) throw new HttpsError("failed-precondition", "Insufficient available balance (some funds are held for complaints).");
 
     const pendingRequests = await tx.get(db.collection("providers").doc(uid).collection("payout_requests").where("status", "==", "pending"));
     if (!pendingRequests.empty) throw new HttpsError("failed-precondition", "Already have a pending payout request.");
@@ -941,7 +1033,9 @@ exports.requestPayout = onCall(async (request) => {
 
 exports.adminGetPayoutDestination = onCall(async (request) => {
   requireAdmin(request);
-  const { providerId, requestId } = request.data;
+  const data = request.data || {};
+  const providerId = requireId(data.providerId, "providerId");
+  const requestId = requireId(data.requestId, "requestId");
   const auditRef = db.collection("payout_access_log").doc();
   await auditRef.set({ adminUid: request.auth.uid, providerId, requestId, at: FieldValue.serverTimestamp() });
   const snap = await db.collection("payout_destinations").doc(providerId).collection("requests").doc(requestId).get();
@@ -952,13 +1046,15 @@ exports.adminGetPayoutDestination = onCall(async (request) => {
 exports.adminProcessPayout = onCall(async (request) => {
   requireAdmin(request);
   const data = request.data || {};
-  const { providerId, requestId, action, utr, reason } = data;
+  const providerId = requireId(data.providerId, "providerId");
+  const requestId = requireId(data.requestId, "requestId");
+  const { action, utr, reason } = data;
   const requestRef = db.collection("providers").doc(providerId).collection("payout_requests").doc(requestId);
   const walletRef = db.collection("providers").doc(providerId).collection("wallet").doc("summary");
   const txRef = db.collection("providers").doc(providerId).collection("transactions").doc(`payout_${requestId}`);
   const destRef = db.collection("payout_destinations").doc(providerId).collection("requests").doc(requestId);
 
-  return db.runTransaction(async (tx) => {
+  const payoutResult = await db.runTransaction(async (tx) => {
     const requestSnap = await tx.get(requestRef);
     if (!requestSnap.exists) throw new HttpsError("not-found", "Request not found.");
     const reqData = requestSnap.data();
@@ -1005,6 +1101,11 @@ exports.adminProcessPayout = onCall(async (request) => {
     }
     return { success: true };
   });
+
+  if (payoutResult && payoutResult.success && !payoutResult.alreadyProcessed) {
+    await logAdminAudit(request.auth.uid, "ADMIN_PROCESS_PAYOUT", { providerId, requestId, action, utr, reason: reason || null });
+  }
+  return payoutResult;
 });
 
 exports.purgePayoutDestinations = onSchedule("every 24 hours", async () => {
@@ -1134,7 +1235,7 @@ exports.adminSetRole = onCall(async (request) => {
     throw new HttpsError("failed-precondition", "An admin cannot change their own role.");
   }
 
-  const userRecord = await admin.auth().getUser(uid);
+  const userRecord = await getAuth().getUser(uid);
   const existingClaims = { ...(userRecord.customClaims || {}) };
 
   let newClaims = { ...existingClaims };
@@ -1146,7 +1247,7 @@ exports.adminSetRole = onCall(async (request) => {
     newClaims.role = role;
   }
 
-  await admin.auth().setCustomUserClaims(uid, newClaims);
+  await getAuth().setCustomUserClaims(uid, newClaims);
 
   await logAdminAudit(request.auth.uid, "SET_ROLE", {
     uid,
@@ -1163,14 +1264,35 @@ exports.adminSetRole = onCall(async (request) => {
 exports.adminPublishVerseNow = onCall(async (request) => {
   requireAdmin(request);
   const data = request.data || {};
-  const verseId = requireId(data.verseId, "verseId");
+  // The admin panel has no verse picker: with no verseId, publish the next active verse.
+  let verseId = typeof data.verseId === "string" && data.verseId.trim() ? data.verseId.trim() : "";
+  if (!verseId) {
+    const next = await db.collection("verse_library")
+      .where("active", "==", true)
+      .orderBy("order", "asc")
+      .limit(1)
+      .get();
+    if (next.empty) throw new HttpsError("failed-precondition", "No active verse in the library.");
+    verseId = next.docs[0].id;
+  }
 
-  const verseRef = db.collection("verses").doc(verseId);
-  const verseSnap = await verseRef.get();
+  // The panel's library is verse_library (the rules cover it); `verses` is the legacy location.
+  const libraryRef = db.collection("verse_library").doc(verseId);
+  const librarySnap = await libraryRef.get();
   let verseData = null;
-  if (verseSnap.exists) {
-    verseData = verseSnap.data();
-    await verseRef.set({
+  if (librarySnap.exists) {
+    verseData = librarySnap.data();
+    await libraryRef.set({
+      isPublished: true,
+      publishedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  } else {
+    const legacyRef = db.collection("verses").doc(verseId);
+    const legacySnap = await legacyRef.get();
+    if (!legacySnap.exists) throw new HttpsError("not-found", "Verse not found.");
+    verseData = legacySnap.data();
+    await legacyRef.set({
       isPublished: true,
       publishedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
@@ -1208,28 +1330,37 @@ exports.adminRefundToWallet = onCall(async (request) => {
   const userRef = db.collection("users").doc(userId);
   const refundDocId = `refund_${referenceId}`;
   const ledgerRef = db.collection("walletLedger").doc(refundDocId);
+  const refundRef = db.collection("refunds").doc(refundDocId);
 
   const result = await db.runTransaction(async (tx) => {
-    const ledgerSnap = await tx.get(ledgerRef);
+    const [ledgerSnap, userSnap] = await Promise.all([tx.get(ledgerRef), tx.get(userRef)]);
     if (ledgerSnap.exists) {
       return { success: true, alreadyProcessed: true, refundId: refundDocId };
     }
-    const userSnap = await tx.get(userRef);
     if (!userSnap.exists) {
       throw new HttpsError("not-found", "User not found.");
     }
 
-    tx.set(userRef, { walletBalance: FieldValue.increment(amountPaise) }, { merge: true });
-    tx.set(ledgerRef, {
+    const nowTs = FieldValue.serverTimestamp();
+    const refundPayload = {
+      id: refundDocId,
+      uid: userId,
       userId,
       amountPaise,
       type: "admin_refund",
+      purpose: "refund",
+      ref: refundDocId,
       referenceId,
       referenceType,
       reason,
+      status: "completed",
       refundedBy: request.auth.uid,
-      createdAt: FieldValue.serverTimestamp(),
-    });
+      createdAt: nowTs,
+    };
+
+    tx.set(userRef, { walletBalance: FieldValue.increment(amountPaise) }, { merge: true });
+    tx.set(ledgerRef, refundPayload);
+    tx.set(refundRef, refundPayload);
 
     return { success: true, refundId: refundDocId, creditedPaise: amountPaise };
   });
@@ -1253,6 +1384,19 @@ exports.adminRefundToWallet = onCall(async (request) => {
  * If name, at least one price, or languages are missing, refuse approval with failed-precondition "Profile incomplete: <missing fields>".
  * Decision is case-insensitive, stored in uppercase.
  */
+/**
+ * The provider app writes `spokenLanguages`; older and admin-written documents may hold
+ * `languages`. Approval and the public profile use the canonical `languages` array.
+ */
+function providerLanguages(provData) {
+  const source = (Array.isArray(provData.languages) && provData.languages.length > 0)
+    ? provData.languages
+    : provData.spokenLanguages;
+  if (Array.isArray(source)) return source.map(v => String(v).trim()).filter(Boolean).slice(0, 20);
+  if (typeof source === "string") return source.split(",").map(v => v.trim()).filter(Boolean).slice(0, 20);
+  return [];
+}
+
 exports.adminReviewSadhak = onCall(async (request) => {
   requireAdmin(request);
   const data = request.data || {};
@@ -1292,16 +1436,21 @@ exports.adminReviewSadhak = onCall(async (request) => {
       missing.push("name");
     }
 
-    const hasChatPrice = Number.isInteger(provData.chatPricePerMin) && provData.chatPricePerMin > 0;
-    const hasCallPrice = Number.isInteger(provData.callPricePerMin) && provData.callPricePerMin > 0;
-    const hasSessionPrice = Number.isInteger(provData.sessionPrice30Min) && provData.sessionPrice30Min > 0;
+    if (!validRates(provData)) {
+      throw new HttpsError("failed-precondition", "Invalid rates (chat/call rate must be integer 5-100, 30-min session price must be integer 199-2999).");
+    }
+    const chatPrice = provData.chatPricePerMin;
+    const callPrice = provData.callPricePerMin;
+    const sessionPrice = provData.sessionPrice30Min;
+    const hasChatPrice = Number.isInteger(chatPrice) && chatPrice >= 5 && chatPrice <= 100;
+    const hasCallPrice = Number.isInteger(callPrice) && callPrice >= 5 && callPrice <= 100;
+    const hasSessionPrice = Number.isInteger(sessionPrice) && sessionPrice >= 199 && sessionPrice <= 2999;
     if (!hasChatPrice && !hasCallPrice && !hasSessionPrice) {
-      missing.push("at least one price");
+      missing.push("at least one valid price");
     }
 
-    const hasLanguages = (Array.isArray(provData.languages) && provData.languages.length > 0) ||
-                         (typeof provData.languages === "string" && provData.languages.trim().length > 0);
-    if (!hasLanguages) {
+    const languages = providerLanguages(provData);
+    if (languages.length === 0) {
       missing.push("languages");
     }
 
@@ -1344,8 +1493,8 @@ exports.adminReviewSadhak = onCall(async (request) => {
     if (typeof provData.avatarUrl === "string" && provData.avatarUrl.trim().length > 0) {
       publicData.avatarUrl = provData.avatarUrl.trim();
     }
-    if (Array.isArray(provData.languages) && provData.languages.length > 0) {
-      publicData.languages = provData.languages;
+    if (languages.length > 0) {
+      publicData.languages = languages;
     }
     if (Array.isArray(provData.specialities) && provData.specialities.length > 0) {
       publicData.specialities = provData.specialities;
@@ -1373,10 +1522,15 @@ exports.adminReviewSadhak = onCall(async (request) => {
     if (typeof provData.isOnline === "boolean") {
       publicData.isOnline = provData.isOnline;
     }
+    if (provData.acceptedAgreementVersion) {
+      publicData.acceptedAgreementVersion = provData.acceptedAgreementVersion;
+    }
+    publicData.agreementPending = false;
 
     tx.set(provRef,{
       status: "APPROVED",
       isVerified: true,
+      agreementPending: false,
       rejectionReason: null,
       reviewedBy: request.auth.uid,
       reviewedAt: FieldValue.serverTimestamp(),
@@ -1467,7 +1621,7 @@ exports.adminSendNotification = onCall(async (request) => {
   try {
     if (audience === "all_users" || audience === "all_sadhaks") {
       message.topic = audience;
-      await admin.messaging().send(message);
+      await getMessaging().send(message);
       successCount = 1; // Topic sends are counted as 1 broadcast
     } else {
       let tokens = [];
@@ -1483,7 +1637,7 @@ exports.adminSendNotification = onCall(async (request) => {
         message.tokens = tokens;
         delete message.token;
         try {
-          const response = await admin.messaging().sendEachForMulticast(message);
+          const response = await getMessaging().sendEachForMulticast(message);
           let sent = 0;
           response.responses.forEach((resp, idx) => {
             if (resp.success) {
@@ -1529,59 +1683,7 @@ exports.adminSendNotification = onCall(async (request) => {
   return { success: successCount > 0, successCount, failureCount };
 });
 
-exports.acceptSadhakAgreement = onCall(async (request) => {
-  const uid = requireUid(request);
-  const data = request.data || {};
-  const config = await getServerConfig();
-  const requiredVersion = config.agreementVersion || "2.0";
-  const version = (typeof data.version === "string" && data.version.trim())
-    ? data.version.trim()
-    : requiredVersion;
-  if(version!==requiredVersion) throw new HttpsError("failed-precondition","Agreement version is no longer current.");
-  const deviceId = typeof data.deviceId === "string" ? data.deviceId.trim() : "";
-  const appVersion = typeof data.appVersion === "string" ? data.appVersion.trim() : "";
 
-  // Fetch sadhak profile details if available for query metadata
-  const [sadhakSnap, provSnap] = await Promise.all([
-    db.collection("sadhaks").doc(uid).get(),
-    db.collection("providers").doc(uid).get(),
-  ]);
-  const profile = sadhakSnap.exists ? sadhakSnap.data() : (provSnap.exists ? provSnap.data() : {});
-  const sadhakName = profile.name || profile.displayName || profile.nameHi || profile.nameEn || "";
-  const sadhakPhone = profile.phone || profile.phoneNumber || "";
-
-  // 1. Add new document in sadhakAgreementAcceptances (old documents preserved)
-  const acceptanceRef = db.collection("sadhakAgreementAcceptances").doc();
-  const batch = db.batch();
-  batch.create(acceptanceRef, {
-    uid,
-    sadhakId: uid,
-    version,
-    deviceId,
-    appVersion,
-    sadhakName,
-    sadhakPhone,
-    acceptedAt: FieldValue.serverTimestamp(),
-    createdAt: FieldValue.serverTimestamp(),
-  });
-
-  // 2. Update sadhak profile
-  const profileUpdate = {
-    acceptedAgreementVersion: version,
-    agreementAcceptedAt: FieldValue.serverTimestamp(),
-  };
-
-  batch.set(db.collection("sadhaks").doc(uid), profileUpdate, { merge: true });
-  batch.set(db.collection("providers").doc(uid), profileUpdate, { merge: true });
-  await batch.commit();
-
-  return {
-    success: true,
-    acceptanceId: acceptanceRef.id,
-    version,
-    uid,
-  };
-});
 
 exports.goOnline = onCall(async (request) => {
   const uid = requireUid(request);
@@ -1642,31 +1744,88 @@ exports.adminGetAgreementAcceptances = onCall(async (request) => {
   };
 });
 
+exports.updateSadhakRates = onCall(async (request) => {
+  const uid = requireUid(request);
+  const data = request.data || {};
+  const ratesPatch = {};
+  if (data.chatPricePerMin !== undefined) ratesPatch.chatPricePerMin = Number(data.chatPricePerMin);
+  if (data.callPricePerMin !== undefined) ratesPatch.callPricePerMin = Number(data.callPricePerMin);
+  if (data.sessionPrice30Min !== undefined) ratesPatch.sessionPrice30Min = Number(data.sessionPrice30Min);
+
+  if (Object.keys(ratesPatch).length === 0) {
+    throw new HttpsError("invalid-argument", "At least one rate (chatPricePerMin, callPricePerMin, or sessionPrice30Min) is required.");
+  }
+  if (!validRates(ratesPatch)) {
+    throw new HttpsError("invalid-argument", "Invalid rates: chat/call rate must be integer ₹5–₹100/min and 30-min session price must be integer ₹199–₹2,999.");
+  }
+
+  const update = {
+    ...ratesPatch,
+    updatedAt: FieldValue.serverTimestamp(),
+  };
+  const [provSnap, sadhakSnap] = await Promise.all([
+    db.collection("providers").doc(uid).get(),
+    db.collection("sadhaks").doc(uid).get(),
+  ]);
+  const writes = [db.collection("providers").doc(uid).set(update, { merge: true })];
+  const isApproved = provSnap.exists && provSnap.get("status") === "APPROVED" && provSnap.get("isVerified") === true;
+  if (isApproved || sadhakSnap.exists) {
+    writes.push(db.collection("sadhaks").doc(uid).set(update, { merge: true }));
+  }
+  await Promise.all(writes);
+  return { success: true, ...ratesPatch };
+});
+exports.saveSadhakRates = exports.updateSadhakRates;
+exports.updateProviderRates = exports.updateSadhakRates;
+
 exports.onSadhakStatusUpdated = onDocumentUpdated(
   { document: "sadhaks/{sadhakId}", ...FIRESTORE_TRIGGER_OPTS },
   async (event) => {
     const before = event.data?.before?.data() || {};
     const after = event.data?.after?.data() || {};
+
+    const ratesChanged =
+      after.chatPricePerMin !== before.chatPricePerMin ||
+      after.callPricePerMin !== before.callPricePerMin ||
+      after.sessionPrice30Min !== before.sessionPrice30Min;
+    if (ratesChanged) {
+      if (!validRates(after)) {
+        const revertRates = {};
+        if (before.chatPricePerMin !== undefined) revertRates.chatPricePerMin = before.chatPricePerMin;
+        if (before.callPricePerMin !== undefined) revertRates.callPricePerMin = before.callPricePerMin;
+        if (before.sessionPrice30Min !== undefined) revertRates.sessionPrice30Min = before.sessionPrice30Min;
+        await event.data.after.ref.update(revertRates).catch(() => {});
+        return null;
+      }
+      const syncRates = { updatedAt: FieldValue.serverTimestamp() };
+      if (after.chatPricePerMin !== undefined) syncRates.chatPricePerMin = after.chatPricePerMin;
+      if (after.callPricePerMin !== undefined) syncRates.callPricePerMin = after.callPricePerMin;
+      if (after.sessionPrice30Min !== undefined) syncRates.sessionPrice30Min = after.sessionPrice30Min;
+      await db.collection("providers").doc(event.params.sadhakId).set(syncRates, { merge: true }).catch(() => {});
+    }
+
     const wentOnline = (after.isOnline === true || after.isAvailable === true || after.availability === true || after.availability === "available") &&
                        (before.isOnline !== true && before.isAvailable !== true && before.availability !== true && before.availability !== "available");
     if (!wentOnline) return null;
 
     const config = await getServerConfig();
     const requiredVersion = config.agreementVersion || "2.0";
-    if (after.acceptedAgreementVersion !== requiredVersion) {
-      console.warn(`[onSadhakStatusUpdated] Reverting online status for ${event.params.sadhakId}: agreement not accepted`);
-      await event.data.after.ref.update({
+    const provSnap = await db.collection("providers").doc(event.params.sadhakId).get().catch(() => null);
+    const provData = provSnap && provSnap.exists ? (provSnap.data() || {}) : {};
+    const accepted = after.acceptedAgreementVersion === requiredVersion ||
+      provData.acceptedAgreementVersion === requiredVersion;
+    const isApproved = (after.status === "APPROVED" && after.isVerified === true) ||
+      (provData.status === "APPROVED" && provData.isVerified === true);
+    if (!accepted || !isApproved) {
+      console.warn(`[onSadhakStatusUpdated] Reverting online status for ${event.params.sadhakId}: accepted=${accepted}, isApproved=${isApproved}`);
+      const revertPatch = {
         isOnline: false,
         isAvailable: false,
         availability: "unavailable",
-        agreementPending: true,
-      });
-      await db.collection("providers").doc(event.params.sadhakId).update({
-        isOnline: false,
-        isAvailable: false,
-        availability: "unavailable",
-        agreementPending: true,
-      }).catch(() => {});
+        ...(accepted ? {} : { agreementPending: true }),
+      };
+      await event.data.after.ref.update(revertPatch);
+      await db.collection("providers").doc(event.params.sadhakId).update(revertPatch).catch(() => {});
     }
     return null;
   }
@@ -1675,12 +1834,16 @@ exports.onSadhakStatusUpdated = onDocumentUpdated(
 
 exports.adminClawbackFreeTrial = onCall(async (request) => {
   requireAdmin(request);
-  const uid = requireId((request.data || {}).uid, "uid");
-  const amount = Number(request.data.amountPaise);
-  if (!amount || amount <= 0) throw new HttpsError("invalid-argument", "Invalid amount.");
+  const data = request.data || {};
+  const uid = requireId(data.uid, "uid");
+  const amount = Number(data.amountPaise);
+  if (!Number.isInteger(amount) || amount <= 0) {
+    throw new HttpsError("invalid-argument", "amountPaise must be a positive integer.");
+  }
 
   const walletRef = db.collection("providers").doc(uid).collection("wallet").doc("summary");
   const txRef = db.collection("providers").doc(uid).collection("transactions").doc(`clawback_${Date.now()}`);
+  const auditRef = db.collection("adminAuditLogs").doc();
 
   return db.runTransaction(async (tx) => {
     tx.set(walletRef, {
@@ -1693,6 +1856,13 @@ exports.adminClawbackFreeTrial = onCall(async (request) => {
       amountPaise: -amount,
       reason: "free_trial_abuse_clawback",
       timestamp: FieldValue.serverTimestamp(),
+    });
+    tx.set(auditRef, {
+      adminUid: request.auth.uid,
+      action: "CLAWBACK_FREE_TRIAL",
+      providerId: uid,
+      amountPaise: amount,
+      createdAt: FieldValue.serverTimestamp(),
     });
   });
 });
@@ -1729,11 +1899,11 @@ async function executeCleanupOldConversations() {
     }
   }
 
-  // 1. Process chats/{chatId}/messages & chats/{chatId}
-  const chatsSnap = await db.collection("chats").get();
+  // 1. Process chats/{chatId}/messages & chats/{chatId} (bounded page)
+  const chatsSnap = await db.collection("chats").limit(BATCH_LIMIT).get();
   for (const chatDoc of chatsSnap.docs) {
     const chatData = chatDoc.data() || {};
-    const messagesSnap = await chatDoc.ref.collection("messages").get();
+    const messagesSnap = await chatDoc.ref.collection("messages").limit(BATCH_LIMIT).get();
 
     let allDeleted = true;
     for (const msgDoc of messagesSnap.docs) {
@@ -1765,7 +1935,7 @@ async function executeCleanupOldConversations() {
 
   // 2. Process questions collection: answered or closed > 365 days old
   // Redact text & answer only; financial fields, settlement IDs, statuses and timestamps remain untouched.
-  const questionsSnap = await db.collection("questions").get();
+  const questionsSnap = await db.collection("questions").limit(BATCH_LIMIT).get();
   for (const qDoc of questionsSnap.docs) {
     const qData = qDoc.data() || {};
     const status = (qData.status || "").toLowerCase();
@@ -2086,6 +2256,7 @@ exports.adminGeneratePayoutSlip = onCall(async (request) => {
   }
 
   const url = await generateAndUploadPayoutSlipPdf(providerId, requestId, reqData);
+  await logAdminAudit(request.auth.uid, "ADMIN_GENERATE_PAYOUT_SLIP", { providerId, requestId });
   return { url };
 });
 
@@ -2248,13 +2419,527 @@ exports.adminUpdateAppContent=onCall(async request=>{
   });
   return {success:true,versionId:version.id};
 });
-exports.onSessionMessage=onDocumentCreated({document:'chats/{sessionId}/messages/{messageId}',database:FIRESTORE_DB_ID},async event=>{
-  const sender=event.data?.get('senderId'), ref=db.doc(`sessions/${event.params.sessionId}`);
-  await db.runTransaction(async tx=>{
-    const snap=await tx.get(ref);if(!snap.exists || snap.get('settled'))return;
-    const field=sender===snap.get('seekerId')?'seekerParticipated':sender===snap.get('providerId')?'providerParticipated':null;
-    if(field)tx.update(ref,{[field]:true});
+const DEVANAGARI_DIGITS = { "०": "0", "१": "1", "२": "2", "३": "3", "४": "4", "५": "5", "६": "6", "७": "7", "८": "8", "९": "9" };
+const UPI_REGEX = /\b[a-zA-Z0-9._-]{2,64}@(?:upi|ybl|ibl|axl|okaxis|okhdfcbank|okicici|oksbi|paytm|apl|fbl|icici|sbi|hdfcbank|airtel|jio|kotak|indus|barodampay|cnrb|pnb|unionbank|boi|federal|rbl|yesbank|hsbc|citi|sc|dbs|idfcfirst|equitas|aubank|freecharge|mobikwik|phonepe|gpay|bharatpe|slice|jupiteraxis|fam|naviaxis|postbank|ptsbi|pthdfc|ptaxis|ptyes)\b/gi;
+const PHONE_CANDIDATE_REGEX = /(?:\+?\s*(?:91|0)?[\s.-]*)?(?:[6-9०-९][\s.-]*)(?:[0-9०-९][\s.-]*){9}/g;
+
+function normalizeDevanagariDigits(str) {
+  return String(str || "").replace(/[०-९]/g, (ch) => DEVANAGARI_DIGITS[ch] || ch);
+}
+
+function maskContactLeakage(rawText) {
+  if (typeof rawText !== "string" || !rawText) {
+    return { maskedText: rawText, violations: [] };
+  }
+  const violations = new Set();
+  let maskedText = rawText;
+
+  maskedText = maskedText.replace(UPI_REGEX, () => {
+    violations.add("upi");
+    return "[UPI Hidden]";
   });
+
+  maskedText = maskedText.replace(PHONE_CANDIDATE_REGEX, (match) => {
+    const digitsOnly = normalizeDevanagariDigits(match).replace(/\D/g, "");
+    if (digitsOnly.length >= 10 && digitsOnly.length <= 13) {
+      violations.add("phone");
+      return "[Phone Hidden]";
+    }
+    return match;
+  });
+
+  return { maskedText, violations: Array.from(violations) };
+}
+
+exports.onSessionMessage = onDocumentCreated(
+  { document: "chats/{sessionId}/messages/{messageId}", database: FIRESTORE_DB_ID },
+  async (event) => {
+    const sessionId = event.params.sessionId;
+    const messageId = event.params.messageId;
+    const sender = event.data?.get("senderId");
+    const rawText = event.data?.get("text");
+    const ref = db.doc(`sessions/${sessionId}`);
+    const chatRef = db.doc(`chats/${sessionId}`);
+
+    const { maskedText, violations } = maskContactLeakage(rawText);
+    const hasLeakage = violations.length > 0 && typeof maskedText === "string" && maskedText !== rawText;
+    const safeText = hasLeakage ? maskedText : rawText;
+
+    let sessionMeta = null;
+
+    await db.runTransaction(async (tx) => {
+      const [snap, chatSnap] = await Promise.all([tx.get(ref), tx.get(chatRef)]);
+      if (!snap.exists) return;
+      const s = snap.data() || {};
+      sessionMeta = {
+        seekerId: s.seekerId || null,
+        providerId: s.providerId || null,
+        isSeeker: sender === s.seekerId,
+        isProvider: sender === s.providerId,
+      };
+      if (snap.get("settled")) return;
+
+      const isSeeker = sender === s.seekerId;
+      const field = isSeeker ? "seekerParticipated" : sender === s.providerId ? "providerParticipated" : null;
+      if (field) {
+        tx.update(ref, { [field]: true, ...(isSeeker ? { initialMessageSent: true } : {}) });
+      }
+      if (chatSnap.exists) {
+        const chatUpdates = {};
+        if (isSeeker && !chatSnap.get("initialMessageSent")) {
+          chatUpdates.initialMessageSent = true;
+          if (!chatSnap.get("lastMessage") && typeof safeText === "string") {
+            chatUpdates.lastMessage = safeText.slice(0, 4000);
+            chatUpdates.lastSenderId = sender;
+            chatUpdates.lastMessageAt = FieldValue.serverTimestamp();
+            chatUpdates.updatedAt = FieldValue.serverTimestamp();
+          }
+        }
+        if (hasLeakage && typeof safeText === "string") {
+          chatUpdates.lastMessage = safeText.slice(0, 4000);
+          chatUpdates.updatedAt = FieldValue.serverTimestamp();
+        }
+        if (Object.keys(chatUpdates).length > 0) {
+          tx.set(chatRef, chatUpdates, { merge: true });
+        }
+      }
+    });
+
+    if (hasLeakage && event.data?.ref) {
+      await event.data.ref.update({
+        text: maskedText,
+        redacted: true,
+        redactionReason: violations.join(","),
+        moderatedAt: FieldValue.serverTimestamp(),
+      }).catch((err) => console.error(`[onSessionMessage] mask update failed ${sessionId}/${messageId}`, err));
+
+      if (typeof sender === "string" && sender.trim()) {
+        const strikeRef = db.collection("moderation_strikes").doc(sender);
+        let strikeCount = 1;
+        await db.runTransaction(async (tx) => {
+          const strikeSnap = await tx.get(strikeRef);
+          const prevCount = strikeSnap.exists ? (Number(strikeSnap.get("contactLeakStrikes")) || 0) : 0;
+          strikeCount = prevCount + 1;
+          tx.set(strikeRef, {
+            uid: sender,
+            role: sessionMeta?.isProvider ? "provider" : "seeker",
+            contactLeakStrikes: strikeCount,
+            lastViolationTypes: violations,
+            lastSessionId: sessionId,
+            lastMessageId: messageId,
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+        });
+
+        await db.collection("admin_alerts").add({
+          type: "CONTACT_LEAKAGE",
+          severity: strikeCount >= 3 ? "HIGH" : "MEDIUM",
+          sessionId,
+          messageId,
+          senderId: sender,
+          senderRole: sessionMeta?.isProvider ? "provider" : "seeker",
+          providerId: sessionMeta?.providerId || null,
+          seekerId: sessionMeta?.seekerId || null,
+          violations,
+          strikeCount,
+          maskedSnippet: maskedText.slice(0, 200),
+          read: false,
+          status: "open",
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
+    }
+  }
+);
+
+exports.acceptSadhakAgreement = onCall(async (request) => {
+  const uid = requireUid(request);
+  const data = request.data || {};
+  const config = await getServerConfig();
+  const requiredVersion = config.agreementVersion || "2.0";
+  const suppliedVersion = (typeof data.version === "string" && data.version.trim())
+    ? data.version.trim()
+    : ((typeof data.agreementVersion === "string" && data.agreementVersion.trim()) ? data.agreementVersion.trim() : "");
+  const version = suppliedVersion || requiredVersion;
+  if (version !== requiredVersion) {
+    throw new HttpsError("failed-precondition", "Agreement version is no longer current.");
+  }
+  const deviceId = typeof data.deviceId === "string" ? data.deviceId.trim().slice(0, 128) : "";
+  const appVersion = typeof data.appVersion === "string" ? data.appVersion.trim().slice(0, 64) : "";
+
+  const sadhakRef = db.collection("sadhaks").doc(uid);
+  const provRef = db.collection("providers").doc(uid);
+  const acceptanceRef = db.collection("sadhakAgreementAcceptances").doc();
+
+  await db.runTransaction(async (tx) => {
+    const [sadhakSnap, provSnap] = await Promise.all([tx.get(sadhakRef), tx.get(provRef)]);
+    const profile = sadhakSnap.exists ? sadhakSnap.data() : (provSnap.exists ? provSnap.data() : {});
+    const sadhakName = profile.name || profile.displayName || profile.nameHi || profile.nameEn || "";
+    const sadhakPhone = profile.phone || profile.phoneNumber || "";
+    const now = FieldValue.serverTimestamp();
+    const updateData = {
+      acceptedAgreementVersion: version,
+      agreementAccepted: true,
+      agreementPending: false,
+      agreementAcceptedAt: now,
+      hasAcceptedAgreement: true,
+      deviceId,
+      appVersion,
+      updatedAt: now,
+    };
+
+    tx.create(acceptanceRef, {
+      uid,
+      sadhakId: uid,
+      version,
+      deviceId,
+      appVersion,
+      sadhakName,
+      sadhakPhone,
+      acceptedAt: now,
+      createdAt: now,
+    });
+    tx.set(sadhakRef, updateData, { merge: true });
+    tx.set(provRef, updateData, { merge: true });
+  });
+
+  return {
+    success: true,
+    accepted: true,
+    acceptanceId: acceptanceRef.id,
+    uid,
+    version,
+    acceptedAgreementVersion: version,
+    acceptedAt: Date.now(),
+  };
+});
+
+function requireVerificationPath(uid, rawPath, fieldName, required = false) {
+  if (rawPath == null || rawPath === '') {
+    if (required) {
+      throw new HttpsError('invalid-argument', `${fieldName} is required and must start with verification/${uid}/`);
+    }
+    return '';
+  }
+  if (typeof rawPath !== 'string') {
+    throw new HttpsError('invalid-argument', `${fieldName} must be a storage path string.`);
+  }
+  const trimmed = rawPath.trim();
+  if (!trimmed) {
+    if (required) {
+      throw new HttpsError('invalid-argument', `${fieldName} is required and must start with verification/${uid}/`);
+    }
+    return '';
+  }
+  if (/^https?:\/\//i.test(trimmed) || /^gs:\/\//i.test(trimmed)) {
+    throw new HttpsError('invalid-argument', `${fieldName} must be a storage path starting with verification/${uid}/, not a download URL.`);
+  }
+  const clean = trimmed.replace(/^\/+/, '');
+  const prefix = `verification/${uid}/`;
+  if (clean.length > 512 || clean.includes('..') || !clean.startsWith(prefix) || clean.length <= prefix.length) {
+    throw new HttpsError('invalid-argument', `${fieldName} must start with verification/${uid}/`);
+  }
+  return clean;
+}
+
+exports.submitSadhakKyc = onCall(async (request) => {
+  const uid = requireUid(request);
+  const data = request.data || {};
+  const now = FieldValue.serverTimestamp();
+
+  const rawIdProof = data.idProofPath != null && data.idProofPath !== '' ? data.idProofPath : data.idProofUrl;
+  const rawSelfie = data.selfiePath != null && data.selfiePath !== '' ? data.selfiePath : data.selfieUrl;
+  const idProofPath = requireVerificationPath(uid, rawIdProof, 'idProofPath', true);
+  const selfiePath = requireVerificationPath(uid, rawSelfie, 'selfiePath', true);
+  const addressProofPath = requireVerificationPath(uid, data.addressProofPath, 'addressProofPath', false);
+  const cancelledChequePath = requireVerificationPath(uid, data.cancelledChequePath, 'cancelledChequePath', false);
+
+  const rawIfsc = typeof data.ifscCode === 'string' ? data.ifscCode.trim().toUpperCase() : '';
+  if (rawIfsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(rawIfsc)) {
+    throw new HttpsError('invalid-argument', 'Invalid IFSC code format.');
+  }
+
+  const rawGovtIdLast4 = typeof data.govtIdNumberLast4 === 'string' && data.govtIdNumberLast4.trim()
+    ? data.govtIdNumberLast4.trim()
+    : (typeof data.govtIdNumber === 'string' ? data.govtIdNumber.replace(/\s+/g, '') : '');
+  const govtIdNumberLast4 = rawGovtIdLast4 ? rawGovtIdLast4.slice(-4) : '';
+
+  const rawAcctLast4 = typeof data.accountNumberLast4 === 'string' && data.accountNumberLast4.trim()
+    ? data.accountNumberLast4.trim()
+    : (typeof data.accountNumber === 'string' ? data.accountNumber.replace(/\s+/g, '') : '');
+  const accountNumberLast4 = rawAcctLast4 ? rawAcctLast4.slice(-4) : '';
+
+  const provRef = db.doc(`providers/${uid}`);
+  const sadhakRef = db.doc(`sadhaks/${uid}`);
+  const kycRef = db.doc(`providers/${uid}/private/kyc`);
+  const verificationReqRef = db.collection('verification_requests').doc();
+  const confirmationId = verificationReqRef.id;
+
+  await db.runTransaction(async tx => {
+    const [provSnap, kycSnap] = await Promise.all([tx.get(provRef), tx.get(kycRef)]);
+    if (provSnap.exists && provSnap.get('status') === 'APPROVED') {
+      throw new HttpsError('failed-precondition', 'Approved KYC cannot be resubmitted without admin review.');
+    }
+    const existingKyc = kycSnap.exists ? (kycSnap.data() || {}) : {};
+    const suppliedPan = typeof data.panNumber === 'string' ? data.panNumber.trim().toUpperCase() : '';
+    const existingPan = typeof existingKyc.panNumber === 'string' ? existingKyc.panNumber.trim().toUpperCase() : '';
+    const panNumber = suppliedPan || existingPan;
+    if (panNumber && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(panNumber)) {
+      throw new HttpsError('invalid-argument', 'Invalid PAN format. Must be 5 letters, 4 digits, 1 letter.');
+    }
+
+    const provData = provSnap.exists ? (provSnap.data() || {}) : {};
+    const providerName = (typeof provData.name === 'string' && provData.name.trim())
+      ? provData.name.trim()
+      : ((typeof provData.displayName === 'string' && provData.displayName.trim()) ? provData.displayName.trim() : '');
+    const govtIdType = typeof data.govtIdType === 'string' ? data.govtIdType.trim() : (existingKyc.govtIdType || '');
+    const idLast4 = govtIdNumberLast4 || existingKyc.govtIdNumberLast4 || '';
+
+    const kycData = {
+      panNumber,
+      idProofPath,
+      selfiePath,
+      govtIdType,
+      govtIdNumberLast4: idLast4,
+      addressProofType: typeof data.addressProofType === 'string' ? data.addressProofType.trim() : (existingKyc.addressProofType || ''),
+      addressProofPath: addressProofPath || existingKyc.addressProofPath || '',
+      cancelledChequePath: cancelledChequePath || existingKyc.cancelledChequePath || '',
+      accountHolderName: typeof data.accountHolderName === 'string' ? data.accountHolderName.trim() : (existingKyc.accountHolderName || ''),
+      accountNumberLast4: accountNumberLast4 || existingKyc.accountNumberLast4 || '',
+      ifscCode: rawIfsc || existingKyc.ifscCode || '',
+      dpdpConsentLogged: typeof data.dpdpConsentLogged === 'boolean' ? data.dpdpConsentLogged : Boolean(existingKyc.dpdpConsentLogged),
+      dpdpConsentVersion: typeof data.dpdpConsentVersion === 'string' ? data.dpdpConsentVersion.trim() : (existingKyc.dpdpConsentVersion || ''),
+      status: 'PENDING',
+      confirmationId,
+      submittedAt: now,
+      updatedAt: now,
+      idProofUrl: FieldValue.delete(),
+      selfieUrl: FieldValue.delete(),
+      govtIdNumber: FieldValue.delete(),
+      accountNumber: FieldValue.delete(),
+    };
+
+    tx.set(provRef, { status: 'PENDING', isVerified: false, updatedAt: now }, { merge: true });
+    tx.set(sadhakRef, { status: 'PENDING', isVerified: false, updatedAt: now }, { merge: true });
+    tx.set(kycRef, kycData, { merge: true });
+    tx.set(verificationReqRef, {
+      providerId: uid,
+      providerName,
+      docType: govtIdType,
+      idProofPath,
+      selfiePath,
+      idLast4,
+      status: 'PENDING',
+      confirmationId,
+      submittedAt: now,
+    });
+  });
+
+  return { success: true, accepted: true, status: 'PENDING', confirmationId };
+});
+
+exports.getKycSignedUrl = onCall(async (request) => {
+  const callerUid = requireUid(request);
+  const isAdminCaller = request.auth.token.admin === true;
+  const rawPath = typeof request.data?.filePath === 'string' ? request.data.filePath.trim().replace(/^\/+/, '') : '';
+  const match = rawPath.match(/^(?:verification\/([A-Za-z0-9_-]{1,128})\/|sadhaks\/([A-Za-z0-9_-]{1,128})\/verification\/|providers\/([A-Za-z0-9_-]{1,128})\/private\/)[A-Za-z0-9_./-]+$/);
+  if (!match || rawPath.includes('..') || rawPath.length > 512) {
+    throw new HttpsError('invalid-argument', 'Invalid KYC filePath.');
+  }
+  const ownerUid = match[1] || match[2] || match[3];
+  if (!isAdminCaller && callerUid !== ownerUid) {
+    throw new HttpsError('permission-denied', 'Not authorized to access this KYC document.');
+  }
+  const [url] = await getStorage().bucket().file(rawPath).getSignedUrl({
+    action: 'read',
+    expires: Date.now() + 15 * 60 * 1000,
+  });
+  return { url };
+});
+
+exports.cleanupStaleOnlineSadhaks = onSchedule("every 3 minutes", async () => {
+  const threeMinutesAgo = Timestamp.fromMillis(Date.now() - 3 * 60 * 1000);
+  const [staleProvidersSnap, staleSadhaksSnap] = await Promise.all([
+    db.collection("providers")
+      .where("isOnline", "==", true)
+      .where("lastActiveAt", "<=", threeMinutesAgo)
+      .limit(200)
+      .get(),
+    db.collection("sadhaks")
+      .where("isOnline", "==", true)
+      .where("lastActiveAt", "<=", threeMinutesAgo)
+      .limit(200)
+      .get(),
+  ]);
+
+  const candidateIds = new Set();
+  staleProvidersSnap.docs.forEach((doc) => candidateIds.add(doc.id));
+  staleSadhaksSnap.docs.forEach((doc) => candidateIds.add(doc.id));
+  if (candidateIds.size === 0) return;
+
+  const batch = db.batch();
+  let updateCount = 0;
+
+  for (const providerId of candidateIds) {
+    try {
+      const [lockSnap, activeSessionsSnap, activeCallsSnap] = await Promise.all([
+        db.collection("sessionLocks").doc(providerId).get(),
+        db.collection("sessions")
+          .where("providerId", "==", providerId)
+          .where("status", "in", ["pending", "accepted", "active"])
+          .limit(1)
+          .get(),
+        db.collection("active_calls")
+          .where("providerId", "==", providerId)
+          .where("status", "in", ["ringing", "RINGING", "connected", "CONNECTED", "accepted", "ACCEPTED"])
+          .limit(1)
+          .get(),
+      ]);
+
+      const hasLock = lockSnap.exists && Boolean(lockSnap.get("sessionId"));
+      const hasActiveSession = !activeSessionsSnap.empty;
+      const hasActiveCall = !activeCallsSnap.empty;
+      if (hasLock || hasActiveSession || hasActiveCall) {
+        continue;
+      }
+
+      const offlinePatch = {
+        isOnline: false,
+        isAvailable: false,
+        availability: "offline",
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      batch.set(db.collection("providers").doc(providerId), offlinePatch, { merge: true });
+      batch.set(db.collection("sadhaks").doc(providerId), offlinePatch, { merge: true });
+      updateCount++;
+    } catch (e) {
+      console.error(`[cleanupStaleOnlineSadhaks] ${providerId}`, e);
+    }
+  }
+
+  if (updateCount > 0) {
+    await batch.commit();
+  }
+});
+
+exports.fileComplaint = onCall(async (request) => {
+  const seekerId = requireUid(request);
+  const data = request.data || {};
+  const sessionId = requireId(data.sessionId, 'sessionId');
+  const reason = typeof data.reason === 'string' ? data.reason.trim() : 'Unsatisfactory session';
+
+  const sessionRef = db.doc(`sessions/${sessionId}`);
+  const now = Date.now();
+
+  return db.runTransaction(async tx => {
+    const sessionSnap = await tx.get(sessionRef);
+    if (!sessionSnap.exists) throw new HttpsError('not-found', 'Session not found.');
+    const s = sessionSnap.data();
+    if (s.seekerId !== seekerId) throw new HttpsError('permission-denied', 'Not your session.');
+    if (!s.settled) throw new HttpsError('failed-precondition', 'Session is not settled yet.');
+    const settledAt = s.settledAt?.toMillis?.() || s.endedAt?.toMillis?.() || 0;
+    if (now - settledAt > 30 * 86400000) throw new HttpsError('failed-precondition', 'Complaint window (30 days) has expired.');
+    if (s.complaintHeld) return { success: true, alreadyHeld: true };
+
+    const providerId = s.providerId;
+    const sadhakShare = s.sadhakShare || s.sadhakPayoutPaise || 0;
+    if (sadhakShare <= 0) {
+      tx.update(sessionRef, { complaintFiled: true, complaintReason: reason, complaintAt: FieldValue.serverTimestamp(), complaintProcessed: false });
+      return { success: true };
+    }
+
+    const walletRef = db.doc(`providers/${providerId}/wallet/summary`);
+    const holdUntil = Timestamp.fromMillis(now + 30 * 86400000);
+    tx.update(sessionRef, {
+      complaintFiled: true,
+      complaintHeld: true,
+      complaintReason: reason,
+      complaintAt: FieldValue.serverTimestamp(),
+      holdUntil,
+      complaintStatus: 'pending',
+      complaintProcessed: false
+    });
+
+    tx.set(walletRef, {
+      heldBalancePaise: FieldValue.increment(sadhakShare),
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+
+    const ledgerRef = db.collection('walletLedger').doc(`complaint_hold_${sessionId}`);
+    tx.set(ledgerRef, {
+      providerId,
+      sessionId,
+      amountPaise: sadhakShare,
+      type: 'complaint_hold',
+      createdAt: FieldValue.serverTimestamp()
+    });
+
+    return { success: true, heldAmountPaise: sadhakShare };
+  });
+});
+
+exports.processComplaintHolds = onSchedule("every 24 hours", async () => {
+  const now = Timestamp.now();
+  const snapshot = await db.collection("sessions")
+    .where("complaintHeld", "==", true)
+    .where("complaintProcessed", "==", false)
+    .where("holdUntil", "<=", now)
+    .limit(200)
+    .get();
+
+  if (snapshot.empty) return;
+
+  for (const doc of snapshot.docs) {
+    const s = doc.data();
+    const sessionId = doc.id;
+    const providerId = s.providerId;
+    const seekerId = s.seekerId;
+    const sadhakShare = s.sadhakShare || s.sadhakPayoutPaise || 0;
+    const isUpheld = s.complaintUpheld === true;
+
+    try {
+      await db.runTransaction(async tx => {
+        const freshSnap = await tx.get(doc.ref);
+        if (!freshSnap.exists || freshSnap.get('complaintProcessed')) return;
+
+        const walletRef = db.doc(`providers/${providerId}/wallet/summary`);
+        if (isUpheld) {
+          tx.set(db.doc(`users/${seekerId}`), {
+            walletBalance: FieldValue.increment(s.amountPaise || s.charged || 0),
+            updatedAt: FieldValue.serverTimestamp()
+          }, { merge: true });
+
+          tx.set(walletRef, {
+            balance: FieldValue.increment(-sadhakShare),
+            totalEarnings: FieldValue.increment(-sadhakShare),
+            heldBalancePaise: FieldValue.increment(-sadhakShare),
+            updatedAt: FieldValue.serverTimestamp()
+          }, { merge: true });
+
+          tx.set(db.collection('walletLedger').doc(`complaint_upheld_${sessionId}`), {
+            providerId, seekerId, sessionId, amountPaise: sadhakShare, type: 'complaint_upheld_refund', createdAt: FieldValue.serverTimestamp()
+          });
+        } else {
+          tx.set(walletRef, {
+            heldBalancePaise: FieldValue.increment(-sadhakShare),
+            updatedAt: FieldValue.serverTimestamp()
+          }, { merge: true });
+
+          tx.set(db.collection('walletLedger').doc(`complaint_released_${sessionId}`), {
+            providerId, sessionId, amountPaise: sadhakShare, type: 'complaint_hold_released', createdAt: FieldValue.serverTimestamp()
+          });
+        }
+
+        tx.update(doc.ref, {
+          complaintProcessed: true,
+          complaintProcessedAt: FieldValue.serverTimestamp(),
+          complaintStatus: isUpheld ? 'upheld_refunded' : 'released'
+        });
+      });
+    } catch (e) {
+      console.error(`Failed to process complaint hold for session ${sessionId}:`, e);
+    }
+  }
 });
 
 // Raw-body HMAC authentication; independent of the mobile callback and App Check.
@@ -2273,3 +2958,621 @@ exports.razorpayWebhook=onRequest({secrets:[...RAZORPAY_SECRETS,RAZORPAY_WEBHOOK
     res.status(200).send('OK');
   }catch(e){console.error('Payment recovery failed',e.code);res.status(500).send('Retry later');}
 });
+
+// ---------------------------------------------------------------------------
+// Scalable Admin Dashboard Stats (.count() aggregations)
+// ---------------------------------------------------------------------------
+exports.adminGetDashboardStats = onCall(async (request) => {
+  requireAdmin(request);
+
+  const [
+    totalUsersSnap,
+    totalProvidersSnap,
+    approvedSadhaksSnap,
+    onlineSadhaksSnap,
+    pendingVerificationsSnap,
+    activeSessionsSnap,
+    totalSessionsSnap,
+    pendingPayoutsSnap,
+    openSupportTicketsSnap,
+    unreadAlertsSnap,
+    totalRefundsSnap,
+    pendingFaqsSnap,
+  ] = await Promise.all([
+    db.collection("users").count().get(),
+    db.collection("providers").count().get(),
+    db.collection("sadhaks").where("status", "==", "APPROVED").where("isVerified", "==", true).count().get(),
+    db.collection("sadhaks").where("isOnline", "==", true).count().get(),
+    db.collection("verification_requests").where("status", "==", "PENDING").count().get(),
+    db.collection("sessions").where("status", "in", ["pending", "accepted", "active"]).count().get(),
+    db.collection("sessions").count().get(),
+    db.collectionGroup("payout_requests").where("status", "==", "pending").count().get(),
+    db.collection("support_tickets").where("status", "==", "open").count().get(),
+    db.collection("admin_alerts").where("read", "==", false).count().get(),
+    db.collection("refunds").count().get(),
+    db.collection("faq_questions").where("status", "==", "pending").count().get(),
+  ]);
+
+  return {
+    totalUsers: totalUsersSnap.data().count,
+    totalProviders: totalProvidersSnap.data().count,
+    approvedSadhaks: approvedSadhaksSnap.data().count,
+    onlineSadhaks: onlineSadhaksSnap.data().count,
+    pendingVerifications: pendingVerificationsSnap.data().count,
+    activeSessions: activeSessionsSnap.data().count,
+    totalSessions: totalSessionsSnap.data().count,
+    pendingPayouts: pendingPayoutsSnap.data().count,
+    openSupportTickets: openSupportTicketsSnap.data().count,
+    unreadAdminAlerts: unreadAlertsSnap.data().count,
+    totalRefunds: totalRefundsSnap.data().count,
+    pendingFaqQuestions: pendingFaqsSnap.data().count,
+    generatedAt: Date.now(),
+  };
+});
+
+// ---------------------------------------------------------------------------
+// Provider -> Public Sadhak Profile Mirror & Waitlist Online Alerts
+// ---------------------------------------------------------------------------
+const SAFE_PROVIDER_PUBLIC_FIELDS = [
+  "name",
+  "displayName",
+  "bio",
+  "photo",
+  "photoUrl",
+  "photoPath",
+  "avatarUrl",
+  "expertise",
+  "specialities",
+  "categories",
+  "spokenLanguages",
+  "experienceYears",
+  "rate",
+  "consultationFee",
+  "pricePerCallMinute",
+  "pricePerQuestion",
+  "availability",
+  "isAvailable",
+  "isOnline",
+  "lastActiveAt",
+];
+
+exports.onProviderProfileWritten = onDocumentWritten(
+  { document: "providers/{uid}", ...FIRESTORE_TRIGGER_OPTS },
+  async (event) => {
+    const uid = event.params.uid;
+    const before = event.data?.before?.exists ? (event.data.before.data() || {}) : null;
+    const after = event.data?.after?.exists ? (event.data.after.data() || {}) : null;
+    if (!after || after.deletionPending === true) return null;
+
+    const isApproved = after.status === "APPROVED" && after.isVerified === true;
+    const sadhakRef = db.collection("sadhaks").doc(uid);
+    const config = await getServerConfig();
+    const requiredVersion = config.agreementVersion || "2.0";
+    const sadhakSnap = await sadhakRef.get();
+    const sadhakData = sadhakSnap.exists ? (sadhakSnap.data() || {}) : {};
+    const hasAcceptedAgreement =
+      after.acceptedAgreementVersion === requiredVersion ||
+      sadhakData.acceptedAgreementVersion === requiredVersion;
+
+    const wantsOnline =
+      after.isOnline === true ||
+      after.isAvailable === true ||
+      after.availability === true ||
+      after.availability === "available";
+
+    if (wantsOnline && (!isApproved || !hasAcceptedAgreement)) {
+      const revertPatch = {
+        isOnline: false,
+        isAvailable: false,
+        availability: "unavailable",
+        ...(hasAcceptedAgreement ? {} : { agreementPending: true }),
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      await db.collection("providers").doc(uid).set(revertPatch, { merge: true }).catch(() => {});
+      if (sadhakSnap.exists) {
+        await sadhakRef.set(revertPatch, { merge: true }).catch(() => {});
+      }
+      return null;
+    }
+
+    // 1. Mirror safe public fields to sadhaks/{uid} when provider is approved or public doc exists
+    if (isApproved || sadhakSnap.exists) {
+      const publicPatch = {};
+      for (const field of SAFE_PROVIDER_PUBLIC_FIELDS) {
+        if (!isApproved && ["isOnline", "isAvailable", "availability"].includes(field)) {
+          continue;
+        }
+        if (after[field] !== undefined && JSON.stringify(after[field]) !== JSON.stringify(before?.[field])) {
+          publicPatch[field] = after[field];
+        }
+      }
+
+      const normalizedLanguages = providerLanguages(after);
+      const prevLanguages = before ? providerLanguages(before) : [];
+      if (normalizedLanguages.length > 0 && JSON.stringify(normalizedLanguages) !== JSON.stringify(prevLanguages)) {
+        publicPatch.languages = normalizedLanguages;
+      }
+
+      if (validRates(after)) {
+        for (const rateKey of ["chatPricePerMin", "callPricePerMin", "sessionPrice30Min"]) {
+          if (after[rateKey] !== undefined && after[rateKey] !== before?.[rateKey]) {
+            publicPatch[rateKey] = after[rateKey];
+          }
+        }
+      }
+
+      if (Object.keys(publicPatch).length > 0) {
+        publicPatch.updatedAt = FieldValue.serverTimestamp();
+        await sadhakRef.set(publicPatch, { merge: true }).catch((err) => {
+          console.error(`[onProviderProfileWritten] mirror to sadhaks/${uid} failed:`, err);
+        });
+      }
+    }
+
+    // 2. Notify waitlisted seekers when an approved provider transitions to isOnline === true
+    const becameOnline = after.isOnline === true && before?.isOnline !== true;
+    if (becameOnline && isApproved && hasAcceptedAgreement) {
+      const sadhakName = String(after.name || after.displayName || "Sadhak").trim().slice(0, 60);
+      const [bySadhakIdSnap, byProviderIdSnap] = await Promise.all([
+        db.collection("waitlist").where("sadhakId", "==", uid).limit(100).get(),
+        db.collection("waitlist").where("providerId", "==", uid).limit(100).get(),
+      ]);
+
+      const waitlistDocs = new Map();
+      bySadhakIdSnap.docs.forEach((doc) => waitlistDocs.set(doc.id, doc));
+      byProviderIdSnap.docs.forEach((doc) => waitlistDocs.set(doc.id, doc));
+
+      const notifiedUsers = new Set();
+      for (const [, wDoc] of waitlistDocs) {
+        const wData = wDoc.data() || {};
+        if (wData.notified === true) continue;
+        const seekerUid = typeof wData.userId === "string" ? wData.userId.trim() : "";
+        if (!seekerUid || seekerUid === uid || notifiedUsers.has(seekerUid)) continue;
+        notifiedUsers.add(seekerUid);
+
+        try {
+          const tokens = await resolveFcmTokens(seekerUid, false);
+          if (tokens.length > 0) {
+            const response = await getMessaging().sendEachForMulticast({
+              tokens,
+              notification: {
+                title: `${sadhakName} अब ऑनलाइन हैं`,
+                body: `${sadhakName} is now online and available for consultation.`,
+              },
+              data: {
+                type: "sadhak_online",
+                sadhakId: uid,
+                providerId: uid,
+              },
+            });
+            response.responses.forEach((resp, idx) => {
+              if (!resp.success) {
+                const code = resp.error?.code;
+                if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") {
+                  const invalidToken = tokens[idx];
+                  db.collection("users").doc(seekerUid).update({
+                    fcmToken: FieldValue.arrayRemove(invalidToken),
+                    fcmTokens: FieldValue.arrayRemove(invalidToken),
+                  }).catch(() => {});
+                }
+              }
+            });
+          }
+          await wDoc.ref.set({
+            notified: true,
+            notifiedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+        } catch (err) {
+          console.error(`[onProviderProfileWritten] waitlist notify failed for ${seekerUid}:`, err);
+        }
+      }
+    }
+
+    return null;
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Scheduled Consultation Slot Booking (max 3 active slots per seeker)
+// ---------------------------------------------------------------------------
+exports.bookConsultationSlot = onCall(async (request) => {
+  const seekerId = requireUid(request);
+  const data = request.data || {};
+  const providerId = requireId(data.providerId || data.sadhakId, "providerId");
+  if (providerId === seekerId) {
+    throw new HttpsError("invalid-argument", "Cannot book a consultation slot with yourself.");
+  }
+
+  const rawStart = data.slotStartAt ?? data.scheduledAt;
+  let startMs = 0;
+  if (typeof rawStart === "number" && Number.isFinite(rawStart)) {
+    startMs = rawStart < 1e12 ? rawStart * 1000 : rawStart;
+  } else if (typeof rawStart === "string" && rawStart.trim()) {
+    const parsed = Date.parse(rawStart.trim());
+    startMs = Number.isFinite(parsed) ? parsed : Number(rawStart.trim());
+  }
+  const nowMs = Date.now();
+  const minFutureMs = nowMs + 5 * 60 * 1000;
+  const maxFutureMs = nowMs + 30 * 24 * 60 * 60 * 1000;
+  if (!Number.isFinite(startMs) || startMs < minFutureMs || startMs > maxFutureMs) {
+    throw new HttpsError("invalid-argument", "Slot time must be between 5 minutes and 30 days in the future.");
+  }
+
+  const durationMinutes = Number.isInteger(Number(data.durationMinutes)) ? Number(data.durationMinutes) : 30;
+  if (durationMinutes < 15 || durationMinutes > 60) {
+    throw new HttpsError("invalid-argument", "durationMinutes must be an integer between 15 and 60.");
+  }
+
+  const consultationType = typeof data.consultationType === "string" && data.consultationType.trim()
+    ? data.consultationType.trim().toUpperCase()
+    : "SESSION_30";
+  if (!["SESSION_30", "CALL_PER_MIN", "CHAT_PER_MIN", "VOICE", "CHAT"].includes(consultationType)) {
+    throw new HttpsError("invalid-argument", "Invalid consultationType.");
+  }
+
+  const notes = typeof data.notes === "string" ? data.notes.trim().slice(0, 500) : "";
+  const endMs = startMs + durationMinutes * 60 * 1000;
+  const slotDocId = `${providerId}_${Math.floor(startMs / 60000)}`;
+  const slotRef = db.collection("scheduled_slots").doc(slotDocId);
+
+  const config = await getServerConfig();
+  const requiredAgreementVersion = config.agreementVersion || "2.0";
+
+  const result = await db.runTransaction(async (tx) => {
+    const [provSnap, sadhakSnap, userSnap, existingSlotSnap, seekerActiveSlotsSnap] = await Promise.all([
+      tx.get(db.collection("providers").doc(providerId)),
+      tx.get(db.collection("sadhaks").doc(providerId)),
+      tx.get(db.collection("users").doc(seekerId)),
+      tx.get(slotRef),
+      tx.get(
+        db.collection("scheduled_slots")
+          .where("seekerId", "==", seekerId)
+          .where("status", "in", ["booked", "confirmed", "scheduled"])
+      ),
+    ]);
+
+    if (!provSnap.exists) {
+      throw new HttpsError("not-found", "Sadhak not found.");
+    }
+    const prov = provSnap.data() || {};
+    const sadhak = sadhakSnap.exists ? (sadhakSnap.data() || {}) : {};
+    const hasAcceptedAgreement =
+      prov.acceptedAgreementVersion === requiredAgreementVersion ||
+      sadhak.acceptedAgreementVersion === requiredAgreementVersion;
+    if (prov.status !== "APPROVED" || prov.isVerified !== true || !hasAcceptedAgreement || prov.deletionPending || prov.suspended || prov.blocked) {
+      throw new HttpsError("failed-precondition", "Sadhak is not available for scheduled bookings.");
+    }
+
+    const user = userSnap.exists ? (userSnap.data() || {}) : {};
+    if (user.deletionPending || user.blocked || user.disabled) {
+      throw new HttpsError("permission-denied", "Account is not eligible to book consultation slots.");
+    }
+
+    const activeCount = seekerActiveSlotsSnap.docs.filter((doc) => {
+      const slotEnd = millisOf(doc.get("slotEndAt")) || millisOf(doc.get("slotStartAt"));
+      return slotEnd === 0 || slotEnd > nowMs;
+    }).length;
+    if (activeCount >= 3) {
+      throw new HttpsError("failed-precondition", "Maximum 3 active scheduled consultation slots allowed per seeker.");
+    }
+
+    if (existingSlotSnap.exists && ["booked", "confirmed", "scheduled"].includes(existingSlotSnap.get("status"))) {
+      throw new HttpsError("already-exists", "This consultation slot is already booked.");
+    }
+
+    const seekerName = String(user.name || user.userName || "Devotee").trim().slice(0, 80);
+    const providerName = String(prov.name || prov.displayName || "Sadhak").trim().slice(0, 80);
+
+    tx.set(slotRef, {
+      slotId: slotDocId,
+      seekerId,
+      providerId,
+      sadhakId: providerId,
+      participants: [seekerId, providerId],
+      seekerName,
+      providerName,
+      consultationType,
+      durationMinutes,
+      slotStartAt: Timestamp.fromMillis(startMs),
+      slotEndAt: Timestamp.fromMillis(endMs),
+      notes,
+      status: "booked",
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    return {
+      success: true,
+      slotId: slotDocId,
+      status: "booked",
+      providerId,
+      slotStartAt: startMs,
+      slotEndAt: endMs,
+      durationMinutes,
+      consultationType,
+    };
+  });
+
+  // Notify provider best-effort
+  try {
+    const tokens = await resolveFcmTokens(providerId, true);
+    if (tokens.length > 0) {
+      await getMessaging().sendEachForMulticast({
+        tokens,
+        notification: {
+          title: "नया परामर्श स्लॉट बुक हुआ",
+          body: "A seeker has scheduled a consultation slot with you.",
+        },
+        data: {
+          type: "scheduled_slot_booked",
+          slotId: result.slotId,
+        },
+      });
+    }
+  } catch (err) {
+    console.warn("[bookConsultationSlot] provider notify failed:", err.message);
+  }
+
+  return result;
+});
+
+// ---------------------------------------------------------------------------
+// Daily Shlok Reminder Push Notification (07:00 IST)
+// ---------------------------------------------------------------------------
+exports.sendDailyShlokReminder = onSchedule(
+  { schedule: "0 7 * * *", timeZone: "Asia/Kolkata" },
+  async () => {
+    let title = "प्रातःकालीन वैदिक श्लोक";
+    let body = "कर्मण्येवाधिकारस्ते मा फलेषु कदाचन। — श्रीमद्भगवद्गीता";
+    let verseId = "default_gita_2_47";
+
+    try {
+      const dailySnap = await db.collection("app_content").doc("daily_verse").get();
+      let verseData = dailySnap.exists ? (dailySnap.data()?.verse || dailySnap.data()) : null;
+      if (dailySnap.exists && dailySnap.data()?.activeVerseId) {
+        verseId = String(dailySnap.data().activeVerseId);
+      }
+
+      if (!verseData || (!verseData.shlok && !verseData.sanskrit && !verseData.text && !verseData.meaningHi)) {
+        const libSnap = await db.collection("verse_library")
+          .where("active", "==", true)
+          .orderBy("order", "asc")
+          .limit(1)
+          .get();
+        if (!libSnap.empty) {
+          verseId = libSnap.docs[0].id;
+          verseData = libSnap.docs[0].data() || {};
+        }
+      }
+
+      if (verseData) {
+        const verseTitle = verseData.titleHi || verseData.title || verseData.source;
+        const verseBody = verseData.shlok || verseData.sanskrit || verseData.text || verseData.meaningHi || verseData.meaning;
+        if (typeof verseTitle === "string" && verseTitle.trim()) {
+          title = verseTitle.trim().slice(0, 60);
+        }
+        if (typeof verseBody === "string" && verseBody.trim()) {
+          body = verseBody.trim().slice(0, 200);
+        }
+      }
+    } catch (err) {
+      console.warn("[sendDailyShlokReminder] fallback shlok used:", err.message);
+    }
+
+    let successCount = 0;
+    let failureCount = 0;
+    try {
+      await getMessaging().send({
+        topic: "all_users",
+        notification: { title, body },
+        data: {
+          type: "daily_shlok",
+          verseId,
+          title,
+          body,
+        },
+      });
+      successCount = 1;
+    } catch (err) {
+      console.error("[sendDailyShlokReminder] FCM send failed:", err);
+      failureCount = 1;
+    }
+
+    await db.collection("notification_log").add({
+      adminUid: "system:sendDailyShlokReminder",
+      audience: "all_users",
+      type: "daily_shlok",
+      verseId,
+      title,
+      body,
+      sentAt: FieldValue.serverTimestamp(),
+      successCount,
+      failureCount,
+    });
+  }
+);
+
+exports.secureSubmitSessionReview = onCall(async (request) => {
+  const uid = requireUid(request);
+  const data = request.data || {};
+  const sessionId = requireId(data.sessionId, "sessionId");
+  const rating = Number(data.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    throw new HttpsError("invalid-argument", "rating must be an integer between 1 and 5.");
+  }
+  if (data.comment !== undefined && data.comment !== null && typeof data.comment !== "string") {
+    throw new HttpsError("invalid-argument", "comment must be a string.");
+  }
+  const rawComment = typeof data.comment === "string" ? data.comment.trim() : "";
+  if (rawComment.length > 1000) {
+    throw new HttpsError("invalid-argument", "comment cannot exceed 1000 characters.");
+  }
+
+  const reviewId = `session_${sessionId}`;
+  const deletionJobRef = db.doc(`accountDeletionJobs/${uid}`);
+  const sessionRef = db.doc(`sessions/${sessionId}`);
+  const reviewRef = db.doc(`reviews/${reviewId}`);
+
+  await db.runTransaction(async (tx) => {
+    const [deletionJobSnap, sessionSnap, existingReviewSnap] = await Promise.all([
+      tx.get(deletionJobRef),
+      tx.get(sessionRef),
+      tx.get(reviewRef),
+    ]);
+
+    if (deletionJobSnap.exists) {
+      throw new HttpsError("failed-precondition", "Account deletion is in progress.");
+    }
+    if (!sessionSnap.exists) {
+      throw new HttpsError("not-found", "Session not found.");
+    }
+
+    const session = sessionSnap.data() || {};
+    if (session.seekerId !== uid && session.userId !== uid) {
+      throw new HttpsError("permission-denied", "Only the session seeker can submit a review.");
+    }
+
+    const statusLower = String(session.status || "").toLowerCase();
+    const isCompleted = ["completed", "ended", "settled", "closed"].includes(statusLower) || session.settled === true;
+    if (!isCompleted) {
+      throw new HttpsError("failed-precondition", "Session must be completed before submitting a review.");
+    }
+
+    if (existingReviewSnap.exists || session.hasReview || session.reviewId) {
+      throw new HttpsError("already-exists", "Session has already been reviewed.");
+    }
+
+    const providerId = requireId(session.providerId || session.sadhakId, "providerId");
+    const providerRef = db.doc(`providers/${providerId}`);
+    const sadhakRef = db.doc(`sadhaks/${providerId}`);
+    const providerReviewRef = providerRef.collection("reviews").doc(reviewId);
+
+    const [provSnap, sadhakSnap] = await Promise.all([
+      tx.get(providerRef),
+      tx.get(sadhakRef),
+    ]);
+
+    const provData = provSnap.exists ? (provSnap.data() || {}) : {};
+    const sadhakData = sadhakSnap.exists ? (sadhakSnap.data() || {}) : {};
+    const baseTotal = Number(provData.totalReviews ?? sadhakData.totalReviews ?? 0) || 0;
+    const baseSum = Number(
+      provData.ratingSum ??
+      sadhakData.ratingSum ??
+      ((Number(provData.rating ?? sadhakData.rating ?? 0) || 0) * baseTotal)
+    ) || 0;
+    const totalReviews = baseTotal + 1;
+    const ratingSum = baseSum + rating;
+    const newRating = Math.round((ratingSum / totalReviews) * 100) / 100;
+
+    const now = FieldValue.serverTimestamp();
+    const reviewDoc = {
+      reviewId,
+      sessionId,
+      seekerId: uid,
+      userId: uid,
+      providerId,
+      sadhakId: providerId,
+      rating,
+      comment: rawComment,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    tx.set(reviewRef, reviewDoc);
+    tx.set(providerReviewRef, reviewDoc);
+    tx.update(sessionRef, {
+      hasReview: true,
+      reviewId,
+      rating,
+      ratedAt: now,
+    });
+
+    const ratingPatch = {
+      totalReviews,
+      ratingSum,
+      rating: newRating,
+      updatedAt: now,
+    };
+    tx.set(providerRef, ratingPatch, { merge: true });
+    tx.set(sadhakRef, ratingPatch, { merge: true });
+  });
+
+  return { reviewId };
+});
+
+exports.onVerificationDocumentCreated = onDocumentCreated(
+  { document: "verification_requests/{requestId}", region: "us-central1", ...FIRESTORE_TRIGGER_OPTS },
+  async (event) => {
+    const snap = event.data;
+    if (!snap) return null;
+    const requestId = event.params.requestId;
+    const data = snap.data() || {};
+    const providerId = typeof data.providerId === "string" ? data.providerId.trim() : "";
+    const providerName = typeof data.providerName === "string" && data.providerName.trim()
+      ? data.providerName.trim()
+      : "Sadhak";
+    const docType = typeof data.docType === "string" ? data.docType.trim() : "";
+    const confirmationId = typeof data.confirmationId === "string" && data.confirmationId.trim()
+      ? data.confirmationId.trim()
+      : requestId;
+    const now = FieldValue.serverTimestamp();
+
+    const batch = db.batch();
+
+    batch.set(db.collection("adminAuditLogs").doc(`verif_${requestId}`), {
+      action: "VERIFICATION_DOCUMENT_UPLOADED",
+      category: "KYC",
+      requestId,
+      providerId,
+      providerName,
+      docType,
+      confirmationId,
+      createdAt: now,
+    });
+
+    batch.set(db.collection("admin_alerts").doc(`alert_${requestId}`), {
+      type: "DOCUMENT_VERIFICATION",
+      title: `KYC Verification Request — ${providerName}`,
+      message: `${providerName} submitted KYC verification documents (${docType || "ID"}) for review.`,
+      providerId,
+      providerName,
+      requestId,
+      confirmationId,
+      priority: "HIGH",
+      status: "PENDING_REVIEW",
+      read: false,
+      createdAt: now,
+    });
+
+    if (providerId) {
+      batch.set(
+        db.collection("providers").doc(providerId).collection("notifications").doc(`verification_${requestId}`),
+        {
+          title: "Documents received",
+          message: `Your KYC verification request (${confirmationId}) has been received and queued for review.`,
+          type: "VERIFICATION",
+          requestId,
+          confirmationId,
+          isRead: false,
+          timestamp: now,
+        }
+      );
+    }
+
+    batch.set(
+      snap.ref,
+      {
+        routedToAdmin: true,
+        adminAlertDispatched: true,
+        routedAt: now,
+        updatedAt: now,
+      },
+      { merge: true }
+    );
+
+    await batch.commit();
+    return null;
+  }
+);
+
+

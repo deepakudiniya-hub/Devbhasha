@@ -1,6 +1,6 @@
 const {test,beforeEach,after}=require('node:test');const assert=require('node:assert/strict');
 if(!process.env.FIRESTORE_EMULATOR_HOST)throw Error('Emulator required');
-const admin=require('firebase-admin');const app=admin.initializeApp({projectId:'demo-devbhasha'},'sessions-test');const db=app.firestore();
+const admin=require('firebase-admin');const {getFirestore}=require('firebase-admin/firestore');const app=admin.initializeApp({projectId:'demo-devbhasha'},'sessions-test');const db=getFirestore(app,require('./backend-config').database);
 class HttpsError extends Error {constructor(code,message){super(message);this.code=code;}}
 const api=require('./sessions')({db,FieldValue:admin.firestore.FieldValue,Timestamp:admin.firestore.Timestamp,HttpsError,
  config:async()=>({agreementVersion:'2.0'}),uid:r=>r.auth.uid,id:x=>x,channel:s=>`channel_${s}`});
@@ -44,3 +44,13 @@ test('duplicate concurrent settlements credit the provider once',async()=>{
  assert.equal((await db.doc('users/u').get()).get('walletBalance'),9000);
  assert.equal((await db.doc('providers/p/wallet/summary').get()).get('balance'),600);
 });
+test('pending seeker can send only one initial message and accepting activates chat',async()=>{
+ const a=await start();
+ await assert.rejects(api.sendInitialMessage(request('p',{sessionId:a.sessionId,text:'Provider first'})),{code:'permission-denied'});
+ const m=await api.sendInitialMessage(request('u',{sessionId:a.sessionId,text:'Pranam'}));
+ assert.equal(m.success,true);
+ await assert.rejects(api.sendInitialMessage(request('u',{sessionId:a.sessionId,text:'Second pending'})),{code:'already-exists'});
+ await api.accept(request('p',{sessionId:a.sessionId}));
+ assert.equal((await db.doc(`chats/${a.sessionId}`).get()).get('status'),'active');
+});
+

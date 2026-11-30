@@ -37,7 +37,7 @@ service cloud.firestore {
     // Provider/sadhak fields the client may never set.
     function providerProtectedKeys() {
       return ['verified', 'verificationStatus', 'verifiedAt', 'verifiedBy',
-              'rating', 'ratingCount', 'ratingSum', 'reviewCount', 'totalReviews', 'kycStatus', 'reviewedBy', 'reviewedAt', 'deletionPending',
+              'rating', 'ratingCount', 'ratingSum', 'reviewCount', 'totalReviews', 'totalConsultations', 'consultationCount', 'kycStatus', 'reviewedBy', 'reviewedAt', 'deletionPending',
               'earnings', 'totalEarnings', 'balance', 'walletBalance',
               'payout', 'payouts', 'payoutBalance', 'pendingPayout', 'payoutStatus',
               'totalPayout', 'totalPaidOut', 'lastPayoutAt', 'payoutAmount',
@@ -46,10 +46,28 @@ service cloud.firestore {
               'consentVersion', 'consentAt', 'agreementAccepted', 'acceptedAgreementVersion', 'agreementAcceptedAt', 'hasAcceptedAgreement'];
     }
 
+    // Rate fields are integer rupees (shared contract): chat/call 5-100 per minute,
+    // 30-minute session 199-2999. Only the keys this write actually touches are
+    // type-checked, so a legacy document holding float rates still accepts unrelated
+    // writes (heartbeat, availability) until the migration converts it.
     function validRates() {
-      return (!('chatPricePerMin' in request.resource.data) || (request.resource.data.chatPricePerMin is int && request.resource.data.chatPricePerMin >= 5 && request.resource.data.chatPricePerMin <= 100))
-        && (!('callPricePerMin' in request.resource.data) || (request.resource.data.callPricePerMin is int && request.resource.data.callPricePerMin >= 5 && request.resource.data.callPricePerMin <= 100))
-        && (!('sessionPrice30Min' in request.resource.data) || (request.resource.data.sessionPrice30Min is int && request.resource.data.sessionPrice30Min >= 199 && request.resource.data.sessionPrice30Min <= 2999));
+      return (!changedKeys().hasAny(['chatPricePerMin']) || (request.resource.data.chatPricePerMin is int && request.resource.data.chatPricePerMin >= 5 && request.resource.data.chatPricePerMin <= 100))
+        && (!changedKeys().hasAny(['callPricePerMin']) || (request.resource.data.callPricePerMin is int && request.resource.data.callPricePerMin >= 5 && request.resource.data.callPricePerMin <= 100))
+        && (!changedKeys().hasAny(['sessionPrice30Min']) || (request.resource.data.sessionPrice30Min is int && request.resource.data.sessionPrice30Min >= 199 && request.resource.data.sessionPrice30Min <= 2999));
+    }
+
+    // Fields that stay backend-owned even for an admin: approval/verification state,
+    // ratings, money and contact/KYC. Approval goes through the backend callable.
+    function adminProfileKeys() {
+      return ['status', 'isVerified', 'verified', 'verificationStatus', 'accountStatus', 'approved', 'deletionPending'];
+    }
+
+    // Admin panel profile edits (name, bio, expertise, prices, availability, ...).
+    function adminMayEditProfile() {
+      return isAdmin()
+        && !changedKeys().hasAny(providerProtectedKeys())
+        && !changedKeys().hasAny(adminProfileKeys())
+        && validRates();
     }
     // Admins may read everything (writes are granted per collection below;
     // money collections stay functions-only even for admins).
@@ -125,12 +143,25 @@ service cloud.firestore {
       }
       function sessionIsLive() {
         let s = get(/databases/$(database)/documents/sessions/$(chatId)).data;
-        return (s.status == 'active' && request.time < s.endsAt) || (s.status == 'pending' && s.seekerId == request.auth.uid && request.time < s.acceptBy);
+        let c = get(/databases/$(database)/documents/chats/$(chatId)).data;
+        return (s.status == 'active' && request.time < s.endsAt)
+          || (s.status == 'pending' && s.seekerId == request.auth.uid && request.time < s.acceptBy
+              && !('initialMessageSent' in s && s.initialMessageSent == true)
+              && !('initialMessageSent' in c && c.initialMessageSent == true)
+              && !('lastMessage' in c)
+              && !exists(/databases/$(database)/documents/chats/$(chatId)/messages/initial));
       }
 
       allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
       allow create, delete: if false;
       allow update: if isSignedIn() && request.auth.uid in resource.data.participants
+                    && (!exists(/databases/$(database)/documents/sessions/$(chatId))
+                        || (get(/databases/$(database)/documents/sessions/$(chatId)).data.status == 'active'
+                            && request.time < get(/databases/$(database)/documents/sessions/$(chatId)).data.endsAt)
+                        || (get(/databases/$(database)/documents/sessions/$(chatId)).data.status == 'pending'
+                            && get(/databases/$(database)/documents/sessions/$(chatId)).data.seekerId == request.auth.uid
+                            && request.time < get(/databases/$(database)/documents/sessions/$(chatId)).data.acceptBy
+                            && !('lastMessage' in resource.data)))
                     && changedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'lastSenderId', 'updatedAt'])
                     && request.resource.data.lastSenderId == request.auth.uid;
 
@@ -211,20 +242,22 @@ service cloud.firestore {
         isSelf(sadhakId)
         && changedKeys().hasOnly([
              'name', 'bio', 'photo', 'photoUrl', 'photoPath', 'rate', 'availability', 'isAvailable', 'isOnline',
-             'lastActiveAt', 'updatedAt', 'chatPricePerMin', 'callPricePerMin', 'sessionPrice30Min'
+             'lastActiveAt', 'updatedAt', 'chatPricePerMin', 'callPricePerMin', 'sessionPrice30Min',
+             'expertise', 'spokenLanguages', 'experienceYears', 'consultationFee', 'pricePerCallMinute', 'pricePerQuestion'
            ])
         && (!('isAvailable' in request.resource.data) || request.resource.data.isAvailable is bool)
         && (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool)
-        && (!('chatPricePerMin' in request.resource.data) || (request.resource.data.chatPricePerMin is int && request.resource.data.chatPricePerMin >= 5 && request.resource.data.chatPricePerMin <= 100))
-        && (!('callPricePerMin' in request.resource.data) || (request.resource.data.callPricePerMin is int && request.resource.data.callPricePerMin >= 5 && request.resource.data.callPricePerMin <= 100))
-        && (!('sessionPrice30Min' in request.resource.data) || (request.resource.data.sessionPrice30Min is int && request.resource.data.sessionPrice30Min >= 199 && request.resource.data.sessionPrice30Min <= 2999))
+        && validRates()
         && !changedKeys().hasAny(providerProtectedKeys())
       );
+      // Admin panel profile edits. Approval (status/isVerified), ratings, money and
+      // contact/KYC stay backend-owned, so those keys are refused for admins too.
+      allow update: if adminMayEditProfile();
     }
 
     // ------------------------------------------------- provider profiles
     match /providers/{providerId} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow create: if isSelf(providerId)
         && !request.resource.data.keys().hasAny(providerProtectedKeys())
         && request.resource.data.get('status', 'PENDING') == 'PENDING'
@@ -235,6 +268,8 @@ service cloud.firestore {
         && (request.resource.data.get('status', '') == resource.data.get('status', '')
           || (resource.data.get('status', '') in ['', 'REJECTED'] && request.resource.data.status == 'PENDING'))
         && validRates();
+      // Admin panel profile edits. Provider approval is still backend-only.
+      allow update: if adminMayEditProfile();
       allow delete: if false;
 
       // Sadhak private subcollection: phone, email, contact, device tokens.
@@ -262,6 +297,11 @@ service cloud.firestore {
         allow create: if false;
         allow update: if false;
         allow delete: if false;
+      }
+
+      // CollectionGroup rule for admin payout requests overview
+      match /{path=**}/payout_requests/{requestId} {
+        allow read: if isAdmin();
       }
 
       match /wallet/{docId} {
@@ -325,11 +365,18 @@ service cloud.firestore {
         resource.data.providerId == request.auth.uid ||
         isAdmin()
       );
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && (!('providerId' in request.resource.data) || request.resource.data.providerId is string)
+        && (!('feedback' in request.resource.data) || (request.resource.data.feedback is string && request.resource.data.feedback.size() <= 2000));
       allow update: if isSignedIn() && (
-        resource.data.providerId == request.auth.uid ||
-        resource.data.userId == request.auth.uid ||
-        isAdmin()
+        isAdmin() || (
+          (resource.data.providerId == request.auth.uid || resource.data.userId == request.auth.uid)
+          && request.resource.data.get('userId', '') == resource.data.get('userId', '')
+          && request.resource.data.get('providerId', '') == resource.data.get('providerId', '')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'answer', 'answeredAt', 'sessionId'])
+          && (!('feedback' in request.resource.data) || (request.resource.data.feedback is string && request.resource.data.feedback.size() <= 2000))
+        )
       );
       allow delete: if isAdmin();
     }
@@ -342,7 +389,14 @@ service cloud.firestore {
         isAdmin()
       );
       allow create: if isAdmin() || (
-        isSignedIn() && request.resource.data.userId == request.auth.uid
+        isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.consultationId is string
+        && exists(/databases/$(database)/documents/sessions/$(request.resource.data.consultationId))
+        && get(/databases/$(database)/documents/sessions/$(request.resource.data.consultationId)).data.seekerId == request.auth.uid
+        && get(/databases/$(database)/documents/sessions/$(request.resource.data.consultationId)).data.providerId == request.resource.data.providerId
+        && (!('rating' in request.resource.data) || (request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5))
+        && (!('feedback' in request.resource.data) || (request.resource.data.feedback is string && request.resource.data.feedback.size() <= 2000))
       );
       allow update, delete: if isAdmin();
     }
@@ -400,9 +454,16 @@ service cloud.firestore {
     }
 
     match /waitlist/{docId} {
-      allow read, write: if isSignedIn() && (
+      allow read, delete: if isSignedIn() && (
         resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isSignedIn() && (
         request.resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+      allow update: if isSignedIn() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == resource.data.userId) ||
         isAdmin()
       );
     }
@@ -454,7 +515,10 @@ service cloud.firestore {
           && validSadhakSnippet(request.resource.data.topSadhakComment))
         // Sapne ka maalik: apna text/tags badal sakta hai, counts aur highlight nahi
         || (resource.data.userId == request.auth.uid
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'likeCount', 'commentCount', 'topSadhakComment']))
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'likeCount', 'commentCount', 'topSadhakComment'])
+          && request.resource.data.dreamText is string
+          && request.resource.data.dreamText.size() > 0
+          && request.resource.data.dreamText.size() <= 5000)
       );
       allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
 
@@ -479,7 +543,10 @@ service cloud.firestore {
           && (request.resource.data.get('authorRole', 'user') != 'sadhak' || approvedSadhak())
           && (!('providerId' in request.resource.data) || request.resource.data.providerId == request.auth.uid);
         allow update: if isSignedIn() && resource.data.userId == request.auth.uid
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'authorRole', 'providerId']);
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'authorRole', 'providerId'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 10000;
         allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
       }
     }
@@ -528,6 +595,12 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow write: if false;
     }
+    // Durable account-deletion progress record, written by the main backend worker.
+    // Admin-only read: isSignedIn() itself fails while a job exists for that uid.
+    match /accountDeletionJobs/{uid} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
 
     match /content_reports/{reportId} {
       allow create: if isSignedIn()
@@ -551,6 +624,26 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow update: if isAdmin() && changedKeys().hasOnly(['read', 'status']);
       allow create, delete: if false;
+    }
+
+    match /refunds/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /scheduled_slots/{slotId} {
+      allow read: if isSignedIn() && (
+        resource.data.seekerId == request.auth.uid ||
+        resource.data.providerId == request.auth.uid ||
+        resource.data.sadhakId == request.auth.uid ||
+        isAdmin()
+      );
+      allow write: if false;
+    }
+
+    match /admins/{adminUid} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
   }
 }

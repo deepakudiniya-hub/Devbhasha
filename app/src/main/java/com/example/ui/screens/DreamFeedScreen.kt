@@ -4,7 +4,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 
 import android.app.Application
-import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Button
@@ -62,6 +62,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -113,6 +114,7 @@ fun DreamFeedScreen(
     userName: String,
     onBackClick: () -> Unit = {},
     onAskSadhakPrivate: (String) -> Unit = {},
+    onRequestLogin: () -> Unit = {},
     modifier: Modifier = Modifier,
     showTopAppBar: Boolean = true,
     viewModel: CommunityDreamViewModel = viewModel(
@@ -121,17 +123,41 @@ fun DreamFeedScreen(
         )
     )
 ) {
+    BackHandler(enabled = showTopAppBar) {
+        onBackClick()
+    }
+
+    val isGuest = userId == "guest_explorer" || userId.isBlank() ||
+        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val commentsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
     var blockedUserIds by remember { mutableStateOf(setOf<String>()) }
-    LaunchedEffect(userId) {
+    var isVerifiedSadhak by remember(userId) { mutableStateOf(false) }
+    LaunchedEffect(userId, isGuest) {
         if (userId.isNotBlank()) {
             CommunityModerationManager.observeBlockedUsers(userId).collect {
                 blockedUserIds = it
             }
+        }
+    }
+    LaunchedEffect(userId, isGuest) {
+        val authUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+        if (!isGuest && !authUid.isNullOrBlank()) {
+            com.example.utils.FirestoreProvider.get(context)
+                .collection("providers")
+                .document(authUid)
+                .get()
+                .addOnSuccessListener { doc ->
+                    val status = doc.getString("status").orEmpty()
+                    val verified = doc.getBoolean("isVerified") == true
+                    isVerifiedSadhak = status == "APPROVED" && verified
+                }
+                .addOnFailureListener { isVerifiedSadhak = false }
+        } else {
+            isVerifiedSadhak = false
         }
     }
     var reportTargetData by remember { mutableStateOf<Triple<String, String, String>?>(null) }
@@ -207,7 +233,7 @@ fun DreamFeedScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .testTag("dream_feed_lazy_column"),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header when topAppBar is embedded in HomeScreen
@@ -224,17 +250,69 @@ fun DreamFeedScreen(
                             Text(
                                 text = "Community Dreams",
                                 style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 22.sp,
+                                    lineHeight = 28.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = SaffronDeep
+                                    color = TextPrimary
                                 )
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Human-to-human Vedic interpretation & discussion",
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     color = TextSecondary,
-                                    fontSize = 12.sp
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 18.sp
                                 )
                             )
+                        }
+                    }
+                }
+            }
+
+            // Guest Mode banner
+            if (isGuest) {
+                item {
+                    Surface(
+                        onClick = onRequestLogin,
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFFFFF4E8),
+                        border = BorderStroke(1.dp, Color(0xFFFFD8B0)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Exploring Dreams as Guest",
+                                    color = Color(0xFF9A3412),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Sign in to share your dreams and post discussions with the community.",
+                                    color = Color(0xFF7C2D12),
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = BrandSaffron
+                            ) {
+                                Text(
+                                    text = "Sign In",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -245,11 +323,18 @@ fun DreamFeedScreen(
                 TopCreateDreamCard(
                     isPosting = uiState.isPostingDream,
                     onSharePublic = { text, isAnon ->
-                        viewModel.postDream(
-                            dreamText = text,
-                            isAnonymous = isAnon,
-                            onSuccess = {}
-                        )
+                        if (isGuest) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Please sign in to share dreams with the community")
+                            }
+                            onRequestLogin()
+                        } else {
+                            viewModel.postDream(
+                                dreamText = text,
+                                isAnonymous = isAnon,
+                                onSuccess = {}
+                            )
+                        }
                     },
                     onAskSadhakPrivate = { text ->
                         if (text.isNotBlank()) {
@@ -286,21 +371,26 @@ fun DreamFeedScreen(
                 }
             }
 
-            // Loading State
+            // Loading State with Shimmer Skeletons
             if (uiState.isLoading && uiState.dreams.isEmpty()) {
                 item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        com.example.ui.components.DevDreamCardSkeleton()
+                        com.example.ui.components.DevDreamCardSkeleton()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
                             CircularProgressIndicator(
                                 color = SaffronPrimary,
-                                modifier = Modifier.size(36.dp)
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = "Loading dreams...",
                                 style = MaterialTheme.typography.bodySmall,
@@ -312,37 +402,50 @@ fun DreamFeedScreen(
             } else if (uiState.dreams.isEmpty()) {
                 // Empty state
                 item {
-                    Card(
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp),
+                            .padding(vertical = 12.dp),
                         shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White)
+                        color = Color.White,
+                        border = BorderStroke(1.dp, EditorialLine),
+                        shadowElevation = 1.dp
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(32.dp),
+                                .padding(horizontal = 24.dp, vertical = 32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
-                                text = "🌙",
-                                fontSize = 48.sp
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = SaffronSurface,
+                                border = BorderStroke(1.dp, SaffronPrimary.copy(alpha = 0.25f)),
+                                modifier = Modifier.size(68.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "🌙",
+                                        fontSize = 32.sp
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
                             Text(
                                 text = "No community dreams yet",
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = SaffronDeep
+                                    color = TextPrimary
                                 ),
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Share your dream above to discuss with the community and spiritual guides.",
+                                text = "Share your dream above to discuss with the community and spiritual sadhaks.",
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    color = TextSecondary
+                                    color = TextSecondary,
+                                    fontSize = 13.sp,
+                                    lineHeight = 19.sp
                                 ),
                                 textAlign = TextAlign.Center
                             )
@@ -357,7 +460,16 @@ fun DreamFeedScreen(
                 ) { dream ->
                     DreamCard(
                         dream = dream,
-                        onPranamClick = { viewModel.togglePranamLike(dream) },
+                        onPranamClick = {
+                            if (isGuest) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Please sign in to like community dreams")
+                                }
+                                onRequestLogin()
+                            } else {
+                                viewModel.togglePranamLike(dream)
+                            }
+                        },
                         onDiscussClick = { viewModel.openCommentsSheet(dream) },
                         onReportClick = {
                             reportReason = "Spam"
@@ -392,6 +504,7 @@ fun DreamFeedScreen(
                 comments = uiState.activeComments.filter { it.userId !in blockedUserIds },
                 isLoading = uiState.isLoadingComments,
                 isPosting = uiState.isPostingComment,
+                isVerifiedSadhak = isVerifiedSadhak,
                 onClose = {
                     scope.launch {
                         commentsSheetState.hide()
@@ -399,11 +512,19 @@ fun DreamFeedScreen(
                     }
                 },
                 onPostComment = { text, role ->
-                    viewModel.postComment(
-                        text = text,
-                        authorRole = role,
-                        onSuccess = {}
-                    )
+                    if (isGuest) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Please sign in to post comments")
+                        }
+                        onRequestLogin()
+                    } else {
+                        val effectiveRole = if (role == "sadhak" && isVerifiedSadhak) "sadhak" else "user"
+                        viewModel.postComment(
+                            text = text,
+                            authorRole = effectiveRole,
+                            onSuccess = {}
+                        )
+                    }
                 },
                 onReportComment = { comment ->
                     reportReason = "Spam"
@@ -482,7 +603,6 @@ fun TopCreateDreamCard(
 ) {
     var dreamInput by remember { mutableStateOf("") }
     var isAnonymous by remember { mutableStateOf(false) }
-    var showMicToast by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
     Card(
@@ -490,6 +610,7 @@ fun TopCreateDreamCard(
             .fillMaxWidth()
             .testTag("post_dream_input_card"),
         shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp, EditorialLine),
         colors = CardDefaults.cardColors(containerColor = SurfaceBento),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
@@ -556,33 +677,8 @@ fun TopCreateDreamCard(
                     unfocusedBorderColor = Color(0xFFE2E8F0),
                     focusedContainerColor = Color(0xFFFAFBFB),
                     unfocusedContainerColor = Color(0xFFFAFBFB)
-                ),
-                trailingIcon = {
-                    IconButton(
-                        onClick = { showMicToast = true },
-                        modifier = Modifier.testTag("mic_input_icon")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Mic,
-                            contentDescription = "Voice Input",
-                            tint = if (showMicToast) SaffronDeep else SaffronPrimary
-                        )
-                    }
-                }
-            )
-
-            // Mic UI Feedback
-            AnimatedVisibility(visible = showMicToast) {
-                Text(
-                    text = "🎙️ Voice input active (Speak your dream - Simulated)",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = BrandSaffron,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 11.sp
-                    ),
-                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
                 )
-            }
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -734,9 +830,10 @@ fun DreamCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("dream_card_${dream.dreamId}"),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, EditorialLine),
         colors = CardDefaults.cardColors(containerColor = SurfaceBento),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
             modifier = Modifier
@@ -804,21 +901,39 @@ fun DreamCard(
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Report",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFFDC2626),
-                        modifier = Modifier.clickable { onReportClick() }
-                    )
-                    Text(
-                        text = "Block",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF64748B),
-                        modifier = Modifier.clickable { onBlockClick() }
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onReportClick() }
+                            .testTag("dream_report_button_${dream.dreamId}")
+                    ) {
+                        Text(
+                            text = "Report",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFFDC2626),
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onBlockClick() }
+                            .testTag("dream_block_button_${dream.dreamId}")
+                    ) {
+                        Text(
+                            text = "Block",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF64748B),
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                    }
                     Text(
                         text = "🪷",
                         fontSize = 16.sp
@@ -882,51 +997,66 @@ fun DreamCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Pranam (Like) Button
-                Row(
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (dream.isLikedByMe) SaffronContainer.copy(alpha = 0.65f) else Color(0xFFF8FAFC),
+                    border = BorderStroke(
+                        1.dp,
+                        if (dream.isLikedByMe) SaffronPrimary.copy(alpha = 0.35f) else EditorialLine
+                    ),
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .clickable { onPranamClick() }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("pranam_button_${dream.dreamId}"),
-                    verticalAlignment = Alignment.CenterVertically
+                        .testTag("pranam_button_${dream.dreamId}")
                 ) {
-                    Text(
-                        text = if (dream.isLikedByMe) "🙏" else "🤲",
-                        fontSize = 18.sp
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (dream.isLikedByMe) "Pranamed (${dream.likeCount})" else "Pranam (${dream.likeCount})",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = if (dream.isLikedByMe) BrandSaffron else TextSecondary,
-                            fontWeight = if (dream.isLikedByMe) FontWeight.Bold else FontWeight.Medium
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (dream.isLikedByMe) "🙏" else "🤲",
+                            fontSize = 16.sp
                         )
-                    )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (dream.isLikedByMe) "Pranamed (${dream.likeCount})" else "Pranam (${dream.likeCount})",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = if (dream.isLikedByMe) SaffronDeep else TextSecondary,
+                                fontWeight = if (dream.isLikedByMe) FontWeight.Bold else FontWeight.SemiBold
+                            )
+                        )
+                    }
                 }
 
                 // Discuss (Comment) Button
-                Row(
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = SaffronSurface,
+                    border = BorderStroke(1.dp, SaffronPrimary.copy(alpha = 0.25f)),
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .clickable { onDiscussClick() }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("discuss_button_${dream.dreamId}"),
-                    verticalAlignment = Alignment.CenterVertically
+                        .testTag("discuss_button_${dream.dreamId}")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.ChatBubbleOutline,
-                        contentDescription = "Discuss",
-                        tint = SaffronDeep,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Discuss (${dream.commentCount})",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = SaffronDeep,
-                            fontWeight = FontWeight.SemiBold
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ChatBubbleOutline,
+                            contentDescription = "Discuss",
+                            tint = SaffronDeep,
+                            modifier = Modifier.size(16.dp)
                         )
-                    )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Discuss (${dream.commentCount})",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = SaffronDeep,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -1028,6 +1158,7 @@ fun DreamCommentsSheetContent(
     comments: List<DreamCommentItem>,
     isLoading: Boolean,
     isPosting: Boolean,
+    isVerifiedSadhak: Boolean = false,
     onClose: () -> Unit,
     onPostComment: (text: String, role: String) -> Unit,
     onReportComment: (DreamCommentItem) -> Unit = {},
@@ -1035,7 +1166,7 @@ fun DreamCommentsSheetContent(
     modifier: Modifier = Modifier
 ) {
     var newCommentText by remember { mutableStateOf("") }
-    var selectedRole by remember { mutableStateOf("user") }
+    var selectedRole by remember(isVerifiedSadhak) { mutableStateOf("user") }
     val focusManager = LocalFocusManager.current
 
     Column(
@@ -1216,24 +1347,26 @@ fun DreamCommentsSheetContent(
                     )
                 }
 
-                Surface(
-                    color = if (selectedRole == "sadhak") BrandSaffronLight else Color.Transparent,
-                    shape = RoundedCornerShape(999.dp),
-                    border = if (selectedRole == "sadhak") BorderStroke(1.dp, BrandSaffronBorder) else BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable { selectedRole = "sadhak" }
-                        .testTag("role_sadhak_chip")
-                ) {
-                    Text(
-                        text = "🕉 Verified Sadhak",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (selectedRole == "sadhak") BrandSaffron else TextSecondary,
-                            fontWeight = if (selectedRole == "sadhak") FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 11.sp
-                        ),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                if (isVerifiedSadhak) {
+                    Surface(
+                        color = if (selectedRole == "sadhak") BrandSaffronLight else Color.Transparent,
+                        shape = RoundedCornerShape(999.dp),
+                        border = if (selectedRole == "sadhak") BorderStroke(1.dp, BrandSaffronBorder) else BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { selectedRole = "sadhak" }
+                            .testTag("role_sadhak_chip")
+                    ) {
+                        Text(
+                            text = "🕉 Verified Sadhak",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = if (selectedRole == "sadhak") BrandSaffron else TextSecondary,
+                                fontWeight = if (selectedRole == "sadhak") FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 11.sp
+                            ),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1418,21 +1551,39 @@ fun CommentItemCard(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Report",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFFDC2626),
-                        modifier = Modifier.clickable { onReportClick() }
-                    )
-                    Text(
-                        text = "Block",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF64748B),
-                        modifier = Modifier.clickable { onBlockClick() }
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onReportClick() }
+                            .testTag("comment_report_button_${comment.commentId}")
+                    ) {
+                        Text(
+                            text = "Report",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFFDC2626),
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onBlockClick() }
+                            .testTag("comment_block_button_${comment.commentId}")
+                    ) {
+                        Text(
+                            text = "Block",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF64748B),
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                    }
                 }
             }
 

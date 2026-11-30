@@ -29,9 +29,16 @@ firebase-debug.log
 public/*.apk
 *.apk
 
-#Signing & Keystores
+# Signing & Keystores & Build Artifacts
 *.jks
 *.keystore
 *.pem
+*.b64
+*.base64
 release-upload-keystore.jks.base64
 .signing/
+signing/
+app/signing/
+.build-outputs/
+AUDIT.md
+

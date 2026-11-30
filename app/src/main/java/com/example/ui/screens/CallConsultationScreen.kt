@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import com.example.utils.AgoraVoiceManager
 import com.example.utils.AnalyticsHelper
+import com.example.utils.CallForegroundService
 import com.example.utils.SessionBilling
 import com.example.utils.SessionType
 import com.example.utils.PriceLabels
@@ -59,654 +60,6 @@ import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-@Composable
-fun CallConsultationScreen(
-    sadhaks: List<SadhakItem>,
-    isHindi: Boolean,
-    userId: String,
-    userName: String,
-    walletBalance: Double,
-    onLowBalance: () -> Unit,
-    onStartChat: (SadhakItem) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var activeCallingSadhak by remember { mutableStateOf<SadhakItem?>(null) }
-    var activeCallingCallId by remember { mutableStateOf<String?>(null) }
-    var pendingSadhakForCall by remember { mutableStateOf<SadhakItem?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedFilter by remember { mutableStateOf("all") }
-    val context = LocalContext.current
-    val db = remember { FirestoreProvider.get(context) }
-
-    val initiateCallAction: (SadhakItem) -> Unit = { sadhak ->
-        activeCallingCallId = null
-        activeCallingSadhak = sadhak
-    }
-
-    val micPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            pendingSadhakForCall?.let { sadhak ->
-                initiateCallAction(sadhak)
-            }
-        } else {
-            Toast.makeText(
-                context,
-                if (isHindi) "वॉइस कॉल के लिए माइक्रोफ़ोन अनुमति आवश्यक है" else "Microphone permission is required for voice calls",
-                Toast.LENGTH_LONG
-            ).show()
-        }
-        pendingSadhakForCall = null
-    }
-
-    val requestCallWithPermission: (SadhakItem) -> Unit = { sadhak: SadhakItem ->
-        val hasMicPermission = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (hasMicPermission) {
-            initiateCallAction(sadhak)
-        } else {
-            pendingSadhakForCall = sadhak
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
-
-    if (activeCallingSadhak != null) {
-        LiveAudioCallScreen(
-            sadhak = activeCallingSadhak!!,
-            isHindi = isHindi,
-            userId = userId,
-            userName = userName,
-            walletBalance = walletBalance,
-            onEndCall = {
-                AnalyticsHelper.logSessionEnd()
-                activeCallingSadhak = null
-                activeCallingCallId = null
-            },
-            callDocId = activeCallingCallId
-        )
-    } else {
-        CallAstrologerListScreen(
-            sadhaks = sadhaks,
-            isHindi = isHindi,
-            searchQuery = searchQuery,
-            onSearchQueryChange = { searchQuery = it },
-            selectedFilter = selectedFilter,
-            onFilterSelected = { selectedFilter = it },
-            walletBalance = walletBalance,
-            onStartCall = requestCallWithPermission,
-            onStartChat = onStartChat,
-            modifier = modifier
-        )
-    }
-}
-
-@Composable
-private fun CallAstrologerListScreen(
-    sadhaks: List<SadhakItem>,
-    isHindi: Boolean,
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    selectedFilter: String,
-    onFilterSelected: (String) -> Unit,
-    walletBalance: Double,
-    onStartCall: (SadhakItem) -> Unit,
-    onStartChat: (SadhakItem) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val filters = listOf(
-        "all" to (if (isHindi) "सभी विशेषज्ञ" else "All Astrologers"),
-        "online" to (if (isHindi) "उपलब्ध Sadhak" else "Available Now"),
-        "top" to (if (isHindi) "शीर्ष Sadhak" else "Top Rated"),
-        "vedic" to (if (isHindi) "वैदिक ज्योतिषी" else "Vedic Experts"),
-        "tarot" to (if (isHindi) "टैरो व हस्तरेखा" else "Tarot & Palmistry"),
-        "history" to (if (isHindi) "कॉल इतिहास" else "Call History")
-    )
-
-    var callHistoryItems by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
-    var isLoadingHistory by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val db = remember { FirestoreProvider.get(context) }
-
-    LaunchedEffect(selectedFilter) {
-        if (selectedFilter == "history") {
-            isLoadingHistory = true
-            db.collection("active_calls")
-                .get()
-                .addOnSuccessListener { result ->
-                    val list = result.documents.mapNotNull { doc ->
-                        val data = doc.data ?: return@mapNotNull null
-                        data.toMutableMap().apply {
-                            put("id", doc.id)
-                        }
-                    }.sortedByDescending { docMap ->
-                        val ts = docMap["createdAt"] as? com.google.firebase.Timestamp
-                        ts?.toDate()?.time ?: 0L
-                    }
-                    callHistoryItems = list
-                    isLoadingHistory = false
-                }
-                .addOnFailureListener {
-                    isLoadingHistory = false
-                }
-        }
-    }
-
-    val filteredList = remember(sadhaks, searchQuery, selectedFilter) {
-        sadhaks.filter { sadhak ->
-            val matchesQuery = searchQuery.isBlank() ||
-                sadhak.nameHi.contains(searchQuery, ignoreCase = true) ||
-                sadhak.nameEn.contains(searchQuery, ignoreCase = true) ||
-                sadhak.titleHi.contains(searchQuery, ignoreCase = true)
-
-            val matchesFilter = when (selectedFilter) {
-                "online" -> sadhak.isOnline
-                "top" -> (sadhak.rating.toDoubleOrNull() ?: 0.0) >= 4.8
-                "vedic" -> sadhak.titleHi.contains("वैदिक", true) || sadhak.titleHi.contains("ज्योतिष", true)
-                "tarot" -> sadhak.titleHi.contains("टैरो", true) || sadhak.titleHi.contains("हस्तरेखा", true) || sadhak.bio.contains("हस्तरेखा", true)
-                "history" -> false
-                else -> true
-            }
-
-            matchesQuery && matchesFilter
-        }
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.White)
-    ) {
-        // Top Header
-        Surface(
-            color = Color.White,
-            shadowElevation = 2.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.Phone,
-                                contentDescription = null,
-                                tint = Saffron,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (isHindi) "Sadhak वॉइस कॉल परामर्श" else "Call Astrologers",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
-                            )
-                        }
-                        Text(
-                            text = if (isHindi) "सीधे फ़ोन पर बात करें • प्रति मिनट शुल्क"
-                            else "Direct phone consultation • Per minute pricing",
-                            fontSize = 11.5.sp,
-                            color = Color(0xFF64748B)
-                        )
-                    }
-
-                    // Online Available Count Badge
-                    val onlineAvailableCount = sadhaks.count { it.isOnline }
-                    Surface(
-                        color = Color(0xFFDCFCE7),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0xFF86EFAC))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF16A34A))
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = if (isHindi) "$onlineAvailableCount उपलब्ध" else "$onlineAvailableCount Available",
-                                color = Color(0xFF15803D),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Search Bar
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFFF8FAFC))
-                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(20.dp)),
-                    placeholder = {
-                        Text(
-                            text = if (isHindi) "ज्योतिषी का नाम या अनुभव खोजें..." else "Search astrologers...",
-                            fontSize = 13.sp,
-                            color = Color(0xFF94A3B8)
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = "Search",
-                            tint = SaffronPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchQueryChange("") }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = "Clear",
-                                    tint = Color(0xFF94A3B8),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(20.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = Color(0xFFF8FAFC),
-                        unfocusedContainerColor = Color(0xFFF8FAFC)
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Filters LazyRow
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = 2.dp)
-                ) {
-                    items(filters) { (key, label) ->
-                        val isSelected = selectedFilter == key
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isSelected) Color(0xFF15803D) else Color(0xFFF1F5F9),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) Color(0xFF166534) else Color(0xFFE2E8F0)
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { onFilterSelected(key) }
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else Color(0xFF475569),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Astrologer Call Cards List or History
-        if (selectedFilter == "history") {
-            if (isLoadingHistory) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Saffron)
-                }
-            } else if (callHistoryItems.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.Description,
-                            contentDescription = null,
-                            tint = SaffronPrimary,
-                            modifier = Modifier.size(40.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (isHindi) "कोई कॉल इतिहास उपलब्ध नहीं है" else "No call history found",
-                            fontSize = 14.sp,
-                            color = Color(0xFF64748B),
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(callHistoryItems, key = { it["id"].toString() }) { callMap ->
-                        val providerId = callMap["providerId"]?.toString() ?: ""
-                        val status = callMap["status"]?.toString() ?: "ENDED"
-                        val sadhak = sadhaks.find { it.id == providerId }
-                        val sadhakName = if (isHindi) (sadhak?.nameHi ?: providerId) else (sadhak?.nameEn ?: providerId)
-                        val timestamp = callMap["createdAt"] as? com.google.firebase.Timestamp
-                        val dateStr = timestamp?.toDate()?.let {
-                            android.text.format.DateFormat.format("dd MMM yyyy, hh:mm a", it).toString()
-                        } ?: "Recent"
-
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = Color.White,
-                            shadowElevation = 1.dp,
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFF1F5F9)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Phone,
-                                        contentDescription = "Phone",
-                                        tint = SaffronPrimary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = sadhakName,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = Color(0xFF1E293B)
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = dateStr,
-                                        fontSize = 12.sp,
-                                        color = Color(0xFF64748B)
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = when (status.uppercase()) {
-                                        "CONNECTED", "ENDED" -> Color(0xFFDCFCE7)
-                                        "REJECTED" -> Color(0xFFFEE2E2)
-                                        else -> Color(0xFFFEF3C7)
-                                    }
-                                ) {
-                                    Text(
-                                        text = status,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = when (status.uppercase()) {
-                                            "CONNECTED", "ENDED" -> Color(0xFF15803D)
-                                            "REJECTED" -> Color(0xFFB91C1C)
-                                            else -> Color(0xFFB45309)
-                                        },
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(filteredList, key = { it.id }) { sadhak ->
-                    CallAstrologerCard(
-                        sadhak = sadhak,
-                        isHindi = isHindi,
-                        onStartCall = { onStartCall(sadhak) },
-                        onStartChat = { onStartChat(sadhak) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun CallAstrologerCard(
-    sadhak: SadhakItem,
-    isHindi: Boolean,
-    onStartCall: () -> Unit,
-    onStartChat: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = Color.White,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Avatar with green call status badge
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFFAFAFA))
-                            .border(1.5.dp, if (sadhak.isOnline) Saffron else BorderLight, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (isHindi) sadhak.initialHi else sadhak.initialEn,
-                            color = Color(0xFF000000),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    if (sadhak.isOnline) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(14.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                                .padding(2.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF10B981))
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = if (isHindi) sadhak.nameHi else sadhak.nameEn,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = Color(0xFF1E293B)
-                        )
-                        Surface(
-                            color = Color(0xFFFAFAFA),
-                            border = BorderStroke(1.dp, BorderLight),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Star,
-                                    contentDescription = null,
-                                    tint = Saffron,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = sadhak.rating,
-                                    color = Color(0xFF000000),
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = if (isHindi) sadhak.titleHi else sadhak.titleEn,
-                        color = Color(0xFF15803D),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 2.dp)
-                    ) {
-                        Text(
-                            text = if (isHindi) sadhak.experienceHi else sadhak.experienceEn,
-                            fontSize = 11.5.sp,
-                            color = Color(0xFF64748B)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "• ${if (isHindi) "प्रतीक्षा 0 मिनट" else "0 min wait"}",
-                            fontSize = 11.5.sp,
-                            color = Color(0xFF16A34A),
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = Color(0xFFF1F5F9))
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Bottom Action Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    val rate = sadhak.callPricePerMin
-                    if (rate > 0) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "₹$rate",
-                                fontWeight = FontWeight.Black,
-                                fontSize = 16.sp,
-                                color = Color(0xFF15803D)
-                            )
-                            Text(
-                                text = if (isHindi) " / मिनट" else " / min",
-                                fontSize = 11.sp,
-                                color = Color(0xFF64748B)
-                            )
-                        }
-                    }
-                    Text(
-                        text = if (isHindi) "सीधी कॉल" else "Direct Call",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF15803D)
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Chat Shortcut button
-                    IconButton(
-                        onClick = onStartChat,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFFAFAFA))
-                            .border(1.dp, BorderLight, RoundedCornerShape(12.dp))
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Chat,
-                            contentDescription = "Chat",
-                            tint = Saffron,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    // Main Start Call Button
-                    Button(
-                        onClick = onStartCall,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Phone,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (sadhak.callPricePerMin > 0) {
-                                if (isHindi) "कॉल लगाएं (₹${sadhak.callPricePerMin}/मि)" else "Call (₹${sadhak.callPricePerMin}/min)"
-                            } else {
-                                if (isHindi) "कॉल लगाएं" else "Call Now"
-                            },
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 /**
  * Full-screen Interactive Audio Call Screen with Ringing, Live Timer, Mute, Speaker, and End Call
  */
@@ -718,6 +71,7 @@ fun LiveAudioCallScreen(
     userName: String,
     walletBalance: Double?,
     onEndCall: () -> Unit,
+    onLowBalance: () -> Unit = onEndCall,
     sessionType: SessionType = SessionType.CALL_PER_MIN,
     callDocId: String? = null
 ) {
@@ -736,10 +90,53 @@ fun LiveAudioCallScreen(
     var isSpeakerOn by remember { mutableStateOf(true) }
     var showReviewDialog by remember { mutableStateOf(false) }
     var callError by remember { mutableStateOf<String?>(null) }
+    var hasMicPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val micPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasMicPermission = granted
+        if (!granted) {
+            Toast.makeText(
+                context,
+                if (isHindi) "वॉइस कॉल के लिए माइक्रोफ़ोन अनुमति आवश्यक है" else "Microphone permission is required for voice calls",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!hasMicPermission) {
+            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    // Server-billed session: price, duration and debit are decided by Cloud Functions.
+    val sessionController = rememberSessionController(
+        type = sessionType,
+        providerId = sadhak.id,
+        onExpired = {
+            AgoraVoiceManager.leave()
+            CallForegroundService.stop(context)
+            currentCallDocId?.let { cid ->
+                db.collection("active_calls").document(cid).update("status", "ENDED")
+            }
+            showReviewDialog = true
+        }
+    )
 
     // Intercept back button to cleanly hang up and release Agora voice resources
     BackHandler {
+        sessionController.end()
         AgoraVoiceManager.leave()
+        CallForegroundService.stop(context)
         currentCallDocId?.let { cid ->
             db.collection("active_calls").document(cid).update("status", "ENDED")
         }
@@ -748,7 +145,7 @@ fun LiveAudioCallScreen(
 
     // Attach real-time snapshot listener on active_calls doc and react to status transitions:
     // status == "CALLING"  — show outgoing/ringing call state
-    // status == "CONNECTED" — transition to active/connected call state
+    // status == "ACCEPTED" / "CONNECTED" — transition to active/connected call state
     // status == "ENDED" — end call screen (tear down call UI)
     // status == "REJECTED" — show rejected state and end call screen
     DisposableEffect(currentCallDocId) {
@@ -761,21 +158,29 @@ fun LiveAudioCallScreen(
                 val status = snapshot.getString("status")?.uppercase(Locale.getDefault()) ?: "CALLING"
                 callStatus = status
                 when (status) {
-                    "CALLING", "RINGING" -> {
+                    "CALLING", "RINGING", "WAITING" -> {
                         isCallConnected = false
                     }
-                    "CONNECTED" -> {
+                    "ACCEPTED", "CONNECTED" -> {
                         isCallConnected = true
+                        coroutineScope.launch { SessionBilling.confirmConnection(cid) }
+                        if (status == "ACCEPTED") {
+                            docRef.update("status", "CONNECTED")
+                        }
                     }
                     "ENDED" -> {
+                        sessionController.end()
                         AgoraVoiceManager.leave()
+                        CallForegroundService.stop(context)
                         onEndCall()
                     }
-                    "REJECTED" -> {
+                    "REJECTED", "MISSED", "FAILED" -> {
+                        sessionController.end()
                         AgoraVoiceManager.leave()
+                        CallForegroundService.stop(context)
                         Toast.makeText(
                             context,
-                            if (isHindi) "Sadhak व्यस्त हैं / कॉल अस्वीकार हुई" else "Call rejected by astrologer",
+                            if (isHindi) "Sadhak व्यस्त हैं / कॉल अस्वीकार हुई" else "Call rejected by Sadhak",
                             Toast.LENGTH_LONG
                         ).show()
                         onEndCall()
@@ -786,30 +191,29 @@ fun LiveAudioCallScreen(
         onDispose { registration.remove() }
     }
 
-    // Server-billed session: price, duration and debit are decided by Cloud Functions.
-    val sessionController = rememberSessionController(
-        type = sessionType,
-        providerId = sadhak.id,
-        onExpired = {
-            AgoraVoiceManager.leave()
-            currentCallDocId?.let { cid ->
-                db.collection("active_calls").document(cid).update("status", "ENDED")
-            }
-            showReviewDialog = true
+    LaunchedEffect(sessionController.isActive) {
+        if (sessionController.isActive) {
+            isCallConnected = true
         }
-    )
+    }
 
-    // Once the server has started the session, fetch an RTC token and join.
-    LaunchedEffect(sessionController.sessionId) {
+    // Once the server has started the session and mic permission is granted, fetch an RTC token and join.
+    LaunchedEffect(sessionController.sessionId, hasMicPermission) {
         val sessionId = sessionController.sessionId
         if (sessionId.isBlank()) return@LaunchedEffect
         currentCallDocId = sessionId
+        if (!hasMicPermission) return@LaunchedEffect
         SessionBilling.getAgoraToken(sessionId)
             .onSuccess { info ->
                 val ready = AgoraVoiceManager.initEngine(context, info.appId)
-                val joined = ready && AgoraVoiceManager.join(info.channel, info.token, info.uid)
-                if (!joined) {
-                    callError = if (isHindi) "कॉल कनेक्ट नहीं हो सकी" else "Could not connect the call"
+                if (ready) {
+                    val joined = AgoraVoiceManager.join(info.channel, info.token, info.uid)
+                    if (joined) {
+                        val displayName = if (isHindi) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi }
+                        CallForegroundService.start(context, displayName, isHindi)
+                    } else {
+                        callError = if (isHindi) "कॉल कनेक्ट नहीं हो सकी" else "Could not connect the call"
+                    }
                 }
             }
             .onFailure {
@@ -821,11 +225,21 @@ fun LiveAudioCallScreen(
     LaunchedEffect(sessionController.error, sessionController.session) {
         val err = sessionController.error
         if (err != null && sessionController.session == null) {
+            CallForegroundService.stop(context)
             Toast.makeText(context, sessionErrorText(err, isHindi), Toast.LENGTH_LONG).show()
             currentCallDocId?.let { cid ->
                 db.collection("active_calls").document(cid).update("status", "ENDED")
             }
-            onEndCall()
+            val minRate = if (sessionType == SessionType.SESSION_30) {
+                (if (sadhak.sessionPrice30Min <= 0) Pricing.MIN_SESSION_30_RUPEES else Pricing.clampSession30Price(sadhak.sessionPrice30Min)).toDouble()
+            } else {
+                Pricing.clampPerMinRate(sadhak.callPricePerMin).toDouble()
+            }
+            if ((err is com.example.utils.SessionBillingException && err.isInsufficientBalance) || (walletBalance ?: 0.0) < minRate) {
+                onLowBalance()
+            } else {
+                onEndCall()
+            }
         }
     }
 
@@ -834,7 +248,19 @@ fun LiveAudioCallScreen(
         if (sid.isBlank() || sessionController.isEnded) return@LaunchedEffect
         while (!sessionController.isEnded) {
             delay(60_000L)
-            SessionBilling.getAgoraToken(sid).onSuccess { AgoraVoiceManager.renewToken(it.token) }
+            if (sessionController.isEnded) break
+            var attempts = 0
+            while (attempts < 3 && !sessionController.isEnded) {
+                val res = SessionBilling.getAgoraToken(sid)
+                if (res.isSuccess) {
+                    res.getOrNull()?.let { AgoraVoiceManager.renewToken(it.token) }
+                    break
+                }
+                attempts++
+                if (attempts < 3 && !sessionController.isEnded) {
+                    delay(5_000L)
+                }
+            }
         }
     }
 
@@ -842,25 +268,33 @@ fun LiveAudioCallScreen(
         callError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(sessionController.sessionId, currentCallDocId) {
         AgoraVoiceManager.onRemoteJoined = {
-            coroutineScope.launch { SessionBilling.confirmConnection(sessionController.sessionId) }
-            isCallConnected = true
-            currentCallDocId?.let { cid ->
-                db.collection("active_calls").document(cid).update("status", "CONNECTED")
+            val activeId = currentCallDocId ?: sessionController.sessionId.takeIf { it.isNotBlank() }
+            if (!activeId.isNullOrBlank()) {
+                coroutineScope.launch { SessionBilling.confirmConnection(activeId) }
+                db.collection("active_calls").document(activeId).update("status", "CONNECTED")
             }
+            isCallConnected = true
         }
         AgoraVoiceManager.onRemoteLeft = {
-            currentCallDocId?.let { cid ->
-                db.collection("active_calls").document(cid).update("status", "ENDED")
+            coroutineScope.launch {
+                sessionController.end()
+                AgoraVoiceManager.leave()
+                CallForegroundService.stop(context)
+                val activeId = currentCallDocId ?: sessionController.sessionId.takeIf { it.isNotBlank() }
+                if (!activeId.isNullOrBlank()) {
+                    db.collection("active_calls").document(activeId).update("status", "ENDED")
+                }
+                showReviewDialog = true
             }
-            showReviewDialog = true
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
             AgoraVoiceManager.leave()
+            CallForegroundService.stop(context)
             AgoraVoiceManager.onRemoteJoined = null
             AgoraVoiceManager.onRemoteLeft = null
         }
@@ -958,7 +392,7 @@ fun LiveAudioCallScreen(
                             } else if (callStatus == "REJECTED") {
                                 if (isHindi) "कॉल अस्वीकार हुई" else "Call Rejected"
                             } else {
-                                if (isHindi) "Sadhak को कॉल हो रही है (Ringing)..." else "Calling Astrologer (Ringing)..."
+                                if (isHindi) "Sadhak को कॉल हो रही है (Ringing)..." else "Calling Sadhak (Ringing)..."
                             },
                             color = Color.White,
                             fontSize = 13.sp,
@@ -984,25 +418,21 @@ fun LiveAudioCallScreen(
                 )
             }
 
-            // Center Astrologer Avatar
+            // Center Sadhak Avatar
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(118.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF1E293B))
-                        .border(3.dp, Saffron, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isHindi) sadhak.initialHi else sadhak.initialEn,
-                        color = Color.White,
-                        fontSize = 44.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                com.example.ui.components.SadhakAvatar(
+                    sadhak = sadhak,
+                    isHindi = isHindi,
+                    size = 118.dp,
+                    borderColor = Saffron,
+                    borderWidth = 3.dp,
+                    backgroundColor = Color(0xFF1E293B),
+                    initialTextColor = Color.White,
+                    initialFontSize = 44.sp,
+                    showOnlineBadge = false
+                )
 
                 Spacer(modifier = Modifier.height(18.dp))
 
@@ -1032,7 +462,7 @@ fun LiveAudioCallScreen(
                         text = if (isCallConnected) {
                             if (isHindi) "सात्विक वैदिक परामर्श चालू है" else "Sacred Vedic Session Live"
                         } else if (callStatus == "REJECTED") {
-                            if (isHindi) "Sadhak इस समय व्यस्त हैं" else "Astrologer is currently busy"
+                            if (isHindi) "Sadhak इस समय व्यस्त हैं" else "Sadhak is currently busy"
                         } else {
                             if (isHindi) "रिंग हो रहा है • कृपया प्रतीक्षा करें" else "Ringing • Please wait for answer"
                         },
@@ -1085,6 +515,7 @@ fun LiveAudioCallScreen(
                         IconButton(
                             onClick = {
                                 AgoraVoiceManager.leave()
+                                CallForegroundService.stop(context)
                                 currentCallDocId?.let { cid ->
                                     db.collection("active_calls").document(cid).update("status", "ENDED")
                                 }

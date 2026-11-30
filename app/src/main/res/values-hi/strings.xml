@@ -1,0 +1,212 @@
+<resources>
+    <string name="app_name">देवभाषा</string>
+    <string name="app_name_hindi">देवभाषा</string>
+    <string name="app_tagline">वैदिक ज्ञान, उपनिषद दर्शन एवं आध्यात्मिक मार्गदर्शन</string>
+
+    <!-- नेविगेशन टैब -->
+    <string name="tab_home">होम</string>
+    <string name="tab_sadhak">साधक</string>
+    <string name="tab_svapna">स्वप्न</string>
+    <string name="tab_upay">उपाय</string>
+
+    <!-- प्रमाणीकरण -->
+    <string name="login_title">देवभाषा में साइन इन करें</string>
+    <string name="login_subtitle">वैदिक ज्ञान, संस्कृति और आध्यात्मिकता से जुड़ें</string>
+    <string name="enter_mobile_label">अपना मोबाइल नंबर दर्ज करें</string>
+    <string name="mobile_number_hint">मोबाइल नंबर</string>
+    <string name="btn_get_otp">ओटीपी प्राप्त करें</string>
+    <string name="terms_and_privacy">जारी रखकर आप हमारी शर्तों और गोपनीयता नीति से सहमत होते हैं</string>
+    <string name="or_continue_with">या इसके साथ जारी रखें</string>
+    <string name="login_with_google">गूगल</string>
+    <string name="login_with_facebook">फ़ेसबुक</string>
+    <string name="skip_text">छोड़ें और देखें →</string>
+    <string name="tagline_wisdom">॥ ज्ञानं परमं बलम् ॥</string>
+    <string name="tagline_wisdom_en">ज्ञान ही परम शक्ति है</string>
+    <string name="otp_verification_title">सत्यापन कोड दर्ज करें</string>
+    <string name="otp_sent_to">आपके मोबाइल नंबर पर एक ओटीपी भेजा गया है</string>
+    <string name="btn_verify_otp">ओटीपी सत्यापित करें</string>
+    <string name="resend_otp_code">कोड पुनः भेजें</string>
+
+    <!-- लॉगिन स्क्रीन -->
+    <string name="login_brand_name">देवभाषा</string>
+    <string name="login_hero_subtitle">जारी रखने के लिए साइन इन करें</string>
+    <string name="login_logo_cd">देवभाषा लोगो</string>
+    <string name="login_language_hi">हिंदी</string>
+    <string name="login_language_en">अंग्रेज़ी</string>
+    <string name="login_language_toggle_cd">भाषा बदलें, वर्तमान %1$s</string>
+    <string name="login_mobile_label">मोबाइल नंबर</string>
+    <string name="login_phone_placeholder">98765 43210</string>
+    <string name="login_country_picker_cd">देश कोड, %1$s, %2$s</string>
+    <string name="login_country_menu_item">%1$s (%2$s)</string>
+    <string name="login_country_india">भारत</string>
+    <string name="login_country_usa">संयुक्त राज्य अमेरिका</string>
+    <string name="login_country_uk">यूनाइटेड किंगडम</string>
+    <string name="login_country_canada">कनाडा</string>
+    <string name="login_country_australia">ऑस्ट्रेलिया</string>
+    <string name="login_country_uae">संयुक्त अरब अमीरात</string>
+    <string name="login_country_singapore">सिंगापुर</string>
+    <string name="login_consent_prefix">मैं सहमत हूँ </string>
+    <string name="login_consent_terms">नियम एवं शर्तें</string>
+    <string name="login_consent_and"> और </string>
+    <string name="login_consent_privacy">गोपनीयता नीति</string>
+    <string name="login_consent_checkbox_cd">शर्तों और गोपनीयता नीति से सहमति</string>
+    <string name="login_cta_get_otp">ओटीपी प्राप्त करें</string>
+    <string name="login_cta_sending_otp">ओटीपी भेजा जा रहा है…</string>
+    <string name="login_cta_otp_sent">ओटीपी भेजा गया</string>
+    <string name="login_or_divider">या</string>
+    <string name="login_btn_google_short">गूगल</string>
+    <string name="login_btn_google_cd">गूगल के साथ जारी रखें</string>
+    <string name="login_btn_guest_short">अतिथि</string>
+    <string name="login_btn_guest_cd">ऐप देखने के लिए अतिथि के रूप में जारी रखें</string>
+    <string name="login_security_note">सुरक्षित एवं एन्क्रिप्टेड प्रमाणीकरण</string>
+    <string name="login_error_phone_empty">अपना मोबाइल नंबर दर्ज करें</string>
+    <string name="login_error_phone_length">सभी 10 अंक दर्ज करें</string>
+    <string name="login_error_phone_invalid">यह नंबर सही नहीं लग रहा है। कृपया जांच कर पुनः प्रयास करें।</string>
+    <string name="login_error_phone_unregistered">यह मोबाइल नंबर पंजीकृत नहीं है। कृपया जांच कर पुनः प्रयास करें।</string>
+    <string name="login_error_consent_required">आगे बढ़ने के लिए कृपया शर्तों और गोपनीयता नीति को स्वीकार करें</string>
+    <string name="login_error_network">नेटवर्क त्रुटि। अपना कनेक्शन जांचें और पुनः प्रयास करें।</string>
+    <string name="login_error_rate_limit">बहुत अधिक प्रयास। कृपया कुछ क्षण प्रतीक्षा करें और पुनः प्रयास करें।</string>
+    <string name="login_error_google_failed">गूगल साइन-इन पूरा नहीं हो सका। कृपया पुनः प्रयास करें।</string>
+    <string name="login_error_generic">कुछ त्रुटि हो गई। कृपया पुनः प्रयास करें।</string>
+    <string name="login_error_icon_cd">त्रुटि</string>
+    <string name="login_terms_dialog_title">सेवा की शर्तें</string>
+    <string name="login_terms_dialog_body">देवभाषा में साइन इन करके, आप परामर्श, स्वप्न विश्लेषण और वैदिक संसाधनों का उपयोग जिम्मेदारीपूर्वक एवं सामुदायिक मानकों के अनुरूप करने से सहमत होते हैं।</string>
+    <string name="login_privacy_dialog_title">गोपनीयता नीति</string>
+    <string name="login_privacy_dialog_body">आपका मोबाइल नंबर और गूगल खाता केवल सुरक्षित प्रमाणीकरण और आपकी देवभाषा प्रोफ़ाइल सिंक करने के लिए उपयोग किया जाता है। हम आपका व्यक्तिगत डेटा कभी बेचते या साझा नहीं करते।</string>
+    <string name="login_dialog_close">बंद करें</string>
+    <string name="login_otp_verify_error">कृपया 6 अंकों का सत्यापन कोड दर्ज करें।</string>
+    <string name="login_otp_request_first">कृपया पहले ओटीपी का अनुरोध करें।</string>
+    <string name="login_otp_invalid">अमान्य ओटीपी या मोबाइल नंबर। कृपया पुनः जांचें।</string>
+    <string name="login_otp_sent_toast">सत्यापन कोड भेजा गया</string>
+    <string name="login_otp_auto_detected">ओटीपी स्वतः पहचान लिया गया</string>
+    <string name="login_guest_name">अतिथि</string>
+    <string name="login_language_switched_hi">भाषा हिंदी में बदली गई</string>
+    <string name="login_language_switched_en">भाषा अंग्रेज़ी में बदली गई</string>
+
+    <!-- होम स्क्रीन -->
+    <string name="home_hero_title">वैदिक साधक से संवाद करें</string>
+    <string name="home_hero_subtitle">वैदिक साहित्य, उपनिषद दर्शन और स्वप्न प्रतीकात्मकता</string>
+    <string name="home_hero_button">अभी प्रश्न पूछें</string>
+    <string name="search_hint">साधकों या विषयों को खोजें...</string>
+
+    <!-- साधक स्क्रीन एवं खाली अवस्थाएँ -->
+    <string name="sadhak_screen_title">आध्यात्मिक साधक एवं विद्वान</string>
+    <string name="sadhak_filter_all">सभी विशेषज्ञ</string>
+    <string name="sadhak_filter_online">ऑनलाइन</string>
+    <string name="sadhak_filter_top">सर्वश्रेष्ठ रेटेड</string>
+    <string name="sadhak_empty_title">वर्तमान में कोई विशेषज्ञ ऑनलाइन नहीं है</string>
+    <string name="sadhak_notify_btn">उपलब्ध होने पर सूचित करें</string>
+    <string name="sadhak_notify_toast">विशेषज्ञ के ऑनलाइन होते ही आपको सूचित किया जाएगा ✓</string>
+
+    <!-- स्वप्न स्क्रीन -->
+    <string name="svapna_screen_title">सामुदायिक स्वप्न</string>
+    <string name="svapna_screen_subtitle">स्वप्नों के आध्यात्मिक और दार्शनिक अर्थ जानें</string>
+    <string name="svapna_input_hint">यहाँ अपने स्वप्न का वर्णन करें...</string>
+    <string name="svapna_submit_button">स्वप्न साझा करें</string>
+    <string name="svapna_history_title">हाल के स्वप्न</string>
+    <string name="svapna_empty_title">अभी तक कोई स्वप्न साझा नहीं किया गया है</string>
+    <string name="svapna_empty_desc">अपने अनुभव किए गए किसी भी स्वप्न को लिखें और उसके आध्यात्मिक प्रतीक जानें।</string>
+
+    <!-- उपाय स्क्रीन -->
+    <string name="upay_screen_title">उपाय एवं ज्ञान</string>
+    <string name="upay_chip_all">सभी</string>
+    <string name="upay_chip_aarogya">आरोग्य</string>
+    <string name="upay_chip_shanti">शांति</string>
+    <string name="upay_chip_samriddhi">समृद्धि</string>
+    <string name="upay_daily_heading">आज का विशेष उपाय एवं चिंतन</string>
+    <string name="upay_samagri_heading">आध्यात्मिक सामग्री एवं पवित्र अर्पण</string>
+    <string name="upay_sadhak_heading">साधक उपाय</string>
+
+    <!-- वॉलेट एवं सामान्य -->
+    <string name="wallet_title">आध्यात्मिक वॉलेट एवं दक्षिणा</string>
+    <string name="wallet_add_cash">राशि जोड़ें</string>
+
+    <!-- प्रोफ़ाइल एवं अवतार चयन -->
+    <string name="avatar_picker_title">अपना अवतार चुनें</string>
+    <string name="avatar_picker_subtitle">अपनी आध्यात्मिक यात्रा के लिए एक पवित्र अवतार चुनें</string>
+    <string name="avatar_picker_save_button">अवतार सहेजें</string>
+
+    <string name="profile_title">प्रोफ़ाइल</string>
+    <string name="profile_back_cd">वापस जाएं</string>
+    <string name="profile_settings_cd">सेटिंग्स</string>
+    <string name="profile_avatar_cd">प्रोफ़ाइल फ़ोटो</string>
+    <string name="profile_avatar_upload_cd">प्रोफ़ाइल फ़ोटो अपलोड करें</string>
+    <string name="profile_label_name">नाम</string>
+    <string name="profile_placeholder_name">अपना पूरा नाम लिखें</string>
+    <string name="profile_error_name_required">नाम दर्ज करना आवश्यक है</string>
+    <string name="profile_label_gender">लिंग</string>
+    <string name="profile_gender_male">पुरुष</string>
+    <string name="profile_gender_female">महिला</string>
+    <string name="profile_gender_other">अन्य</string>
+    <string name="profile_label_dob">जन्म तिथि</string>
+    <string name="profile_placeholder_dob">जन्म तिथि चुनें</string>
+    <string name="profile_label_tob">जन्म समय</string>
+    <string name="profile_placeholder_tob">जन्म समय चुनें</string>
+    <string name="profile_label_pob">जन्म स्थान</string>
+    <string name="profile_placeholder_pob">जन्म स्थान लिखें</string>
+    <string name="profile_label_current_address">वर्तमान पता</string>
+    <string name="profile_placeholder_current_address">फ्लैट, मकान संख्या, भवन, अपार्टमेंट</string>
+    <string name="profile_label_city_state_country">शहर, राज्य, देश</string>
+    <string name="profile_placeholder_city_state_country">शहर, राज्य, देश लिखें</string>
+    <string name="profile_label_pincode">पिनकोड</string>
+    <string name="profile_placeholder_pincode">छह अंकों का पिनकोड लिखें</string>
+    <string name="profile_error_pincode_invalid">मान्य छह अंकों का पिनकोड दर्ज करें</string>
+    <string name="profile_submit">सहेजें</string>
+    <string name="profile_saving">सहेजा जा रहा है…</string>
+    <string name="profile_saved_success">प्रोफ़ाइल सफलतापूर्वक सहेजी गई</string>
+    <string name="profile_saved_local_only">स्थानीय रूप से सहेजा गया। क्लाउड सिंक के लिए साइन इन करें।</string>
+    <string name="profile_save_failed">प्रोफ़ाइल सहेजी नहीं जा सकी। कृपया पुनः प्रयास करें।</string>
+    <string name="profile_avatar_sheet_title">प्रोफ़ाइल फ़ोटो बदलें</string>
+    <string name="profile_avatar_option_gallery">गैलरी से फ़ोटो चुनें</string>
+    <string name="profile_avatar_option_preset">पवित्र अवतार चुनें</string>
+    <string name="profile_avatar_uploading">फ़ोटो अपलोड हो रही है…</string>
+    <string name="profile_avatar_updated">प्रोफ़ाइल फ़ोटो अपडेट हो गई</string>
+    <string name="profile_avatar_upload_failed">फ़ोटो अपलोड नहीं हो सकी। कृपया पुनः प्रयास करें।</string>
+    <string name="profile_avatar_sign_in_required">फ़ोटो बदलने के लिए कृपया साइन इन करें</string>
+    <string name="profile_calendar_cd">तिथि चुनें</string>
+    <string name="profile_clock_cd">समय चुनें</string>
+
+    <!-- साधक सूची स्क्रीन -->
+    <string name="sadhaks_offer_title">आपके पहले परामर्श पर 100% कैशबैक</string>
+    <string name="sadhaks_offer_subtitle">नियम एवं शर्तें लागू</string>
+    <string name="sadhaks_offer_dismiss_cd">ऑफ़र बंद करें</string>
+
+    <string name="sadhaks_filter_all">सभी</string>
+    <string name="sadhaks_filter_online">अभी ऑनलाइन</string>
+    <string name="sadhaks_filter_online_count">अभी ऑनलाइन · %1$d</string>
+    <string name="sadhaks_filter_top_rated">सर्वश्रेष्ठ रेटेड</string>
+    <string name="sadhaks_filter_vastu">वास्तु</string>
+    <string name="sadhaks_filter_tarot">टैरो</string>
+    <string name="sadhaks_filter_specialty_vastu">वास्तु</string>
+    <string name="sadhaks_filter_specialty_tarot">टैरो</string>
+
+    <string name="sadhaks_verified_cd">सत्यापित साधक</string>
+    <string name="sadhaks_rating_value">%1$.1f</string>
+    <string name="sadhaks_rating_new">नया</string>
+    <string name="sadhaks_bullet_separator">" · "</string>
+    <string name="sadhaks_meta_online">%1$d+ वर्ष · ऑनलाइन</string>
+    <string name="sadhaks_meta_offline">%1$d+ वर्ष · ऑफ़लाइन</string>
+
+    <string name="sadhaks_action_chat">चैट</string>
+    <string name="sadhaks_action_call">कॉल</string>
+    <string name="sadhaks_action_session">सत्र</string>
+    <string name="sadhaks_price_per_min">₹%1$d/मिनट</string>
+    <string name="sadhaks_price_fixed">₹%1$d</string>
+    <string name="sadhaks_tile_a11y">%1$s, %2$s</string>
+
+    <string name="sadhaks_error_title">साधक लोड नहीं हो सके</string>
+    <string name="sadhaks_error_body">अपना कनेक्शन जांचें और पुनः प्रयास करें।</string>
+    <string name="sadhaks_error_retry">पुनः प्रयास करें</string>
+
+    <string name="sadhaks_empty_filter_title">इस फ़िल्टर में कोई साधक नहीं मिला</string>
+    <string name="sadhaks_empty_filter_body">अधिक साधकों को देखने के लिए कोई अन्य फ़िल्टर आज़माएं।</string>
+    <string name="sadhaks_empty_filter_action">फ़िल्टर हटाएं</string>
+
+    <string name="sadhaks_empty_all_title">अभी कोई साधक उपलब्ध नहीं हैं</string>
+    <string name="sadhaks_empty_all_body">प्रतिदिन नए साधक जुड़ते हैं। कृपया थोड़ी देर बाद पुनः देखें।</string>
+
+    <string name="sadhaks_nav_home">होम</string>
+    <string name="sadhaks_nav_sadhaks">साधक</string>
+    <string name="sadhaks_nav_dreams">स्वप्न</string>
+    <string name="sadhaks_nav_remedy">उपाय</string>
+</resources>

@@ -58,13 +58,15 @@ object DeviceIntegrityManager {
         val emulatorIndicators = mutableListOf<String>()
 
         // 1. Root Checks
+        val hasSu = checkSuBinary()
+        val hasRootPkg = checkRootPackages(context)
         if (checkTestKeys()) {
             rootIndicators.add("Build.TAGS contains test-keys")
         }
-        if (checkSuBinary()) {
+        if (hasSu) {
             rootIndicators.add("su binary located on filesystem")
         }
-        if (checkRootPackages(context)) {
+        if (hasRootPkg) {
             rootIndicators.add("Root management package detected")
         }
         if (checkDangerousProps()) {
@@ -80,7 +82,7 @@ object DeviceIntegrityManager {
         // 3. Debugger Check
         val isDebuggerAttached = Debug.isDebuggerConnected() || Debug.waitingForDebugger()
 
-        val isRooted = rootIndicators.isNotEmpty()
+        val isRooted = hasSu || hasRootPkg
         val isEmulator = emulatorIndicators.isNotEmpty()
 
         // In debug builds, emulator presence is expected (cloud streaming emulator).

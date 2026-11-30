@@ -27,6 +27,62 @@
     <string name="btn_verify_otp">Verify OTP</string>
     <string name="resend_otp_code">Resend Code</string>
 
+    <!-- Login Screen (Hero + Sheet) -->
+    <string name="login_brand_name">Devbhasha</string>
+    <string name="login_hero_subtitle">Sign in to continue</string>
+    <string name="login_logo_cd">Devbhasha logo</string>
+    <string name="login_language_hi">हिंदी</string>
+    <string name="login_language_en">English</string>
+    <string name="login_language_toggle_cd">Change language, current %1$s</string>
+    <string name="login_mobile_label">Mobile Number</string>
+    <string name="login_phone_placeholder">98765 43210</string>
+    <string name="login_country_picker_cd">Country code, %1$s, %2$s</string>
+    <string name="login_country_menu_item">%1$s (%2$s)</string>
+    <string name="login_country_india">India</string>
+    <string name="login_country_usa">United States</string>
+    <string name="login_country_uk">United Kingdom</string>
+    <string name="login_country_canada">Canada</string>
+    <string name="login_country_australia">Australia</string>
+    <string name="login_country_uae">United Arab Emirates</string>
+    <string name="login_country_singapore">Singapore</string>
+    <string name="login_consent_prefix">I agree to the </string>
+    <string name="login_consent_terms">Terms</string>
+    <string name="login_consent_and"> and </string>
+    <string name="login_consent_privacy">Privacy Policy</string>
+    <string name="login_consent_checkbox_cd">Agree to Terms and Privacy Policy</string>
+    <string name="login_cta_get_otp">Get OTP</string>
+    <string name="login_cta_sending_otp">Sending OTP…</string>
+    <string name="login_cta_otp_sent">OTP Sent</string>
+    <string name="login_or_divider">OR</string>
+    <string name="login_btn_google_short">Google</string>
+    <string name="login_btn_google_cd">Continue with Google</string>
+    <string name="login_btn_guest_short">Guest</string>
+    <string name="login_btn_guest_cd">Continue as guest to explore</string>
+    <string name="login_security_note">Secure &amp; encrypted authentication</string>
+    <string name="login_error_phone_empty">Enter your mobile number</string>
+    <string name="login_error_phone_length">Enter all 10 digits</string>
+    <string name="login_error_phone_invalid">That number doesn\'t look right. Check it and try again.</string>
+    <string name="login_error_phone_unregistered">This mobile number is not registered. Check it and try again.</string>
+    <string name="login_error_consent_required">Please accept the Terms and Privacy Policy to continue</string>
+    <string name="login_error_network">Network error. Check your connection and try again.</string>
+    <string name="login_error_rate_limit">Too many attempts. Please wait a moment and try again.</string>
+    <string name="login_error_google_failed">Google sign-in couldn\'t be completed. Please try again.</string>
+    <string name="login_error_generic">Something went wrong. Please try again.</string>
+    <string name="login_error_icon_cd">Error</string>
+    <string name="login_terms_dialog_title">Terms of Service</string>
+    <string name="login_terms_dialog_body">By signing in to Devbhasha, you agree to use consultations, dream interpretations, and Vedic resources responsibly and in accordance with community standards.</string>
+    <string name="login_privacy_dialog_title">Privacy Policy</string>
+    <string name="login_privacy_dialog_body">Your mobile number and Google account are used solely for secure authentication and syncing your Devbhasha profile. We never sell or share your personal data.</string>
+    <string name="login_dialog_close">Close</string>
+    <string name="login_otp_verify_error">Please enter the 6-digit verification code.</string>
+    <string name="login_otp_request_first">Please request an OTP first.</string>
+    <string name="login_otp_invalid">Invalid OTP or mobile number. Please check again.</string>
+    <string name="login_otp_sent_toast">Verification code sent</string>
+    <string name="login_otp_auto_detected">OTP auto-detected</string>
+    <string name="login_guest_name">Guest</string>
+    <string name="login_language_switched_hi">Language switched to हिंदी</string>
+    <string name="login_language_switched_en">Language switched to English</string>
+
     <!-- Home Screen -->
     <string name="home_hero_title">Chat with a Vedic Sadhak</string>
     <string name="home_hero_subtitle">Vedic literature, Upanishad philosophy and dream symbolism</string>
@@ -34,7 +90,7 @@
     <string name="search_hint">Search sadhaks or topics...</string>
 
     <!-- Sadhak Screen &amp; Empty States -->
-    <string name="sadhak_screen_title">Spiritual Guides &amp; Scholars</string>
+    <string name="sadhak_screen_title">Spiritual Sadhaks &amp; Scholars</string>
     <string name="sadhak_filter_all">All Experts</string>
     <string name="sadhak_filter_online">Online</string>
     <string name="sadhak_filter_top">Top Rated</string>
@@ -69,4 +125,89 @@
     <string name="avatar_picker_title">Choose Your Avatar</string>
     <string name="avatar_picker_subtitle">Select a sacred avatar for your spiritual journey</string>
     <string name="avatar_picker_save_button">Save Avatar</string>
+
+    <string name="profile_title">Profile</string>
+    <string name="profile_back_cd">Back</string>
+    <string name="profile_settings_cd">Settings</string>
+    <string name="profile_avatar_cd">Profile photo</string>
+    <string name="profile_avatar_upload_cd">Upload profile photo</string>
+    <string name="profile_label_name">Name</string>
+    <string name="profile_placeholder_name">Enter your full name</string>
+    <string name="profile_error_name_required">Name is required</string>
+    <string name="profile_label_gender">Gender</string>
+    <string name="profile_gender_male">Male</string>
+    <string name="profile_gender_female">Female</string>
+    <string name="profile_gender_other">Other</string>
+    <string name="profile_label_dob">Date of Birth</string>
+    <string name="profile_placeholder_dob">Select date of birth</string>
+    <string name="profile_label_tob">Time of Birth</string>
+    <string name="profile_placeholder_tob">Select time of birth</string>
+    <string name="profile_label_pob">Place of Birth</string>
+    <string name="profile_placeholder_pob">Enter place of birth</string>
+    <string name="profile_label_current_address">Current Address</string>
+    <string name="profile_placeholder_current_address">Flat, House no, Building, Apartment</string>
+    <string name="profile_label_city_state_country">City, State, Country</string>
+    <string name="profile_placeholder_city_state_country">Enter city, state, country</string>
+    <string name="profile_label_pincode">Pincode</string>
+    <string name="profile_placeholder_pincode">Enter 6-digit pincode</string>
+    <string name="profile_error_pincode_invalid">Enter a valid 6-digit pincode</string>
+    <string name="profile_submit">Submit</string>
+    <string name="profile_saving">Saving…</string>
+    <string name="profile_saved_success">Profile updated successfully</string>
+    <string name="profile_saved_local_only">Saved locally. Sign in to sync your profile.</string>
+    <string name="profile_save_failed">Could not update profile. Please try again.</string>
+    <string name="profile_avatar_sheet_title">Update Profile Photo</string>
+    <string name="profile_avatar_option_gallery">Upload from Gallery</string>
+    <string name="profile_avatar_option_preset">Choose Sacred Avatar</string>
+    <string name="profile_avatar_uploading">Uploading photo…</string>
+    <string name="profile_avatar_updated">Profile photo updated</string>
+    <string name="profile_avatar_upload_failed">Could not upload photo. Please try again.</string>
+    <string name="profile_avatar_sign_in_required">Please sign in to update your photo</string>
+    <string name="profile_calendar_cd">Select date</string>
+    <string name="profile_clock_cd">Select time</string>
+
+    <!-- Sadhaks Listing Screen -->
+    <string name="sadhaks_offer_title">100% cashback on your first consultation</string>
+    <string name="sadhaks_offer_subtitle">T&amp;C apply</string>
+    <string name="sadhaks_offer_dismiss_cd">Dismiss offer</string>
+
+    <string name="sadhaks_filter_all">All</string>
+    <string name="sadhaks_filter_online">Online now</string>
+    <string name="sadhaks_filter_online_count">Online now · %1$d</string>
+    <string name="sadhaks_filter_top_rated">Top rated</string>
+    <string name="sadhaks_filter_vastu">Vastu</string>
+    <string name="sadhaks_filter_tarot">Tarot</string>
+    <string name="sadhaks_filter_specialty_vastu">Vastu</string>
+    <string name="sadhaks_filter_specialty_tarot">Tarot</string>
+
+    <string name="sadhaks_verified_cd">Verified sadhak</string>
+    <string name="sadhaks_rating_value">%1$.1f</string>
+    <string name="sadhaks_rating_new">New</string>
+    <string name="sadhaks_bullet_separator">" · "</string>
+    <string name="sadhaks_meta_online">%1$d+ yrs · Online</string>
+    <string name="sadhaks_meta_offline">%1$d+ yrs · Offline</string>
+
+    <string name="sadhaks_action_chat">Chat</string>
+    <string name="sadhaks_action_call">Call</string>
+    <string name="sadhaks_action_session">Session</string>
+    <string name="sadhaks_price_per_min">₹%1$d/min</string>
+    <string name="sadhaks_price_fixed">₹%1$d</string>
+    <string name="sadhaks_tile_a11y">%1$s, %2$s</string>
+
+    <string name="sadhaks_error_title">Couldn\'t load sadhaks</string>
+    <string name="sadhaks_error_body">Check your connection and try again.</string>
+    <string name="sadhaks_error_retry">Retry</string>
+
+    <string name="sadhaks_empty_filter_title">No sadhaks in this filter</string>
+    <string name="sadhaks_empty_filter_body">Try another filter to see more sadhaks.</string>
+    <string name="sadhaks_empty_filter_action">Clear filters</string>
+
+    <string name="sadhaks_empty_all_title">No sadhaks available right now</string>
+    <string name="sadhaks_empty_all_body">New sadhaks join every day. Please check back a little later.</string>
+
+    <string name="sadhaks_nav_home">Home</string>
+    <string name="sadhaks_nav_sadhaks">Sadhaks</string>
+    <string name="sadhaks_nav_dreams">Dreams</string>
+    <string name="sadhaks_nav_remedy">Remedy</string>
 </resources>
+

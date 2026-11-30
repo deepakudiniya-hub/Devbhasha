@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +42,8 @@ import com.example.utils.CardContentRepository
 import com.example.utils.FirestoreCardContent
 import com.example.utils.CommentRepository
 import com.example.utils.CardComment
+import com.example.utils.UserSession
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,6 +58,9 @@ fun FirestoreCardDetailScreen(
     language: String = "hi",
     modifier: Modifier = Modifier
 ) {
+    BackHandler { onBackClick() }
+
+    val context = LocalContext.current
     val currentLangCode = when {
         language.lowercase() in listOf("hgl", "hinglish") -> "hgl"
         language.lowercase() in listOf("hi", "hindi") || isHindi -> "hi"
@@ -140,7 +147,7 @@ fun FirestoreCardDetailScreen(
                                     appendLine("• $remedy")
                                 }
                                 appendLine()
-                                appendLine("— Sanatan Vedic Guide App")
+                                appendLine("— Sanatan Vedic Sadhak App")
                             }
                             val intent = android.content.Intent().apply {
                                 action = android.content.Intent.ACTION_SEND
@@ -523,13 +530,13 @@ fun FirestoreCardDetailScreen(
                                 )
                                 IconButton(
                                     onClick = { selectedRating = i },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (isSelected) androidx.compose.material.icons.Icons.Default.Star else androidx.compose.material.icons.Icons.Outlined.Star,
                                         contentDescription = "$i stars",
                                         tint = if (isSelected) SaffronPrimary else InkFaint,
-                                        modifier = Modifier.size(18.dp).scale(scale)
+                                        modifier = Modifier.size(22.dp).scale(scale)
                                     )
                                 }
                             }
@@ -564,23 +571,49 @@ fun FirestoreCardDetailScreen(
 
                         Button(
                             onClick = {
-                                if (newCommentText.isNotBlank()) {
-                                    coroutineScope.launch {
-                                        isPostingComment = true
-                                        val success = CommentRepository.postComment(cardId, "Sadhak", newCommentText.trim(), selectedRating)
-                                        if (success) {
-                                            newCommentText = ""
-                                            selectedRating = 5
-                                            commentsList = CommentRepository.fetchComments(cardId)
-                                        }
-                                        isPostingComment = false
+                                val text = newCommentText.trim()
+                                if (text.isBlank()) return@Button
+                                val authUser = FirebaseAuth.getInstance().currentUser
+                                if (authUser == null) {
+                                    Toast.makeText(
+                                        context,
+                                        if (currentLangCode == "hi") "टिप्पणी भेजने के लिए कृपया साइन इन करें" else "Please sign in to post a comment",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    return@Button
+                                }
+                                val authorName = UserSession(context).getUserName()
+                                    .takeIf { it.isNotBlank() && it != "Sadhak" }
+                                    ?: authUser.displayName?.trim()?.takeIf { it.isNotBlank() }
+                                    ?: "Devotee"
+                                coroutineScope.launch {
+                                    isPostingComment = true
+                                    val success = CommentRepository.postComment(cardId, authorName, text, selectedRating)
+                                    if (success) {
+                                        newCommentText = ""
+                                        selectedRating = 5
+                                        commentsList = CommentRepository.fetchComments(cardId)
+                                        Toast.makeText(
+                                            context,
+                                            if (currentLangCode == "hi") "टिप्पणी सफलतापूर्वक सहेजी गई" else "Comment posted",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            if (currentLangCode == "hi") "टिप्पणी भेजने में समस्या हुई, पुनः प्रयास करें" else "Unable to post comment. Please try again.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
+                                    isPostingComment = false
                                 }
                             },
                             enabled = newCommentText.isNotBlank() && !isPostingComment,
                             colors = ButtonDefaults.buttonColors(containerColor = Saffron),
                             shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.align(Alignment.End)
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .heightIn(min = 48.dp)
                         ) {
                             if (isPostingComment) {
                                 CircularProgressIndicator(color = Color.White, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -773,7 +806,7 @@ private fun getDefaultCardContent(cardId: String, isHindi: Boolean): FirestoreCa
             titleHi = "वैदिक समाधान एवं मार्गदर्शन",
             titleEn = "Vedic Guidance & Remedies",
             emoji = "",
-            descriptionHi = "आपके जीवन की विशिष्ट समस्याओं के लिए पराशर पद्धति एवं वैदिक ज्योतिष आधारित समाधान।",
+            descriptionHi = "आपके जीवन की विशिष्ट समस्याओं के लिए पराशर पद्धति एवं वैदिक आध्यात्मिक आधारित समाधान।",
             descriptionEn = "Personalized Vedic solutions based on your unique card selection.",
             remedies = listOf(
                 "नित्य प्रातः अपने इष्टदेव का स्मरण कर दिन की शुरुआत करें।",

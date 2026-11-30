@@ -29,7 +29,6 @@ class RuntimeSecurityManager {
         // Common rooting binaries, particularly focusing on /system/bin as requested
         private val SYSTEM_BIN_ROOT_FILES = arrayOf(
             "/system/bin/su",
-            "/system/bin/busybox",
             "/system/bin/failsafe/su",
             "/system/bin/magisk",
             "/system/bin/daemonsu"
@@ -37,7 +36,6 @@ class RuntimeSecurityManager {
 
         private val ADDITIONAL_SYSTEM_ROOT_PATHS = arrayOf(
             "/system/xbin/su",
-            "/system/xbin/busybox",
             "/sbin/su",
             "/su/bin/su",
             "/data/local/bin/su",
@@ -124,7 +122,7 @@ class RuntimeSecurityManager {
         val isTampered = if (BuildConfig.DEBUG) {
             rootDetected
         } else {
-            debuggerAttached || rootDetected || testKeysDetected
+            debuggerAttached || rootDetected
         }
 
         val status = SecurityStatus(

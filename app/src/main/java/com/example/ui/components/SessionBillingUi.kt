@@ -53,13 +53,40 @@ class SessionController internal constructor(
     val sessionId: String get() = session?.sessionId ?: ""
     var serverStatus by mutableStateOf("pending")
         private set
-    val isActive: Boolean get() = session != null && serverStatus == "active" && !isEnded
+    var providerAccepted by mutableStateOf(false)
+        private set
+    var seekerConnected by mutableStateOf(false)
+        private set
+    val isActive: Boolean get() = session != null && (serverStatus == "active" || serverStatus == "accepted" || providerAccepted) && !isEnded
     private val requestKey = java.util.UUID.randomUUID().toString()
+    private var confirmInFlight = false
+
     internal fun applySnapshot(snapshot: com.google.firebase.firestore.DocumentSnapshot) {
-        serverStatus = snapshot.getString("status") ?: "pending"
+        val newStatus = snapshot.getString("status") ?: "pending"
+        serverStatus = newStatus
+        providerAccepted = snapshot.getBoolean("providerAccepted") == true
+        seekerConnected = snapshot.getBoolean("seekerJoined") == true || snapshot.getBoolean("seekerConnected") == true
         endsAtMillis = snapshot.getTimestamp("endsAt")?.toDate()?.time ?: endsAtMillis
-        startedAtMillis = snapshot.getTimestamp("startedAt")?.toDate()?.time ?: 0L
-        if (snapshot.getBoolean("settled") == true) isEnded = true
+        val remoteStarted = snapshot.getTimestamp("startedAt")?.toDate()?.time
+            ?: snapshot.getTimestamp("acceptedAt")?.toDate()?.time
+            ?: 0L
+        if (remoteStarted > 0L) {
+            startedAtMillis = remoteStarted
+        }
+        if (snapshot.getBoolean("settled") == true ||
+            newStatus in setOf("ended", "rejected", "cancelled", "cancelled_noshow", "expired", "completed")
+        ) {
+            isEnded = true
+        } else if (!isEnded && sessionId.isNotBlank() && !confirmInFlight) {
+            val needsConfirm = !seekerConnected || ((newStatus == "accepted" || providerAccepted) && newStatus != "active")
+            if (needsConfirm) {
+                confirmInFlight = true
+                scope.launch {
+                    SessionBilling.confirmConnection(sessionId)
+                    confirmInFlight = false
+                }
+            }
+        }
     }
 
     val elapsedSeconds: Long
@@ -77,10 +104,21 @@ class SessionController internal constructor(
                 startedAtMillis = 0L
                 lastAmountPaise = it.amountPaise
                 remainingSeconds = secondsLeft()
-                if (isEnded) SessionBilling.endSessionAsync(it.sessionId)
+                if (isEnded) {
+                    SessionBilling.endSessionAsync(it.sessionId)
+                } else {
+                    // Immediately mark seekerConnected = true so when Sadhak accepts in DevSadhak,
+                    // the session transitions straight to "active".
+                    SessionBilling.confirmConnection(it.sessionId)
+                }
             }
             .onFailure { error = it as? SessionBillingException ?: SessionBillingException(it.message ?: "") }
         isStarting = false
+    }
+
+    fun retry() {
+        if (isStarting || isEnded) return
+        scope.launch { start() }
     }
 
     fun end() {
@@ -109,12 +147,12 @@ fun rememberSessionController(
 
     LaunchedEffect(controller) { controller.start() }
 
-    LaunchedEffect(controller.endsAtMillis, controller.isEnded) {
+    LaunchedEffect(controller.endsAtMillis, controller.isEnded, controller.isActive) {
         if (controller.endsAtMillis <= 0L || controller.isEnded) return@LaunchedEffect
         while (true) {
             val left = controller.secondsLeft()
             controller.remainingSeconds = left
-            if (left <= 0L) {
+            if (left <= 0L && controller.isActive) {
                 controller.end()
                 currentOnExpired()
                 break
@@ -154,10 +192,10 @@ fun SessionStatusBar(
     darkBackground: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val fg = if (darkBackground) Color.White else Color(0xFF1E293B)
+    val fg = if (darkBackground) Color.White else MaterialTheme.colorScheme.onSurface
     val startError = controller.error
     val session = controller.session
-    val isPerMinute = controller.type == SessionType.CHAT_PER_MIN || controller.type == SessionType.CALL_PER_MIN
+    val isPerMinute = controller.type != SessionType.SESSION_30
 
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         when {
@@ -165,10 +203,29 @@ fun SessionStatusBar(
                 text = if (isHindi) "सत्र शुरू हो रहा है…" else "Starting session…",
                 color = fg, fontSize = 12.sp
             )
-            startError != null && session == null -> Text(
-                text = sessionErrorText(startError, isHindi),
-                color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold
-            )
+            startError != null && session == null -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 12.dp)
+            ) {
+                Text(
+                    text = sessionErrorText(startError, isHindi),
+                    color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                TextButton(
+                    onClick = { controller.retry() },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                ) {
+                    Text(
+                        text = if (isHindi) "पुनः प्रयास" else "Retry",
+                        color = SaffronPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
             session != null && !controller.isActive && !controller.isEnded -> Text(
                 text = if (isHindi) "साधक की स्वीकृति का इंतज़ार… अभी शुल्क नहीं लगा है" else "Waiting for provider acceptance… no charge yet",
                 color = fg, fontSize = 12.sp
@@ -178,8 +235,9 @@ fun SessionStatusBar(
                     val elapsedSec = controller.elapsedSeconds
                     val runningTime = formatMmSs(elapsedSec)
                     val minutesBilled = Math.max(1L, (elapsedSec + 59L) / 60L)
-                    val pricePerMinRupees = (session.pricePerMinPaise / 100L).coerceAtLeast(1L)
-                    val spentRupees = minutesBilled * pricePerMinRupees
+                    val pricePerMinRupees = session.pricePerMinPaise / 100L
+                    val billableMinutes = if (session.isFreeTrial) Math.max(0L, minutesBilled - 5L) else minutesBilled
+                    val spentRupees = billableMinutes * pricePerMinRupees
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -197,21 +255,37 @@ fun SessionStatusBar(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = SaffronPrimary
-                        ) {
-                            Text(
-                                text = (if (isHindi) "खर्च: ₹" else "Spent: ₹") + spentRupees,
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
+                        if (session.pricePerMinPaise > 0L) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = SaffronPrimary
+                            ) {
+                                Text(
+                                    text = (if (isHindi) "खर्च: ₹" else "Spent: ₹") + spentRupees,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        if (session.isFreeTrial && minutesBilled <= 5L) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color(0xFF10B981)
+                            ) {
+                                Text(
+                                    text = if (isHindi) PriceLabels.FREE_TRIAL_BADGE else PriceLabels.FREE_TRIAL_BADGE_EN,
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
 
-                    // Warning when 1 minute of balance is remaining
+                    // Warning when 1 minute of balance/trial is remaining
                     if (controller.remainingSeconds in 1L..60L) {
                         Spacer(Modifier.height(6.dp))
                         Surface(
@@ -253,11 +327,18 @@ fun SessionStatusBar(
 
 fun sessionErrorText(e: Throwable, isHindi: Boolean): String {
     val be = e as? SessionBillingException
+    val msg = be?.message ?: e.message ?: ""
     return when {
         be?.isInsufficientBalance == true ->
-            if (isHindi) "Insufficient wallet balance. Please recharge." else "Insufficient wallet balance. Please recharge."
+            if (isHindi) "वॉलेट में पर्याप्त राशि नहीं है। कृपया रिचार्ज करें।" else "Insufficient wallet balance. Please recharge."
         be?.isUnauthenticated == true ->
-            if (isHindi) "Please login first." else "Please log in first."
+            if (isHindi) "कृपया पहले लॉगिन करें।" else "Please log in first."
+        msg.contains("not approved", ignoreCase = true) ||
+            msg.contains("unavailable", ignoreCase = true) ||
+            msg.contains("agreement", ignoreCase = true) ->
+            if (isHindi) "यह साधक अभी उपलब्ध या सत्यापित नहीं हैं।" else "This sadhak is currently offline or awaiting verification."
+        msg.contains("already has a pending", ignoreCase = true) ->
+            if (isHindi) "पहले से एक सत्र चल रहा है। कृपया थोड़ी देर बाद प्रयास करें।" else "Another session is already active. Please try again shortly."
         else -> if (isHindi) "सत्र शुरू नहीं हो सका। दोबारा प्रयास करें।" else "Could not start session. Please try again."
     }
 }

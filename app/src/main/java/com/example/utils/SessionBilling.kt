@@ -84,7 +84,7 @@ class SessionBillingException(
 }
 
 object SessionBilling {
-    private val functions: FirebaseFunctions by lazy { FirebaseFunctions.getInstance() }
+    private val functions: FirebaseFunctions by lazy { FirebaseFunctions.getInstance("us-central1") }
 
     suspend fun startSession(type: SessionType, providerId: String, idempotencyKey: String = java.util.UUID.randomUUID().toString(), questionText: String = ""): Result<StartedSession> = runCall {
         val data = call("startSession", mapOf("type" to type.wire, "providerId" to providerId, "idempotencyKey" to idempotencyKey, "questionText" to questionText))
@@ -104,6 +104,10 @@ object SessionBilling {
             SessionType.DREAM_CALL -> "dream_call"
         }
         AnalyticsHelper.logSessionStart(analyticsType)
+        AnalyticsHelper.logRemedyConsultationStarted(
+            sadhakId = providerId,
+            consultationType = analyticsType
+        )
         if (started.isFreeTrial) {
             AnalyticsHelper.logFreeDreamChatUsed()
         }
@@ -125,6 +129,11 @@ object SessionBilling {
         Unit
     }
 
+    suspend fun sendInitialMessage(sessionId: String, text: String, senderName: String = ""): Result<Unit> = runCall {
+        call("sendInitialSessionMessage", mapOf("sessionId" to sessionId, "text" to text, "senderName" to senderName))
+        Unit
+    }
+
     suspend fun endSession(sessionId: String): Result<Unit> = runCall {
         call("endSession", mapOf("sessionId" to sessionId))
         AnalyticsHelper.logSessionEnd()
@@ -140,11 +149,24 @@ object SessionBilling {
 
     // ---- internals ----
 
-    private suspend fun call(name: String, payload: Map<String, Any>): Map<String, Any?> {
-        val res = functions.getHttpsCallable(name).call(payload).await()
-        @Suppress("UNCHECKED_CAST")
-        return (res.data as? Map<String, Any?>) ?: emptyMap()
-    }
+    private suspend fun call(name: String, payload: Map<String, Any>): Map<String, Any?> =
+        PerformanceMonitor.traceSuspend(
+            traceName = "cloud_fn_$name",
+            attributes = mapOf("callable_name" to name)
+        ) {
+            val res = try {
+                functions.getHttpsCallable(name).call(payload).await()
+            } catch (e: Exception) {
+                if (e.message?.contains("underlying tasks failed") == true) {
+                    com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.getIdToken(true)?.await()
+                    functions.getHttpsCallable(name).call(payload).await()
+                } else {
+                    throw e
+                }
+            }
+            @Suppress("UNCHECKED_CAST")
+            (res.data as? Map<String, Any?>) ?: emptyMap()
+        }
 
     private inline fun <T> runCall(block: () -> T): Result<T> = try {
         Result.success(block())
@@ -155,7 +177,8 @@ object SessionBilling {
     } catch (e: SessionBillingException) {
         Result.failure(e)
     } catch (e: Exception) {
-        Result.failure(SessionBillingException(e.message ?: "Network error", null, e))
+        val actual = if (e.message?.contains("underlying tasks failed") == true && e.cause != null) e.cause!! else e
+        Result.failure(SessionBillingException(actual.message ?: "Network error", null, actual))
     }
 
     private fun malformed(fn: String) = SessionBillingException("Malformed $fn response")

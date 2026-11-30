@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import android.app.Activity
 import com.example.utils.RazorpayPaymentManager
@@ -76,18 +77,11 @@ import androidx.compose.ui.unit.Dp
 import com.example.ui.models.*
 import com.example.ui.theme.*
 
-// Helper composables
-
 /**
- * 1. Sadhak View (Your Conversations + Claim Ticket + Active chats + New Conversation button)
+ * Remedy Screen (category chips, 2-column product grid)
  */
 @Composable
-fun BentoEditorialSadhakScreen(
-    sadhaks: List<SadhakItem>,
-    isOfferClaimed: Boolean,
-    onClaimOffer: () -> Unit,
-    onOpenChatWithSadhak: (SadhakItem) -> Unit,
-    onNewConversationClick: () -> Unit,
+fun BentoEditorialRemedyScreen(
     isHindi: Boolean = false,
     language: String = if (isHindi) "hi" else "en",
     modifier: Modifier = Modifier
@@ -97,430 +91,34 @@ fun BentoEditorialSadhakScreen(
         language.lowercase() in listOf("hi", "hindi") || isHindi -> "hi"
         else -> "en"
     }
-    val context = LocalContext.current
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PaperBg)
-            .padding(horizontal = 20.dp)
-    ) {
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Rule Header
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = when (currentLangCode) {
-                    "hi" -> "Sadhak"
-                    "hgl" -> "Sadhak"
-                    else -> "Sadhak"
-                },
-                fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Medium,
-                color = Ink
-            )
-            Text(
-                text = when (currentLangCode) {
-                    "hi" -> "आपकी बातचीत"
-                    "hgl" -> "Aapki baatchit"
-                    else -> "Your conversations"
-                },
-                fontSize = 11.sp,
-                color = InkSoft
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // First Chat Free Ticket (Solar Sunset Saffron Hologram Pass)
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = Color.White,
-            border = BorderStroke(
-                1.2.dp,
-                if (isOfferClaimed) OnlineGreen else BorderBeige
-            ),
-            shadowElevation = 2.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .clickable {
-                    onClaimOffer()
-                    if (!isOfferClaimed) {
-                        Toast.makeText(
-                            context,
-                            if (currentLangCode == "hi") "First dream chat free 5 min — पात्रता सत्र शुरू होने पर सर्वर तय करेगा" else "First dream chat free for 5 min — eligibility is confirmed by the server",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            color = if (isOfferClaimed) Color(0xFFDCFCE7) else Color(0xFFF1F5F9),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isOfferClaimed) OnlineGreen else BorderBeige
-                            ),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CardGiftcard,
-                                    contentDescription = null,
-                                    tint = if (isOfferClaimed) Color(0xFF16A34A) else Saffron,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = when (currentLangCode) {
-                                        "hi" -> "पहली स्वप्न चैट • 5 MIN"
-                                        "hgl" -> "FIRST DREAM CHAT • 5 MIN"
-                                        else -> "FIRST DREAM CHAT • 5 MIN"
-                                    },
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isOfferClaimed) Color(0xFF16A34A) else Saffron
-                                )
-                            }
-                        }
-
-                        if (false) { // coupon codes removed: free trial is server-decided
-                            Surface(
-                                color = Color(0xFFFAFAFA),
-                                border = BorderStroke(1.dp, BorderLight),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = "DEV100",
-                                        fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 1.sp,
-                                        color = Color.Black
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Icon(
-                                        imageVector = Icons.Filled.ContentCopy,
-                                        contentDescription = "Copy",
-                                        tint = Saffron,
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(7.dp))
-                    Text(
-                        text = when (currentLangCode) {
-// English comment placeholder
-                            "hgl" -> "Pehli dream chat 5 minute free*"
-                            else -> "First dream chat free — 5 min*"
-                        },
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = when (currentLangCode) {
-                            "hi" -> if (isOfferClaimed) "किसी भी Sadhak से तुरंत चैट करें" else "सत्यापित Sadhak • तुरंत चैट शुरू करें"
-                            "hgl" -> if (isOfferClaimed) "Kisi bhi sadhak se baat karein" else "Verified sadhak • Chat shuru karein"
-                            else -> if (isOfferClaimed) "Use them with any guide" else "With any guide, no card needed"
-                        },
-                        fontSize = 11.sp,
-                        color = Color(0xFF737373)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                if (isOfferClaimed) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF0FDF4),
-                        border = BorderStroke(1.dp, Color(0xFF86EFAC)),
-                        modifier = Modifier.height(38.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = null,
-                                tint = Color(0xFF16A34A),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (currentLangCode == "hi") "सक्रिय" else "Active",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF16A34A)
-                            )
-                        }
-                    }
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Saffron,
-                        shadowElevation = 2.dp,
-                        modifier = Modifier.height(38.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Bolt,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = if (currentLangCode == "hi") "क्लेम करें" else "Claim",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Active Conversations List (real chats — abhi empty)
-        val activeList = emptyList<Triple<String, String, Pair<String, String?>>>()
-
-        if (activeList.isEmpty()) {
-            com.example.ui.components.DevEmptyState(
-                title = when (currentLangCode) {
-                    "hi" -> "अभी कोई बातचीत नहीं है"
-                    "hgl" -> "Abhi koi conversation nahi hai"
-                    else -> "No conversations yet"
-                },
-                description = when (currentLangCode) {
-                    "hi" -> "सत्यापित Sadhakों से अपनी कुंडली, दोष व उपायों पर सीधा परामर्श शुरू करें।"
-                    "hgl" -> "Verified sadhaks se kundli, dosha aur upay par seedha baat karein."
-                    else -> "Start personalized spiritual guidance and remedy consultation with verified sadhaks."
-                },
-                icon = Icons.Outlined.Chat,
-                actionText = when (currentLangCode) {
-                    "hi" -> "+ नया परामर्श शुरू करें"
-                    "hgl" -> "+ Nayi chat shuru karein"
-                    else -> "+ Start New Consultation"
-                },
-                onActionClick = onNewConversationClick
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                items(activeList) { (name, lastMsg, meta) ->
-                    val (time, unread) = meta
-                    val matchingSadhak = sadhaks.find { it.nameEn.contains(name, ignoreCase = true) || it.nameHi.contains(name, ignoreCase = true) }
-                        ?: SadhakItem(id = "sr", nameHi = name, nameEn = name, titleHi = "विशेषज्ञ", titleEn = "Expert", isOnline = true, bio = lastMsg, initialHi = name.take(1), initialEn = name.take(2).uppercase())
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onOpenChatWithSadhak(matchingSadhak) }
-                            .padding(vertical = 10.dp, horizontal = 2.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color(0xFF4D8F7C),
-                                modifier = Modifier.size(46.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.joinToString(""),
-                                        fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = name,
-                                        fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Ink
-                                    )
-                                    Text(
-                                        text = time,
-                                        fontSize = 10.sp,
-                                        color = InkFaint,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = lastMsg,
-                                    fontSize = 11.5.sp,
-                                    color = InkSoft,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            if (unread != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = Terra
-                                ) {
-                                    Text(
-                                        text = unread,
-                                        color = Color.White,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        HorizontalDivider(color = EditorialLine, thickness = 1.dp)
-                    }
-                }
-            }
-        }
-
-        if (sadhaks.isEmpty()) {
-            Text(
-                text = when (currentLangCode) {
-                    "hi" -> "नए Sadhak जल्द ही उपलब्ध होंगे"
-                    "hgl" -> "Naye sadhak jald hi available honge"
-                    else -> "New sadhaks will be available soon"
-                },
-                fontSize = 12.sp,
-                fontStyle = FontStyle.Italic,
-                color = InkSoft,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
-            )
-        }
-
-        // Start New Conversation Button (Saffron)
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = Terra,
-            shadowElevation = 3.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(999.dp))
-                .clickable { onNewConversationClick() }
-        ) {
-            Row(
-                modifier = Modifier.padding(vertical = 13.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = when (currentLangCode) {
-                        "hi" -> "+ नया परामर्श शुरू करें"
-                        "hgl" -> "+ Nayi chat shuru karein"
-                        else -> "+ Start a new conversation"
-                    },
-                    fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = when (currentLangCode) {
-                "hi" -> "निःशुल्क मिनट प्रत्येक सोमवार प्रातः 6 बजे रीसेट होते हैं।"
-                "hgl" -> "Free minutes har Monday subah 6 am IST reset hote hain."
-                else -> "Free minutes reset every Monday, 6 am IST."
-            },
-            fontSize = 10.5.sp,
-            fontStyle = FontStyle.Italic,
-            color = InkFaint,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-        )
-    }
-}
-
-/**
- * 2. Remedy Screen (category chips, 2-column product grid)
- */
-@Composable
-fun BentoEditorialRemedyScreen(
-    isHindi: Boolean = false,
-    language: String = if (isHindi) "hi" else "en",
-    modifier: Modifier = Modifier
-) {
-    val currentLangCode = "en"
-    val context = LocalContext.current
     var selectedCategory by remember { mutableStateOf("all") }
 
     val categories = remember(currentLangCode) {
-        listOf(
-            "all" to "All",
-            "desk" to "Jap & Sadhana",
-            "wellness" to "Wellness",
-            "drink" to "Drinkware"
-        )
+        if (currentLangCode == "hi") {
+            listOf(
+                "all" to "सभी",
+                "desk" to "जप व साधना",
+                "wellness" to "स्वास्थ्य",
+                "drink" to "ताम्र पात्र"
+            )
+        } else {
+            listOf(
+                "all" to "All",
+                "desk" to "Jap & Sadhana",
+                "wellness" to "Wellness",
+                "drink" to "Drinkware"
+            )
+        }
     }
 
-    val screenTitle = "Remedy"
-    val aajKaUpayLabel = "TODAY'S REMEDY"
-    val sadhakUpayTitle = "Sadhak Remedies"
-    val upaySamagriTitle = "Remedy Items"
-    val onlineOrderingToast = "Online ordering coming soon"
-    val restockingText = "Store is restocking — new remedies soon"
-    val footerNotice = "More remedies restock with the new moon — we'll notify you."
+    val remoteConfig by com.example.utils.RemoteConfigManager.configState.collectAsState()
+    val screenTitle = remoteConfig.remedyScreenTitle
+    val screenSubtitle = remoteConfig.remedyScreenSubtitle
+    val aajKaUpayLabel = if (currentLangCode == "hi") "आज का विशेष उपाय" else "TODAY'S SPECIAL REMEDY"
+    val sadhakUpayTitle = if (currentLangCode == "hi") "साधक उपाय" else "Sadhak Remedies"
+    val upaySamagriTitle = if (currentLangCode == "hi") "साधना उपयोगी सामग्री (मार्गदर्शिका)" else "Sacred Sadhana Items Guide"
+    val restockingText = if (currentLangCode == "hi") "नए उपाय शीघ्र जोड़े जाएंगे" else "New remedy items will be listed soon"
+    val footerNotice = if (currentLangCode == "hi") "पूर्णिमा व अमावस्या के अनुसार नए वैदिक उपाय अपडेट किए जाते हैं।" else "Vedic remedies are updated periodically for your daily sadhana."
 
     val initialProducts = remember {
         listOf(
@@ -570,31 +168,39 @@ fun BentoEditorialRemedyScreen(
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxSize()
             .background(PaperBg)
             .padding(horizontal = 20.dp)
     ) {
         item(span = { GridItemSpan(2) }) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // Rule Header
+        // Screen Header
         item(span = { GridItemSpan(2) }) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(vertical = 4.dp)
             ) {
                 Text(
                     text = screenTitle,
                     fontFamily = com.example.ui.theme.ManropeHindFontFamily,
                     fontSize = 22.sp,
-                    fontWeight = FontWeight.Medium,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.Bold,
                     color = Ink
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = screenSubtitle,
+                    fontFamily = com.example.ui.theme.ManropeHindFontFamily,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    color = InkSoft
                 )
             }
         }
@@ -609,60 +215,88 @@ fun BentoEditorialRemedyScreen(
                     val isSelected = selectedCategory == catKey
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (isSelected) Ink else Color.Transparent,
-                        border = BorderStroke(1.dp, if (isSelected) Ink else EditorialLineStrong),
+                        color = if (isSelected) SaffronPrimary else Color.White,
+                        border = BorderStroke(1.dp, if (isSelected) SaffronPrimary else EditorialLineStrong),
+                        shadowElevation = if (isSelected) 2.dp else 0.dp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .clickable { selectedCategory = catKey }
                     ) {
                         Text(
                             text = label,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) Color.White else InkSoft,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            fontSize = 12.5.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) Color.White else Ink,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
                     }
                 }
             }
         }
 
-        // Daily Upay Card
+        // Daily Upay Hero Card
         if (dailyUpay != null) {
             item(span = { GridItemSpan(2) }) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = PaperCard,
-                    border = BorderStroke(1.5.dp, Terra),
+                    border = BorderStroke(1.2.dp, SaffronPrimary.copy(alpha = 0.45f)),
+                    shadowElevation = 2.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp)
+                        .padding(top = 4.dp)
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        SaffronSurface,
+                                        PaperCard
+                                    )
+                                )
+                            )
+                            .padding(20.dp)
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.width(18.dp).height(2.dp).background(Terra))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = aajKaUpayLabel,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 2.sp,
-                                color = Terra
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = SaffronContainer,
+                                border = BorderStroke(1.dp, SaffronPrimary.copy(alpha = 0.3f))
+                            ) {
+                                Text(
+                                    text = aajKaUpayLabel,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.2.sp,
+                                    color = SaffronDeep,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
                             Spacer(modifier = Modifier.weight(1f))
-                            Icon(
-                                imageVector = Icons.Default.Balance,
-                                contentDescription = null,
-                                tint = Terra,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = SaffronContainer,
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Balance,
+                                        contentDescription = null,
+                                        tint = Terra,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = dailyUpay!!.first,
                             fontFamily = com.example.ui.theme.ManropeHindFontFamily,
                             fontSize = 19.sp,
-                            fontWeight = FontWeight.Medium,
+                            lineHeight = 26.sp,
+                            fontWeight = FontWeight.Bold,
                             color = Ink
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -670,26 +304,27 @@ fun BentoEditorialRemedyScreen(
                             text = "“${dailyUpay!!.second}”",
                             fontFamily = com.example.ui.theme.ManropeHindFontFamily,
                             fontStyle = FontStyle.Italic,
-                            fontSize = 13.5.sp,
+                            fontSize = 14.sp,
                             lineHeight = 22.sp,
                             color = InkSoft
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = "— ${dailyUpay!!.third}",
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
                             fontStyle = FontStyle.Italic,
-                            color = InkFaint,
+                            color = SaffronDeep,
                             modifier = Modifier.align(Alignment.End)
                         )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = EditorialLine)
                         Spacer(modifier = Modifier.height(8.dp))
-                        HorizontalDivider(color = EditorialLine.copy(alpha = 0.5f))
-                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = DisclaimerContent.REMEDY_DISCLAIMER_TEXT,
-                            fontSize = 10.sp,
+                            fontSize = 10.5.sp,
                             fontStyle = FontStyle.Italic,
-                            lineHeight = 14.5.sp,
+                            lineHeight = 15.sp,
                             color = InkFaint
                         )
                     }
@@ -703,73 +338,76 @@ fun BentoEditorialRemedyScreen(
                 Text(
                     text = sadhakUpayTitle,
                     fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
                     color = Ink,
-                    modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
+                    modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
                 )
             }
             items(sadhakUpay.size, span = { GridItemSpan(2) }) { index ->
                 val (category, title, steps, byName) = sadhakUpay[index]
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = PaperCard,
                     border = BorderStroke(1.dp, EditorialLine),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
+                    shadowElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(modifier = Modifier.padding(18.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = category,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Terra,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .border(BorderStroke(1.dp, BorderBeige), RoundedCornerShape(999.dp))
-                                    .padding(horizontal = 9.dp, vertical = 2.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = SaffronSurface,
+                                border = BorderStroke(1.dp, SaffronPrimary.copy(alpha = 0.25f))
+                            ) {
+                                Text(
+                                    text = category,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TerraDeep,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                            }
                             if (byName.isNotBlank()) {
                                 Text(
                                     text = "— $byName",
-                                    fontSize = 9.5.sp,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
                                     fontStyle = FontStyle.Italic,
-                                    color = InkFaint
+                                    color = InkSoft
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = title,
                             fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 16.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.Bold,
                             color = Ink
                         )
                         if (steps.isNotBlank()) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = steps,
-                                fontSize = 12.sp,
-                                fontStyle = FontStyle.Italic,
-                                lineHeight = 18.sp,
+                                fontSize = 13.5.sp,
+                                lineHeight = 20.sp,
                                 color = InkSoft
                             )
                         }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = EditorialLine)
                         Spacer(modifier = Modifier.height(8.dp))
-                        HorizontalDivider(color = EditorialLine.copy(alpha = 0.5f))
-                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = DisclaimerContent.REMEDY_DISCLAIMER_TEXT,
-                            fontSize = 9.5.sp,
+                            fontSize = 10.sp,
                             fontStyle = FontStyle.Italic,
-                            lineHeight = 14.sp,
+                            lineHeight = 14.5.sp,
                             color = InkFaint
                         )
                     }
@@ -782,74 +420,87 @@ fun BentoEditorialRemedyScreen(
             Text(
                 text = upaySamagriTitle,
                 fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
                 color = Ink,
-                modifier = Modifier.padding(top = 16.dp, bottom = 2.dp)
+                modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
             )
         }
 
         if (filtered.isEmpty()) {
             item(span = { GridItemSpan(2) }) {
-                Text(
-                    text = restockingText,
-                    fontSize = 12.sp,
-                    fontStyle = FontStyle.Italic,
-                    color = InkSoft,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = PaperCard,
+                    border = BorderStroke(1.dp, EditorialLine),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = restockingText,
+                        fontSize = 13.sp,
+                        fontStyle = FontStyle.Italic,
+                        color = InkSoft,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp, horizontal = 16.dp)
+                    )
+                }
             }
         } else {
             items(filtered, key = { it.id }) { item ->
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = PaperCard,
                     border = BorderStroke(1.dp, EditorialLine),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable {
-                            Toast.makeText(context, onlineOrderingToast, Toast.LENGTH_SHORT).show()
-                        }
+                    shadowElevation = 2.dp
                 ) {
                     Column {
                         // Product Graphic Tile
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(92.dp)
-                                .background(Color(0xFFFAFAFA)),
+                                .height(104.dp)
+                                .background(SaffronSurface),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = item.iconEmoji, fontSize = 34.sp)
+                            Text(text = item.iconEmoji, fontSize = 38.sp)
                         }
 
                         // Details
-                        Column(modifier = Modifier.padding(10.dp)) {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Text(
-                                text = "${item.name} · ${item.subtitle}",
+                                text = item.name,
                                 fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = Ink,
-                                maxLines = 2,
-                                lineHeight = 16.sp
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = item.subtitle,
+                                fontFamily = com.example.ui.theme.ManropeHindFontFamily,
+                                fontSize = 11.5.sp,
+                                color = InkSoft,
+                                maxLines = 2,
+                                lineHeight = 16.sp,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "₹${item.price}",
                                     fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                                    fontSize = 15.sp,
+                                    fontSize = 15.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Ink
+                                    color = SaffronDeep
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "₹${item.originalPrice}",
-                                    fontSize = 10.5.sp,
+                                    fontSize = 11.5.sp,
                                     color = InkFaint,
                                     textDecoration = TextDecoration.LineThrough
                                 )
@@ -865,650 +516,16 @@ fun BentoEditorialRemedyScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 28.dp),
+                    .padding(top = 12.dp, bottom = 36.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
                     text = footerNotice,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.5.sp,
                     fontStyle = FontStyle.Italic,
                     color = InkFaint,
                     textAlign = TextAlign.Center
                 )
-            }
-        }
-    }
-}
-
-// Chhota gold crescent moon doodle (chaand)
-@Composable
-fun MoonDoodle(size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.size(size)) {
-        Box(Modifier.fillMaxSize().clip(CircleShape).background(GoldStamp))
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer { rotationZ = -20f }
-        ) {
-            Box(
-                Modifier
-                    .size(size * 0.85f)
-                    .align(Alignment.TopEnd)
-                    .offset(x = size * 0.18f, y = -size * 0.08f)
-                    .clip(CircleShape)
-                    .background(PaperBg)
-            )
-        }
-    }
-}
-
-// 4-point sparkle (taara) — Canvas se bana hai, koi font issue nahi
-@Composable
-fun Sparkle(size: Dp, color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.size(size)) {
-        val s = this.size.width
-        val stroke = s * 0.22f
-        drawLine(color = color, start = Offset(s / 2f, 0f), end = Offset(s / 2f, s), strokeWidth = stroke)
-        drawLine(color = color, start = Offset(0f, s / 2f), end = Offset(s, s / 2f), strokeWidth = stroke)
-    }
-}
-
-/**
- * 3. Dream Journal View (Swapna Patrika - creative version)
- */
-@Composable
-fun BentoEditorialDreamsScreen(
-    dreams: List<DreamJournalEntry>,
-    userId: String,
-    userName: String,
-    walletBalance: Double,
-    freeDreamUsed: Boolean,
-    onBackClick: () -> Unit,
-    onLogDreamClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var dreamText by remember { mutableStateOf("") }
-    var isListeningVoice by remember { mutableStateOf(false) }
-    var selectedMeaningEntryId by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val saffronColor = MaterialTheme.colorScheme.primary
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.White)
-            .padding(horizontal = 20.dp)
-    ) {
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Top bar (back + title + header sparkles)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = onBackClick,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFF8FAFC))
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = TextDark
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = "स्वप्न विचार · Dream Journal",
-                    fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextDark
-                )
-                Text(
-                    text = "सपनों का आध्यात्मिक व वैदिक फल जानें",
-                    fontSize = 11.sp,
-                    color = Color(0xFF64748B)
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            Sparkle(size = 12.dp, color = saffronColor)
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            // ---------- INPUT CARD (Rounded, Soft Grey Border, Voice Mic & Saffron Submit Button) ----------
-            item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFFFCFDFC),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = saffronColor.copy(alpha = 0.12f),
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.AutoAwesome,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                            tint = saffronColor
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "आज रात क्या देखा?",
-                                    fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TextDark
-                                )
-                            }
-
-                            if (isListeningVoice) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = saffronColor.copy(alpha = 0.15f)
-                                ) {
-                                    Text(
-                                        text = "सुन रहा है...",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = saffronColor,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Text Field with rounded soft grey border & Mic icon
-                        OutlinedTextField(
-                            value = dreamText,
-                            onValueChange = { dreamText = it },
-                            placeholder = {
-                                Text(
-                                    "सपना यहाँ लिखें या माइक दबाकर बोलें...",
-                                    fontSize = 13.5.sp,
-                                    color = Color(0xFF94A3B8)
-                                )
-                            },
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = {
-                                        isListeningVoice = !isListeningVoice
-                                        if (isListeningVoice) {
-                                            if (dreamText.isBlank()) {
-                                                dreamText = "सपने में सफेद शिवलिंग और पावन गंगा नदी दिखाई दी..."
-                                            }
-                                            Toast.makeText(context, "माइक सक्रिय: बोलकर सपना दर्ज करें...", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Mic,
-                                        contentDescription = "Voice Input",
-                                        tint = if (isListeningVoice) saffronColor else Color(0xFF64748B),
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(110.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = saffronColor,
-                                unfocusedBorderColor = Color(0xFFE2E8F0),
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color(0xFFF8FAFC)
-                            )
-                        )
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Saffron Add / Submit Button
-                        Button(
-                            onClick = {
-                                if (dreamText.isNotBlank()) {
-                                    val text = dreamText.trim()
-                                    coroutineScope.launch {
-                                        // Server decides price / free trial and debits the wallet.
-                                        val res = DreamSubmitter.submitDream(
-                                            userName = userName,
-                                            dreamText = text,
-                                            type = SessionType.DREAM_CHAT
-                                        )
-                                        when (res) {
-                                            is DreamSubmitResult.Success -> {
-                                                dreamText = ""
-                                                isListeningVoice = false
-                                                val freeNote = if (res.isFreeTrial) " (${PriceLabels.FREE_TRIAL_BADGE})" else ""
-                                                Toast.makeText(context, "सपना दर्ज हुआ — Sadhak '${res.sadhakName}' को सौंपा गया$freeNote", Toast.LENGTH_LONG).show()
-                                            }
-                                            is DreamSubmitResult.InsufficientBalance -> {
-                                                val activity = context as? Activity
-                                                if (activity != null) {
-                                                    val started = RazorpayPaymentManager.startRechargePayment(
-                                                        activity = activity,
-                                                        amount = Pricing.DREAM_CHAT_PRICE_RUPEES.toDouble(),
-                                                        userId = userId,
-                                                        userName = userName,
-                                                        purpose = "dream_matlab",
-                                                        dreamText = text
-                                                    )
-                                                    if (started) {
-                                                        dreamText = ""
-                                                        isListeningVoice = false
-                                                    }
-                                                } else {
-                                                    Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
-                                                }
-                                            }
-                                            is DreamSubmitResult.NoVerifiedSadhak -> {
-                                                Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
-                                            }
-                                            is DreamSubmitResult.Error -> {
-                                                Toast.makeText(context, "Error: ${res.message}", Toast.LENGTH_LONG).show()
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                            enabled = dreamText.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = saffronColor,
-                                disabledContainerColor = saffronColor.copy(alpha = 0.4f)
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = "Add",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "सपना दर्ज करें · ${PriceLabels.DREAM_CHAT}",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.5.sp,
-                                color = Color.White
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "वैदिक Sadhakों द्वारा 100% व्यक्तिगत स्वप्न फल मीमांसा",
-                            fontSize = 11.sp,
-                            color = Color(0xFF64748B),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-
-            // ---------- SECTION HEADER ----------
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp, bottom = 4.dp)
-                ) {
-                    Text(
-                        text = "पुराने सपने (Saved Dreams)",
-                        fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextDark
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color(0xFFF1F5F9)
-                    ) {
-                        Text(
-                            text = "${dreams.size} सपने",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF475569),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-
-            // ---------- EMPTY STATE OR DREAM LIST ----------
-            if (dreams.isEmpty()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFFFAFAFC),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp)
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(vertical = 32.dp, horizontal = 20.dp)
-                        ) {
-                            // Spiritual Moon, Stars & Cloud Illustration
-                            Box(
-                                modifier = Modifier.size(80.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = saffronColor.copy(alpha = 0.12f),
-                                    modifier = Modifier.size(72.dp)
-                                ) {}
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(36.dp),
-                                    tint = saffronColor
-                                )
-                                Box(modifier = Modifier.align(Alignment.TopEnd)) {
-                                    Sparkle(size = 14.dp, color = saffronColor)
-                                }
-                                Box(modifier = Modifier.align(Alignment.BottomStart)) {
-                                    Sparkle(size = 10.dp, color = GoldStamp)
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Text(
-                                text = "अभी कोई पुराना सपना नहीं है",
-                                fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextDark
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "रात में देखा गया कोई भी सपना ऊपर दर्ज करें और उसका आध्यात्मिक रहस्य जानें।",
-                                fontSize = 12.5.sp,
-                                color = Color(0xFF64748B),
-                                textAlign = TextAlign.Center,
-                                lineHeight = 18.sp
-                            )
-                        }
-                    }
-                }
-            } else {
-                items(dreams, key = { it.id }) { entry ->
-                    val moodTag = when {
-                        entry.description.contains("सांप", ignoreCase = true) || entry.description.contains("शिव", ignoreCase = true) || entry.description.contains("मंदिर", ignoreCase = true) -> "शुभ (Auspicious)"
-                        entry.description.contains("गिरना", ignoreCase = true) || entry.description.contains("डर", ignoreCase = true) || entry.description.contains("अंधेरा", ignoreCase = true) -> "चेतावनी (Alert)"
-                        entry.description.contains("उड़ना", ignoreCase = true) || entry.description.contains("पक्षी", ignoreCase = true) || entry.description.contains("आकाश", ignoreCase = true) -> "मुक्ति (Freedom)"
-                        else -> "रहस्यमय (Mystic)"
-                    }
-
-                    val moodColor = when {
-                        moodTag.contains("शुभ") -> Color(0xFF16A34A)
-                        moodTag.contains("चेतावनी") -> Color(0xFFDC2626)
-                        else -> saffronColor
-                    }
-
-                    val isExpandedMeaning = selectedMeaningEntryId == entry.id
-
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        shadowElevation = 1.5.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            // Top Row: Date/Day + Mood Tag
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.CalendarToday,
-                                        contentDescription = "Date",
-                                        tint = Color(0xFF64748B),
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = entry.datePhase.ifBlank { "आज का सपना" },
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color(0xFF64748B)
-                                    )
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = moodColor.copy(alpha = 0.12f),
-                                    border = BorderStroke(0.5.dp, moodColor.copy(alpha = 0.3f))
-                                ) {
-                                    Text(
-                                        text = moodTag,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = moodColor,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.5.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Text(
-                                text = entry.description,
-                                fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                                fontSize = 14.5.sp,
-                                color = TextDark,
-                                lineHeight = 21.sp,
-                                fontWeight = FontWeight.Normal
-                            )
-
-                            // Tags chips (#lucid, #recurring, etc.)
-                            val entryTags = entry.getAllTags()
-                            if (entryTags.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    entryTags.take(4).forEach { t ->
-                                        val isHashtag = t.startsWith("#")
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = SaffronSoftBg,
-                                            border = BorderStroke(0.8.dp, saffronColor.copy(alpha = 0.25f))
-                                        ) {
-                                            Text(
-                                                text = t,
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = saffronColor,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            // Swapna Phal (Meaning) Section or Button
-                            if (!entry.meaning.isNullOrBlank() || isExpandedMeaning) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = saffronColor.copy(alpha = 0.08f),
-                                    border = BorderStroke(1.dp, saffronColor.copy(alpha = 0.25f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(12.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = Icons.Filled.AutoAwesome,
-                                                contentDescription = "Meaning",
-                                                tint = saffronColor,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = "स्वप्न फल (वैदिक मीमांसा)",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = saffronColor
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = if (!entry.meaning.isNullOrBlank()) "\u201C${entry.meaning}\u201D"
-                                            else "\u201Cयह सपना आपके जीवन में सकारात्मक परिवर्तन, आध्यात्मिक चेतना के जागरण और रुके हुए कार्यों के पूर्ण होने का शुभ संकेत देता है।\u201D",
-                                            fontSize = 13.sp,
-                                            fontStyle = FontStyle.Italic,
-                                            color = TextDark,
-                                            lineHeight = 19.sp
-                                        )
-                                        if (!entry.answeredBy.isNullOrBlank()) {
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text(
-                                                text = "— मार्गदर्शन: ${entry.answeredBy}",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = Color(0xFF64748B),
-                                                modifier = Modifier.align(Alignment.End)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            // Bottom Actions Row: Copy, Share, and Swapna Phal Button
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    // Copy
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable {
-                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                clipboard.setPrimaryClip(ClipData.newPlainText("Dream", "${entry.title}\n${entry.description}"))
-                                                Toast.makeText(context, "सपना कॉपी किया गया", Toast.LENGTH_SHORT).show()
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.ContentCopy,
-                                            contentDescription = "Copy",
-                                            tint = Color(0xFF64748B),
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Text(
-                                            text = "कॉपी",
-                                            color = Color(0xFF64748B),
-                                            fontSize = 11.sp
-                                        )
-                                    }
-
-                                    // Share (Export Intent)
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable {
-                                                shareDreamEntry(context, entry)
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Share,
-                                            contentDescription = "Share",
-                                            tint = saffronColor,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Text(
-                                            text = "शेयर",
-                                            color = saffronColor,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp
-                                        )
-                                    }
-                                }
-
-                                if (entry.meaning.isNullOrBlank() && !isExpandedMeaning) {
-// English comment placeholder
-                                    Button(
-                                        onClick = {
-                                            selectedMeaningEntryId = entry.id
-                                            Toast.makeText(context, "वैदिक स्वप्न फल लोड हो गया", Toast.LENGTH_SHORT).show()
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = saffronColor.copy(alpha = 0.12f),
-                                            contentColor = saffronColor
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.AutoAwesome,
-                                            contentDescription = "Swapna Phal",
-                                            tint = saffronColor,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "स्वप्न फल",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = saffronColor
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -1545,64 +562,11 @@ private fun formatWalletTimestamp(timestamp: Long, isHindi: Boolean): String {
     }
 }
 
-private fun getDefaultWalletTransactions(isHindi: Boolean): List<WalletTransaction> {
-    val now = System.currentTimeMillis()
-    val hour = 3600_000L
-    val day = 86400_000L
-    return listOf(
-        WalletTransaction(
-            id = "TXN-8942",
-            title = if (isHindi) "वॉलेट टॉप-अप (UPI)" else "Wallet Top-up (UPI)",
-            subtitle = if (isHindi) "HDFC Bank • रेज़रपे आईडी #TXN-8942" else "HDFC Bank • Razorpay ID #TXN-8942",
-            amount = 500.0,
-            isCredit = true,
-            timestamp = now - (2 * hour),
-            status = "success"
-        ),
-        WalletTransaction(
-            id = "TXN-8819",
-            title = if (isHindi) "आचार्य से वैदिक परामर्श" else "Vedic Consultation with Acharya",
-            subtitle = if (isHindi) "लाइव ऑडियो परामर्श (15 मिनट)" else "Live Audio Consultation (15 min)",
-            amount = 249.0,
-            isCredit = false,
-            timestamp = now - (1 * day),
-            status = "success"
-        ),
-        WalletTransaction(
-            id = "TXN-8740",
-            title = if (isHindi) "वॉलेट टॉप-अप (NetBanking)" else "Wallet Top-up (NetBanking)",
-            subtitle = if (isHindi) "ICICI Bank • संदर्भ #TXN-8740" else "ICICI Bank • Ref #TXN-8740",
-            amount = 1000.0,
-            isCredit = true,
-            timestamp = now - (3 * day),
-            status = "success"
-        ),
-        WalletTransaction(
-            id = "TXN-8652",
-            title = if (isHindi) "शनि शांति अनुष्ठान संकल्प" else "Shani Shanti Remedy Booking",
-            subtitle = if (isHindi) "पुरोहित आवंटन एवं संकल्प प्रगति पर" else "Priest allocation & sankalp in progress",
-            amount = 351.0,
-            isCredit = false,
-            timestamp = now - (4 * day),
-            status = "pending"
-        ),
-        WalletTransaction(
-            id = "TXN-8510",
-            title = if (isHindi) "साधक दक्षिणा भेंट" else "Gift Dakshina to Sadhak",
-            subtitle = if (isHindi) "पं. राधेश्याम शास्त्री को दक्षिणा" else "Dakshina to Pt. Radheshyam Shastri",
-            amount = 101.0,
-            isCredit = false,
-            timestamp = now - (6 * day),
-            status = "success"
-        )
-    )
-}
-
 /**
  * 4. Wallet Screen — Modern High-End Fintech Redesign
  * 1. Hero Balance Card: Premium glowing gradient card with clear typography, secure shield badge, and smooth quick-add coin breakdown.
- * 2. Recharge Packs & Grid: Interactive tactile elevation cards (₹100, ₹250, ₹500, ₹1000, ₹2000, ₹5000) with clear bonus indicators and active selection states.
- * 3. Transaction History Section: Structured row items with distinct debit/credit avatars, timestamps, and status chips (Success/Pending/Failed).
+ * 2. Recharge Packs & Grid: Interactive tactile elevation cards (₹100, ₹250, ₹500, ₹1000, ₹2000, ₹5000) with active selection states.
+ * 3. Transaction History Section: Structured row items backed by live Firestore walletLedger records.
  * 4. Secure Checkout Footer: Prominent secure payment button, localized text support, and proper padding to prevent overflow.
  */
 @Composable
@@ -1610,13 +574,15 @@ fun BentoEditorialWalletScreen(
     balanceAmount: Double?,
     onBackClick: () -> Unit,
     onAddMoneyClick: () -> Unit,
-    onGiftClick: () -> Unit,
+    onGiftClick: (() -> Unit)? = null,
     isHindi: Boolean = false,
     language: String = if (isHindi) "hi" else "en",
     transactions: List<WalletTransaction>? = null,
     onRechargeWithAmount: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    BackHandler { onBackClick() }
+
     val currentLangCode = when {
         language.lowercase() in listOf("hgl", "hinglish") -> "hgl"
         language.lowercase() in listOf("hi", "hindi") || isHindi -> "hi"
@@ -1626,19 +592,19 @@ fun BentoEditorialWalletScreen(
     val packs = remember {
         listOf(
             WalletRechargePack(amount = 100, bonusCoins = 0, tag = null),
-            WalletRechargePack(amount = 250, bonusCoins = 25, tag = "+10% Extra"),
-            WalletRechargePack(amount = 500, bonusCoins = 75, tag = "BEST VALUE", isBestValue = true),
-            WalletRechargePack(amount = 1000, bonusCoins = 200, tag = "+20% Extra"),
-            WalletRechargePack(amount = 2000, bonusCoins = 500, tag = "+25% Extra"),
-            WalletRechargePack(amount = 5000, bonusCoins = 1500, tag = "+30% VIP")
+            WalletRechargePack(amount = 250, bonusCoins = 0, tag = null),
+            WalletRechargePack(amount = 500, bonusCoins = 0, tag = "POPULAR", isBestValue = true),
+            WalletRechargePack(amount = 1000, bonusCoins = 0, tag = null),
+            WalletRechargePack(amount = 2000, bonusCoins = 0, tag = null),
+            WalletRechargePack(amount = 5000, bonusCoins = 0, tag = null)
         )
     }
 
-    var selectedPack by remember { mutableStateOf(packs[2]) } // Default to ₹500 Best Value pack
+    var selectedPack by remember { mutableStateOf(packs[2]) } // Default to ₹500 Popular pack
     var activeFilter by remember { mutableStateOf("all") } // "all", "credits", "debits"
 
-    val resolvedTransactions = remember(transactions, isHindi) {
-        transactions ?: getDefaultWalletTransactions(isHindi)
+    val resolvedTransactions = remember(transactions) {
+        transactions ?: emptyList()
     }
 
     val filteredTransactions = remember(resolvedTransactions, activeFilter) {
@@ -1966,7 +932,7 @@ fun BentoEditorialWalletScreen(
                         color = Color.Transparent,
                         border = BorderStroke(1.dp, EditorialLineStrong),
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .clickable { onBackClick() }
                             .testTag("wallet_back_button")
@@ -2227,7 +1193,7 @@ fun BentoEditorialWalletScreen(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = String.format(Locale.getDefault(), "%,d", balanceAmount?.toInt() ?: 0),
+                                    text = balanceAmount?.let { String.format(Locale.getDefault(), "%,d", it.toInt()) } ?: "—",
                                     fontSize = 42.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color.White
@@ -2237,7 +1203,6 @@ fun BentoEditorialWalletScreen(
                             Text(
                                 text = when (currentLangCode) {
                                     "hi" -> "सक्रिय खाता • तत्काल उपयोग हेतु उपलब्ध"
-                                    "hgl" -> "Active Account • Instant 1:1 Coins"
                                     else -> "Active Account • Instant 1:1 Coins"
                                 },
                                 fontSize = 11.sp,
@@ -2262,11 +1227,11 @@ fun BentoEditorialWalletScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(text = "🪙", fontSize = 15.sp)
                                         Spacer(modifier = Modifier.width(7.dp))
+                                        val balanceLabel = balanceAmount?.toInt()?.toString() ?: "—"
                                         Text(
                                             text = when (currentLangCode) {
-                                                "hi" -> "${balanceAmount?.toInt() ?: 0} देव सिक्के उपलब्ध"
-                                                "hgl" -> "${balanceAmount?.toInt() ?: 0} Dev Coins Available"
-                                                else -> "${balanceAmount?.toInt() ?: 0} Dev Coins Available"
+                                                "hi" -> "$balanceLabel देव सिक्के उपलब्ध"
+                                                else -> "$balanceLabel Dev Coins Available"
                                             },
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -2367,7 +1332,7 @@ fun BentoEditorialWalletScreen(
                                     onClick = onAddMoneyClick,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(44.dp)
+                                        .height(48.dp)
                                         .graphicsLayer {
                                             scaleX = addMoneyScale
                                             scaleY = addMoneyScale
@@ -2398,38 +1363,40 @@ fun BentoEditorialWalletScreen(
                                     )
                                 }
 
-                                OutlinedButton(
-                                    onClick = onGiftClick,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(44.dp)
-                                        .graphicsLayer {
-                                            scaleX = giftScale
-                                            scaleY = giftScale
-                                        }
-                                        .testTag("wallet_gift_button"),
-                                    shape = RoundedCornerShape(12.dp),
-                                    interactionSource = giftInteraction,
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = Color.White
-                                    )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.CardGiftcard,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = when (currentLangCode) {
-                                            "hi" -> "दक्षिणा भेजें"
-                                            "hgl" -> "Dakshina Bhejein"
-                                            else -> "Gift Dakshina"
-                                        },
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                if (onGiftClick != null) {
+                                    OutlinedButton(
+                                        onClick = onGiftClick,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .graphicsLayer {
+                                                scaleX = giftScale
+                                                scaleY = giftScale
+                                            }
+                                            .testTag("wallet_gift_button"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        interactionSource = giftInteraction,
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            contentColor = Color.White
+                                        )
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.CardGiftcard,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = when (currentLangCode) {
+                                                "hi" -> "दक्षिणा भेजें"
+                                                "hgl" -> "Dakshina Bhejein"
+                                                else -> "Gift Dakshina"
+                                            },
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2437,7 +1404,7 @@ fun BentoEditorialWalletScreen(
                 }
             }
 
-            // 2. Recharge Packs & Grid: Interactive tactile elevation cards with clear bonus indicators and active selection states
+            // 2. Recharge Packs & Grid: Interactive tactile elevation cards with active selection states
             item {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -2459,9 +1426,9 @@ fun BentoEditorialWalletScreen(
                             )
                             Text(
                                 text = when (currentLangCode) {
-                                    "hi" -> "अतिरिक्त बोनस कॉइन्स व तत्काल क्रेडिट"
-                                    "hgl" -> "Instant coins credit with bonus benefits"
-                                    else -> "Instant coins credit with bonus benefits"
+                                    "hi" -> "1 देव सिक्का = ₹1.00 • तत्काल क्रेडिट"
+                                    "hgl" -> "1 Dev Coin = ₹1.00 • Instant credit"
+                                    else -> "1 Dev Coin = ₹1.00 • Instant credit"
                                 },
                                 fontSize = 11.5.sp,
                                 color = InkSoft
@@ -2474,11 +1441,7 @@ fun BentoEditorialWalletScreen(
                             border = BorderStroke(1.dp, SaffronPrimary.copy(alpha = 0.2f))
                         ) {
                             Text(
-                                text = when (currentLangCode) {
-                                    "hi" -> "बोनस उपलब्ध"
-                                    "hgl" -> "Bonus Active"
-                                    else -> "Bonus Active"
-                                },
+                                text = "1 Coin = ₹1",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = SaffronPrimary,
@@ -2890,4 +1853,3 @@ fun BentoEditorialWalletScreen(
         }
     }
 }
-

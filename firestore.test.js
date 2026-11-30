@@ -232,29 +232,52 @@ test("card_contents & card_comments: allow public read, private author subcollec
 });
 
 // 14. consultation_requests
-test("consultation_requests: allow participant access, deny unauthorized", async () => {
+test("consultation_requests: allow participant access, restrict updates to allowed keys", async () => {
   const u1 = testEnv.authenticatedContext("user1").firestore();
   const u2 = testEnv.authenticatedContext("user2").firestore();
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const adminDb = ctx.firestore();
-    await adminDb.collection("consultation_requests").doc("cr1").set({ userId: "user1", providerId: "sadhak1" });
+    await adminDb.collection("consultation_requests").doc("cr1").set({ userId: "user1", providerId: "sadhak1", status: "pending" });
   });
 
   await assertSucceeds(u1.collection("consultation_requests").doc("cr1").get());
   await assertFails(u2.collection("consultation_requests").doc("cr1").get());
+  await assertSucceeds(u1.collection("consultation_requests").doc("cr1").update({ status: "completed", sessionId: "s1" }));
+  await assertFails(u1.collection("consultation_requests").doc("cr1").update({ providerId: "sadhak2" }));
+  await assertFails(u1.collection("consultation_requests").doc("cr1").update({ amount: 9999 }));
 });
 
 // 15. consultation_history
-test("consultation_history: allow participant access, deny unauthorized", async () => {
+test("consultation_history: require existing matching session on create, deny cross-user read", async () => {
   const u1 = testEnv.authenticatedContext("user1").firestore();
   const u2 = testEnv.authenticatedContext("user2").firestore();
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const adminDb = ctx.firestore();
     await adminDb.collection("consultation_history").doc("ch1").set({ userId: "user1", providerId: "sadhak1" });
+    await adminDb.collection("sessions").doc("s1").set({ seekerId: "user1", providerId: "sadhak1", participants: ["user1", "sadhak1"] });
   });
 
   await assertSucceeds(u1.collection("consultation_history").doc("ch1").get());
   await assertFails(u2.collection("consultation_history").doc("ch1").get());
+  await assertFails(u1.collection("consultation_history").doc("fake").set({
+    userId: "user1",
+    providerId: "sadhak1",
+    consultationId: "nonexistent",
+    rating: 5
+  }));
+  await assertFails(u2.collection("consultation_history").doc("hijack").set({
+    userId: "user2",
+    providerId: "sadhak1",
+    consultationId: "s1",
+    rating: 5
+  }));
+  await assertSucceeds(u1.collection("consultation_history").doc("ch2").set({
+    userId: "user1",
+    providerId: "sadhak1",
+    consultationId: "s1",
+    rating: 5,
+    feedback: "Helpful guidance"
+  }));
 });
 
 // 16. remedies
@@ -377,6 +400,8 @@ test("account_deletions: deny non-admin read/write", async () => {
 
 // 29. websiteEnquiries
 test("websiteEnquiries: allow create with expected fields, message under 2000 chars, createdAt == request.time", async () => {
+  const { createRequire } = require("node:module");
+  const { serverTimestamp } = createRequire(require.resolve("@firebase/rules-unit-testing"))("firebase/firestore");
   const anon = testEnv.unauthenticatedContext().firestore();
   const u1 = testEnv.authenticatedContext("user1").firestore();
 
@@ -387,7 +412,7 @@ test("websiteEnquiries: allow create with expected fields, message under 2000 ch
       email: "devotee@example.com",
       phone: "+919876543210",
       message: "Please help with kundli.",
-      createdAt: require("firebase/firestore").serverTimestamp()
+      createdAt: serverTimestamp()
     })
   );
 
@@ -398,7 +423,7 @@ test("websiteEnquiries: allow create with expected fields, message under 2000 ch
       email: "devotee@example.com",
       phone: "+919876543210",
       message: "Test",
-      createdAt: require("firebase/firestore").serverTimestamp(),
+      createdAt: serverTimestamp(),
       admin: true
     })
   );
@@ -410,7 +435,7 @@ test("websiteEnquiries: allow create with expected fields, message under 2000 ch
       email: "devotee@example.com",
       phone: "+919876543210",
       message: "a".repeat(2001),
-      createdAt: require("firebase/firestore").serverTimestamp()
+      createdAt: serverTimestamp()
     })
   );
 

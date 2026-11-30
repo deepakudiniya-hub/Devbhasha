@@ -2,63 +2,145 @@
   "entities": {
     "UserProfile": {
       "title": "User Profile",
-      "description": "User profile data including streak, coins, and level",
+      "description": "Seeker profile and server-owned wallet balance (paise)",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Owner UID" },
-        "displayName": { "type": "string", "description": "User display name" },
-        "streak": { "type": "integer", "description": "Current practice streak" },
-        "coins": { "type": "integer", "description": "User coins / gold balance" },
-        "level": { "type": "string", "description": "Sadhak level" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "userName": { "type": "string", "description": "Display name" },
+        "phone": { "type": "string", "description": "Verified phone number" },
+        "email": { "type": "string", "description": "Verified email address" },
+        "avatarId": { "type": "string", "description": "Selected spiritual avatar identifier" },
+        "language": { "type": "string", "description": "Preferred UI language code (en, hi, hinglish)" },
+        "birthDate": { "type": "string", "description": "Birth date for Kundli consultations" },
+        "birthTime": { "type": "string", "description": "Birth time for Kundli consultations" },
+        "birthPlace": { "type": "string", "description": "Birth place for Kundli consultations" },
+        "walletBalance": { "type": "integer", "description": "Server-owned balance in paise" },
+        "freeTrialUsed": { "type": "boolean", "description": "Server-owned free trial status" },
+        "consentVersion": { "type": "string", "description": "Accepted DPDP consent version" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "displayName", "streak", "coins", "level", "createdAt"]
+      "required": ["uid", "userName", "walletBalance"]
     },
-    "Sadhak": {
-      "title": "Sadhak Profile",
-      "description": "Sadhak profile with dynamic pricing",
+    "ProviderProfile": {
+      "title": "Verified Sadhak / Provider",
+      "description": "Spiritual guide / astrologer directory and verification state",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Owner UID" },
-        "name": { "type": "string", "description": "Name" },
-        "chatPricePerMin": { "type": "integer", "description": "Chat rate in rupees" },
-        "callPricePerMin": { "type": "integer", "description": "Call rate in rupees" },
-        "sessionPrice30Min": { "type": "integer", "description": "30 min session price in rupees" },
+        "name": { "type": "string" },
+        "bio": { "type": "string" },
+        "status": { "type": "string", "description": "PENDING, APPROVED, or REJECTED (backend-owned)" },
+        "isVerified": { "type": "boolean" },
         "isAvailable": { "type": "boolean" },
-        "isOnline": { "type": "boolean" }
+        "isOnline": { "type": "boolean" },
+        "chatPricePerMin": { "type": "integer", "description": "5-100 INR/min" },
+        "callPricePerMin": { "type": "integer", "description": "5-100 INR/min" },
+        "sessionPrice30Min": { "type": "integer", "description": "199-2999 INR per 30-min session" },
+        "rating": { "type": "number" },
+        "ratingCount": { "type": "integer" }
       },
-      "required": ["userId", "name", "chatPricePerMin", "callPricePerMin", "sessionPrice30Min"]
+      "required": ["name", "status", "isVerified", "chatPricePerMin", "callPricePerMin", "sessionPrice30Min"]
     },
     "Session": {
-      "title": "Session",
-      "description": "Consultation session",
+      "title": "Consultation Session",
+      "description": "Server-billed chat, call, or 30-minute consultation session",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
+        "seekerId": { "type": "string" },
+        "providerId": { "type": "string" },
         "participants": { "type": "array", "items": { "type": "string" } },
-        "status": { "type": "string" },
-        "chatPricePerMin": { "type": "integer" },
-        "callPricePerMin": { "type": "integer" },
-        "sessionPrice30Min": { "type": "integer" },
-        "startsAt": { "type": "string", "format": "date-time" },
+        "type": { "type": "string", "description": "DREAM_CHAT, DREAM_CALL, CHAT_PER_MIN, CALL_PER_MIN, SESSION_30" },
+        "status": { "type": "string", "description": "pending, active, completed, ended, cancelled" },
+        "startedAt": { "type": "string", "format": "date-time" },
         "endsAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "participants", "status"]
+      "required": ["seekerId", "providerId", "participants", "type", "status"]
+    },
+    "WalletLedgerEntry": {
+      "title": "Wallet Ledger Entry",
+      "description": "Immutable backend-written financial audit entry (recharges, session debits, refunds)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "amountPaise": { "type": "integer" },
+        "purpose": { "type": "string" },
+        "ref": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "amountPaise", "purpose"]
+    },
+    "PublicDream": {
+      "title": "Community Dream",
+      "description": "Public dream shared in the Devbhasha community dream feed",
+      "type": "object",
+      "properties": {
+        "dreamId": { "type": "string" },
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "dreamText": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "isAnonymous": { "type": "boolean" },
+        "likeCount": { "type": "integer" },
+        "commentCount": { "type": "integer" },
+        "timestamp": { "type": "integer" }
+      },
+      "required": ["dreamId", "userId", "dreamText", "timestamp"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": "UserProfile",
-      "description": "User profile document"
+      "description": "Seeker profile document and server-owned wallet balance"
+    },
+    "/providers/{providerId}": {
+      "schema": "ProviderProfile",
+      "description": "Authoritative Sadhak profile and verification status"
     },
     "/sadhaks/{sadhakId}": {
-      "schema": "Sadhak",
-      "description": "Sadhak profile document"
+      "schema": "ProviderProfile",
+      "description": "Public directory mirror of approved/online Sadhaks"
     },
     "/sessions/{sessionId}": {
       "schema": "Session",
-      "description": "Consultation session document"
+      "description": "Server-owned paid consultation session state"
+    },
+    "/chats/{chatId}": {
+      "description": "Consultation chat thread & /messages/{messageId} subcollection"
+    },
+    "/active_calls/{callId}": {
+      "description": "Live Agora voice call signalling document"
+    },
+    "/walletLedger/{entryId}": {
+      "schema": "WalletLedgerEntry",
+      "description": "Backend-only immutable wallet transaction ledger"
+    },
+    "/public_dreams/{dreamId}": {
+      "schema": "PublicDream",
+      "description": "Community dream feed posts with /likes and /comments subcollections"
+    },
+    "/banners/{bannerId}": {
+      "description": "Active home carousel banners ordered by order ASC"
+    },
+    "/app_config/settings": {
+      "description": "Global support, app update, and pricing configuration"
+    },
+    "/faq_questions/{questionId}": {
+      "description": "Private seeker-submitted FAQ inbox moderated by admins"
+    },
+    "/faq_public/{publicId}": {
+      "description": "Anonymized public FAQ items by topic"
+    },
+    "/consultation_history/{historyId}": {
+      "description": "User consultation history and post-session reviews"
+    },
+    "/consultation_requests/{requestId}": {
+      "description": "Consultation requests and review sync state"
+    },
+    "/support_tickets/{ticketId}": {
+      "description": "User help & dispute tickets"
+    },
+    "/content_reports/{reportId}": {
+      "description": "Community dream and comment moderation reports"
     }
   }
 }

@@ -45,11 +45,38 @@ service firebase.storage {
       allow delete: if isOwner(uid);
     }
 
-    // Sadhak private documents (KYC, certificates): owner + admin only.
+    // DevSadhak public profile avatar (10 MB max, image only).
+    match /sadhaks/{uid}/profile.jpg {
+      allow read: if isSignedIn();
+      allow create, update: if isOwner(uid) && isImage(10);
+      allow delete: if isOwner(uid);
+    }
+
+    match /sadhaks/{uid}/public/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow create, update: if isOwner(uid) && isImage(5);
+      allow delete: if isOwner(uid);
+    }
+
+    // Sadhak private documents (KYC, certificates): owner + admin only (never public).
     match /providers/{uid}/private/{allPaths=**} {
-      allow read: if isOwner(uid);
+      allow read: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid) && isImageOrPdf(10);
       allow update, delete: if false;
+    }
+
+    // DevSadhak KYC verification documents: owner + admin only, strict image/PDF <= 10 MB, never public.
+    match /sadhaks/{uid}/verification/{allPaths=**} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid) && isImageOrPdf(10);
+      allow delete: if false;
+    }
+
+    // KYC verification documents (Govt ID and selfie): owner and admin only, strict image/PDF <= 10 MB.
+    match /verification/{uid}/{allPaths=**} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid) && isImageOrPdf(10);
+      allow delete: if false;
     }
 
     // Public app content (card art etc.): anyone reads, admin writes.

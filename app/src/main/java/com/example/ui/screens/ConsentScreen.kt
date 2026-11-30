@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,7 +97,7 @@ fun ConsentScreen(
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             border = null,
-                            modifier = Modifier.height(30.dp)
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         FilterChip(
@@ -108,7 +109,7 @@ fun ConsentScreen(
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             border = null,
-                            modifier = Modifier.height(30.dp)
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         )
                     }
                 }
@@ -124,8 +125,8 @@ fun ConsentScreen(
                 // Intro Banner
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, BorderBeige)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
@@ -133,7 +134,7 @@ fun ConsentScreen(
                             else "Consent under Digital Personal Data Protection Act (DPDP Act, 2023)",
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Saffron
+                            color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
@@ -142,7 +143,7 @@ fun ConsentScreen(
                             else
                                 "Devbhasha respects your privacy & data protection. Your personal data is collected transparently to provide personalized services.",
                             fontSize = 12.5.sp,
-                            color = TextSub,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 18.sp
                         )
                     }
@@ -169,12 +170,12 @@ fun ConsentScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         val items = if (isHindi) listOf(
                             "• नाम और संपर्क नंबर (Phone Number)",
-                            "• जन्म तिथि, जन्म समय व जन्म स्थान (जन्मकुंडली हेतु)",
-                            "• चैट व कॉल रिकॉर्ड्स (ज्योतिष सलाह परामर्श हेतु)",
+                            "• जन्म तिथि, जन्म समय व जन्म स्थान (जन्ममार्गदर्शन हेतु)",
+                            "• चैट व कॉल रिकॉर्ड्स (आध्यात्मिक सलाह परामर्श हेतु)",
                             "• भुगतान इतिहास व वॉलेट लेनदेन (Payment History)"
                         ) else listOf(
                             "• Name and Phone Number",
-                            "• Date, Time, and Place of Birth (for horoscope)",
+                            "• Date, Time, and Place of Birth (for daily insight)",
                             "• Chat & Call consultation logs",
                             "• Payment history & Wallet transactions"
                         )
@@ -182,7 +183,7 @@ fun ConsentScreen(
                             Text(
                                 text = item,
                                 fontSize = 12.sp,
-                                color = TextSub,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 2.dp)
                             )
                         }
@@ -209,13 +210,13 @@ fun ConsentScreen(
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         val purposes = if (isHindi) listOf(
-                            "• सटीक ज्योतिष सलाह व पंचांग/कुंडली विश्लेषण",
-                            "• Sadhak/आचार्य से संपर्क व परामर्श सुविधा",
+                            "• सटीक आध्यात्मिक सलाह व पंचांग/मार्गदर्शन विश्लेषण",
+                            "• साधक एवं आचार्यों से संपर्क व परामर्श सुविधा",
                             "• सुरक्षित भुगतान प्रक्रिया व वॉलेट प्रबंधन",
                             "• ग्राहक सहायता एवं सेवा सुधार (Support)"
                         ) else listOf(
-                            "• Accurate astrological readings & horoscope analysis",
-                            "• Connecting with verified Sadhaks/Astrologers",
+                            "• Accurate spiritual readings & daily insight analysis",
+                            "• Connecting with verified Sadhaks",
                             "• Secure payment processing & wallet balance management",
                             "• Customer support & service improvement"
                         )
@@ -287,6 +288,8 @@ fun ConsentScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { isAge18Checked = !isAge18Checked }
                                 .padding(vertical = 2.dp)
                         ) {
                             Checkbox(
@@ -296,7 +299,7 @@ fun ConsentScreen(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (isHindi) "Main 18 varsh ya usse adhik ka hoon (मैं 18 वर्ष या उससे अधिक आयु का हूँ)"
+                                text = if (isHindi) "मैं 18 वर्ष या उससे अधिक आयु का हूँ"
                                 else "I am 18 years of age or older",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -309,6 +312,8 @@ fun ConsentScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { isConsentChecked = !isConsentChecked }
                                 .padding(vertical = 2.dp)
                         ) {
                             Checkbox(
@@ -318,8 +323,8 @@ fun ConsentScreen(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (isHindi) "Main sahmat hoon (मैं देवभाषा डेटा नियमों से पूर्णतः सहमत हूँ)"
-                                else "I agree (Main sahmat hoon to data processing terms)",
+                                text = if (isHindi) "मैं देवभाषा डेटा नियमों से पूर्णतः सहमत हूँ"
+                                else "I agree to the Devbhasha data processing terms",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface

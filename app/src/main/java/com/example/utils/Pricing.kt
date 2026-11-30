@@ -47,4 +47,25 @@ object Pricing {
     const val REFERRAL_BONUS_RUPEES: Int = 100
     /** Welcome and referral bonus in paise: 10,000 paise */
     const val REFERRAL_BONUS_PAISE: Long = 10000L
+
+    // ----------------------------------------------------
+    // 4. Rate Bounds & Revenue Split (Server Contract)
+    // ----------------------------------------------------
+    /** Per-minute chat/call rate bounds in whole Rupees: ₹5–₹100/min */
+    const val MIN_PER_MIN_RATE_RUPEES: Int = 5
+    const val MAX_PER_MIN_RATE_RUPEES: Int = 100
+
+    /** 30-minute consultation session price bounds in whole Rupees: ₹199–₹2,999 */
+    const val MIN_SESSION_30_RUPEES: Int = 199
+    const val MAX_SESSION_30_RUPEES: Int = 2999
+
+    /** Revenue split: 60% provider/Sadhak share, 40% platform share */
+    const val SADHAK_SHARE_PERCENT: Int = 60
+    const val PLATFORM_SHARE_PERCENT: Int = 40
+
+    fun clampPerMinRate(rate: Int): Int =
+        rate.coerceIn(MIN_PER_MIN_RATE_RUPEES, MAX_PER_MIN_RATE_RUPEES)
+
+    fun clampSession30Price(price: Int): Int =
+        price.coerceIn(MIN_SESSION_30_RUPEES, MAX_SESSION_30_RUPEES)
 }

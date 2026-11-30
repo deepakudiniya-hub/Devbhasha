@@ -38,7 +38,7 @@ object CommentRepository {
 
     suspend fun postComment(cardId: String, userName: String, commentText: String, rating: Int = 5): Boolean {
         return try {
-            com.google.firebase.functions.FirebaseFunctions.getInstance().getHttpsCallable("postComment")
+            com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1").getHttpsCallable("postComment")
                 .call(mapOf("cardId" to cardId, "userName" to userName, "commentText" to commentText, "rating" to rating)).await()
             true
         } catch (e: Exception) {

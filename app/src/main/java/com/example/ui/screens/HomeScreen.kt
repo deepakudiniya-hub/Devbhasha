@@ -27,11 +27,13 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.GuestAuthPromptBottomSheet
 import com.example.ui.components.PreConsultationDisclaimerBottomSheet
 import com.example.ui.components.VedicAnimatedSearchBar
 import com.example.ui.models.*
@@ -62,7 +64,6 @@ import androidx.compose.ui.layout.ContentScale
 
 import com.google.firebase.firestore.Query
 import com.example.ui.models.AppConfig
-import com.example.ui.models.Banner
 
 @Composable
 fun HomeScreen(
@@ -71,6 +72,7 @@ fun HomeScreen(
     currentUserId: String = userId,
     appConfig: AppConfig? = null,
     onLogoutClick: () -> Unit = {},
+    onThemeToggle: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -80,26 +82,68 @@ fun HomeScreen(
     val targetUserDocId = userId.ifBlank { userSession.getUserId() }
 
     // Dynamic user state
-    var userDisplayName by remember {
+    var userDisplayName by remember(targetUserDocId, userName) {
         mutableStateOf(
             userName.ifBlank { userSession.getUserName() }
         )
     }
     var userEmail by remember { mutableStateOf("") }
-    // Server-authoritative wallet — this is a display mirror only.
-    var walletBalance by remember { mutableDoubleStateOf(userSession.getCachedWalletBalance() ?: 0.0) }
+    // Server-authoritative wallet — this is a display mirror only (null until loaded).
+    var walletBalance by remember { mutableStateOf<Double?>(userSession.getCachedWalletBalance()) }
+    var walletTransactions by remember { mutableStateOf<List<WalletTransaction>>(emptyList()) }
     DisposableEffect(targetUserDocId) {
         val reg = WalletRepository.observeBalance(targetUserDocId) {
             walletBalance = it
             userSession.setCachedWalletBalance(it)
         }
-        onDispose { reg.remove() }
+        val txReg = WalletRepository.observeTransactions(targetUserDocId) {
+            walletTransactions = it
+        }
+        val authUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        val authUid = authUser?.uid ?: ""
+        val userDocReg = if (authUser != null && authUid.isNotBlank() && authUid != "guest_explorer") {
+            authUser.email?.trim()?.takeIf { it.isNotBlank() }?.let { userEmail = it }
+            if (userDisplayName.isBlank() || userDisplayName in listOf("Devotee", "Sadhak", "Guest", "अतिथि")) {
+                val authFallback = authUser.displayName?.trim()?.takeIf { it.isNotBlank() }
+                    ?: authUser.email?.substringBefore("@")?.trim()?.takeIf { it.isNotBlank() }
+                    ?: authUser.phoneNumber?.trim()?.takeIf { it.isNotBlank() }
+                if (!authFallback.isNullOrBlank()) {
+                    userDisplayName = authFallback
+                }
+            }
+            com.example.utils.FirestoreProvider.get().collection("users").document(authUid)
+                .addSnapshotListener { snap, _ ->
+                    if (snap != null && snap.exists()) {
+                        val remoteName = (snap.getString("userName") ?: snap.getString("name"))?.trim().orEmpty()
+                        if (remoteName.isNotBlank() && remoteName !in listOf("Devotee", "Sadhak", "Guest", "अतिथि")) {
+                            userDisplayName = remoteName
+                            if (userSession.getUserName() != remoteName) {
+                                userSession.saveUserSession(
+                                    userName = remoteName,
+                                    isLoggedIn = true,
+                                    userId = authUid,
+                                    phoneNumber = authUser.phoneNumber ?: userSession.getPhoneNumber()
+                                )
+                            }
+                        }
+                        val remoteAvatar = snap.getString("avatarId")?.trim().orEmpty()
+                        if (remoteAvatar.isNotBlank() && remoteAvatar != com.example.utils.UserSessionViewModel.globalAvatarIdFlow.value) {
+                            userSession.setAvatarId(remoteAvatar)
+                        }
+                    }
+                }
+        } else null
+        onDispose {
+            reg.remove()
+            txReg.remove()
+            userDocReg?.remove()
+        }
     }
     val freeMins = 0 // free time is server-owned; never tracked or granted on device
     var freeDreamUsed by remember { mutableStateOf(false) }
     var isOfferClaimed by remember { mutableStateOf(false) }
-    var isHindi by remember { mutableStateOf(false) } // Fixed to English on app open
-    var language by remember { mutableStateOf("en") }
+    var language by remember { mutableStateOf(userSession.getLanguage()) }
+    var isHindi by remember { mutableStateOf(language == "hi") }
 
     // Navigation View: "today", "sadhak", "remedy", "dreams", "wallet"
     var currentView by remember { mutableStateOf("today") }
@@ -111,9 +155,7 @@ fun HomeScreen(
         searchQuery = ""
     }
     var recentSearches by remember { mutableStateOf(userSession.getRecentSearches()) }
-    var activeJournalFilter by remember { mutableStateOf(JournalFilterType.ALL) }
     var customFilterDateMillis by remember { mutableStateOf<Long?>(null) }
-    var selectedEntryForDetail by remember { mutableStateOf<DreamJournalEntry?>(null) }
 
     // Sheets & Dialogs
     var showProfileSheet by remember { mutableStateOf(false) }
@@ -128,12 +170,15 @@ fun HomeScreen(
     var editedNameInput by remember { mutableStateOf("") }
     var newDreamText by remember { mutableStateOf("") }
     var showHelpSupportScreen by remember { mutableStateOf(false) }
+    var showGuestAuthSheet by remember { mutableStateOf(false) }
+    var guestAuthFeatureContext by remember { mutableStateOf("consultation") }
 
     // Live Consultations
     var activeChatSadhak by remember { mutableStateOf<SadhakItem?>(null) }
     // Text pre-filled (not sent) in the chat box when a chat is opened from a topic FAQ question.
     var chatPrefill by remember { mutableStateOf("") }
     var activeCallingSadhak by remember { mutableStateOf<SadhakItem?>(null) }
+    var activeCallingSessionType by remember { mutableStateOf(SessionType.CALL_PER_MIN) }
     var showPreConsultationWarningSheet by remember { mutableStateOf(false) }
     var pendingConsultationSadhak by remember { mutableStateOf<SadhakItem?>(null) }
     var pendingConsultationType by remember { mutableStateOf("chat") }
@@ -156,8 +201,8 @@ fun HomeScreen(
     var saadhakList by remember { mutableStateOf<List<SadhakItem>>(emptyList()) }
     var dreamList by remember { mutableStateOf(initialDreams) }
 
-    // Live listener for online approved sadhaks with accepted agreement
-    DisposableEffect(context) {
+    // Live listener for sadhaks across sadhaks and providers collections
+    DisposableEffect(context, targetUserDocId) {
         val listener = com.example.utils.SadhakRepository.observeOnlineSadhaks(
             context = context,
             onUpdate = { onlineList ->
@@ -175,8 +220,8 @@ fun HomeScreen(
         RazorpayPaymentManager.paymentEvents.collect { event ->
             when (event) {
                 is PaymentResultEvent.Success -> {
-                    if (RazorpayPaymentManager.pendingPurpose == "dream_matlab") {
-                        val text = RazorpayPaymentManager.pendingDreamText.trim()
+                    if (event.purpose == "dream_matlab") {
+                        val text = event.dreamText.trim()
                         if (text.isNotBlank()) {
                             // Wallet was credited by the verified payment; the server
                             // now bills the dream session itself (no client amount).
@@ -215,31 +260,53 @@ fun HomeScreen(
     // server in startSession (see SessionBilling); the client sends no amounts.
     val handleStartConsultation: (SadhakItem, String) -> Unit = { sadhak, type ->
         HapticFeedbackHelper.playClick(haptic)
-        if (userSession.isConsultationDisclaimerDismissed()) {
-            when (type) {
-                "chat" -> activeChatSadhak = sadhak
-                "call" -> activeCallingSadhak = sadhak
-                "session" -> {
-                    coroutineScope.launch {
-                        val result = SessionBilling.startSession(SessionType.SESSION_30, sadhak.id)
-                        if (result.isSuccess) {
-                            // Successfully started session
-                            showBookingSheet = false 
-                        } else {
-                            val err = result.exceptionOrNull()
-                            if (err is SessionBillingException && err.isInsufficientBalance) {
-                                showRechargeSheet = true
-                            } else {
-                                showToast("Error starting session: ${err?.message}")
-                            }
-                        }
+        com.example.utils.AnalyticsHelper.logSadhakView(
+            sadhakId = sadhak.id,
+            specialty = sadhak.titleEn.ifBlank { sadhak.titleHi },
+            source = "consultation_cta_$currentView",
+            isOnline = sadhak.isOnline
+        )
+        com.example.utils.AnalyticsHelper.logRemedyConsultationStarted(
+            sadhakId = sadhak.id,
+            consultationType = type,
+            topicOrCategory = selectedCategoryId ?: selectedCardId ?: currentView
+        )
+        val isGuestSession = targetUserDocId.isBlank() ||
+            targetUserDocId == "guest_explorer" ||
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+        if (isGuestSession) {
+            guestAuthFeatureContext = type
+            showGuestAuthSheet = true
+        } else {
+            val minRequired = when (type) {
+                "chat" -> com.example.utils.Pricing.clampPerMinRate(sadhak.chatPricePerMin).toDouble()
+                "session" -> (if (sadhak.sessionPrice30Min <= 0) com.example.utils.Pricing.MIN_SESSION_30_RUPEES else com.example.utils.Pricing.clampSession30Price(sadhak.sessionPrice30Min)).toDouble()
+                else -> com.example.utils.Pricing.clampPerMinRate(sadhak.callPricePerMin).toDouble()
+            }
+            val currentBalance = walletBalance ?: 0.0
+            if (currentBalance < minRequired) {
+                showToast(
+                    if (isHindi) "परामर्श शुरू करने के लिए न्यूनतम ₹${minRequired.toInt()} बैलेंस आवश्यक है। कृपया रिचार्ज करें।"
+                    else "Minimum ₹${minRequired.toInt()} wallet balance required to start consultation. Please recharge."
+                )
+                showRechargeSheet = true
+            } else if (userSession.isConsultationDisclaimerDismissed()) {
+                when (type) {
+                    "chat" -> activeChatSadhak = sadhak
+                    "session" -> {
+                        activeCallingSessionType = SessionType.SESSION_30
+                        activeCallingSadhak = sadhak
+                    }
+                    else -> {
+                        activeCallingSessionType = SessionType.CALL_PER_MIN
+                        activeCallingSadhak = sadhak
                     }
                 }
+            } else {
+                pendingConsultationSadhak = sadhak
+                pendingConsultationType = type
+                showPreConsultationWarningSheet = true
             }
-        } else {
-            pendingConsultationSadhak = sadhak
-            pendingConsultationType = type
-            showPreConsultationWarningSheet = true
         }
     }
 
@@ -278,22 +345,6 @@ fun HomeScreen(
                         value = newDreamText,
                         onValueChange = { newDreamText = it },
                         placeholder = { Text("Write your dream details...", fontSize = 13.sp, color = Color(0xFF94A3B8)) },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    if (newDreamText.isBlank()) {
-                                        newDreamText = "I saw a serene sacred river and a blooming lotus in the temple..."
-                                    }
-                                    Toast.makeText(context, "Voice input recorded", Toast.LENGTH_SHORT).show()
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Mic,
-                                    contentDescription = "Mic",
-                                    tint = SaffronPrimary
-                                )
-                            }
-                        },
                         modifier = Modifier.fillMaxWidth().height(115.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -322,6 +373,11 @@ fun HomeScreen(
                             dreamList = listOf(newEntry) + dreamList
                             newDreamText = ""
                             showLogDreamDialog = false
+                            com.example.utils.AnalyticsHelper.logDreamRecorded(
+                                source = "home_dream_dialog",
+                                isAnonymous = false,
+                                categoryTag = "Auspicious"
+                            )
                             showToast("Dream saved successfully")
                         }
                     },
@@ -395,7 +451,13 @@ fun HomeScreen(
                                 userName = trimmed,
                                 isLoggedIn = true,
                                 userId = targetUserDocId,
-                                phoneNumber = ""
+                                phoneNumber = userSession.getPhoneNumber()
+                            )
+                            UserManager.initializeOrSyncUser(
+                                uid = targetUserDocId,
+                                userName = trimmed,
+                                phoneNumber = userSession.getPhoneNumber(),
+                                email = userEmail
                             )
                             showToast("Name updated to $trimmed")
                             showEditNameDialog = false
@@ -415,77 +477,99 @@ fun HomeScreen(
         )
     }
 
-    // Full Screen Help & Support Overlay
-    if (showHelpSupportScreen) {
-        HelpSupportScreen(
-            onBack = { showHelpSupportScreen = false },
-            appConfig = appConfig
-        )
-        return
-    }
-
-    // Full Screen Live Chat Room Overlay
-    if (activeChatSadhak != null) {
-        LiveChatRoomScreen(
-            sadhak = activeChatSadhak!!,
-            isHindi = isHindi,
-            userId = targetUserDocId,
-            userName = userDisplayName,
-            walletBalance = walletBalance,
-            onCloseChat = {
-                activeChatSadhak = null
-                chatPrefill = ""
-            },
-            onStartCall = {
-                val s = activeChatSadhak!!
-                activeChatSadhak = null
-                chatPrefill = ""
-                activeCallingSadhak = s
-            },
-            onLowBalance = { showRechargeSheet = true },
-            onAddBalance = { showRechargeSheet = true },
-            initialMessage = chatPrefill
-        )
-        return
-    }
-
-    // Full Screen Live Audio Call Overlay
-    if (activeCallingSadhak != null) {
-        LiveAudioCallScreen(
-            sadhak = activeCallingSadhak!!,
-            isHindi = isHindi,
-            userId = targetUserDocId,
-            userName = userDisplayName,
-            walletBalance = walletBalance,
-            onEndCall = { activeCallingSadhak = null }
-        )
-        return
-    }
-
-    BackHandler(enabled = currentView != "today") {
-        currentView = "today"
-    }
-
-    // Edge-to-edge white background across all views: use dark status bar icons.
-    val hostView = androidx.compose.ui.platform.LocalView.current
-    if (!hostView.isInEditMode) {
-        DisposableEffect(currentView) {
-            val window = (hostView.context as? Activity)?.window
-            val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, hostView) }
-            val previous = controller?.isAppearanceLightStatusBars
-            controller?.isAppearanceLightStatusBars = true
-            onDispose {
-                if (controller != null && previous != null) controller.isAppearanceLightStatusBars = previous
-            }
+    // Full screen overlays vs main Home Scaffold.
+    // Using when/else instead of early return keeps modals (such as showRechargeSheet)
+    // functional as overlays while activeChatSadhak remains mounted underneath.
+    when {
+        showHelpSupportScreen -> {
+            HelpSupportScreen(
+                onBack = { showHelpSupportScreen = false },
+                appConfig = appConfig
+            )
         }
-    }
 
-    // Main Scaffold in Bento Editorial Design
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background, // White background
-        // Top bar removed from secondary tabs per user request
-        bottomBar = {
+        activeChatSadhak != null -> {
+            LiveChatRoomScreen(
+                sadhak = activeChatSadhak!!,
+                isHindi = isHindi,
+                userId = targetUserDocId,
+                userName = userDisplayName,
+                walletBalance = walletBalance ?: 0.0,
+                onCloseChat = {
+                    activeChatSadhak = null
+                    chatPrefill = ""
+                },
+                onStartCall = {
+                    val s = activeChatSadhak!!
+                    activeChatSadhak = null
+                    chatPrefill = ""
+                    activeCallingSadhak = s
+                },
+                onLowBalance = {
+                    showRechargeSheet = true
+                },
+                onAddBalance = {
+                    showRechargeSheet = true
+                },
+                initialMessage = chatPrefill
+            )
+        }
+
+        activeCallingSadhak != null -> {
+            LiveAudioCallScreen(
+                sadhak = activeCallingSadhak!!,
+                isHindi = isHindi,
+                userId = targetUserDocId,
+                userName = userDisplayName,
+                walletBalance = walletBalance,
+                sessionType = activeCallingSessionType,
+                onEndCall = {
+                    activeCallingSadhak = null
+                    activeCallingSessionType = SessionType.CALL_PER_MIN
+                },
+                onLowBalance = {
+                    activeCallingSadhak = null
+                    activeCallingSessionType = SessionType.CALL_PER_MIN
+                    showRechargeSheet = true
+                }
+            )
+        }
+
+        else -> {
+            BackHandler(enabled = currentView != "today") {
+                currentView = "today"
+            }
+
+            // Edge-to-edge background across all views: sync status bar icons with theme, and track screen render metrics.
+            val hostView = androidx.compose.ui.platform.LocalView.current
+            val isDarkTheme = LocalDarkTheme.current
+            if (!hostView.isInEditMode) {
+                DisposableEffect(currentView, isDarkTheme) {
+                    val activity = hostView.context as? Activity
+                    com.example.utils.PerformanceMonitor.startScreenRenderTrace(
+                        screenName = "home_$currentView",
+                        activity = activity
+                    )
+                    val window = activity?.window
+                    val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, hostView) }
+                    val previous = controller?.isAppearanceLightStatusBars
+                    controller?.isAppearanceLightStatusBars = !isDarkTheme
+                    onDispose {
+                        com.example.utils.PerformanceMonitor.stopScreenRenderTrace(
+                            screenName = "home_$currentView",
+                            activity = activity
+                        )
+                        if (controller != null && previous != null) controller.isAppearanceLightStatusBars = previous
+                    }
+                }
+            }
+
+            // Main Scaffold in Bento Editorial Design
+            Scaffold(
+                modifier = modifier.fillMaxSize(),
+                containerColor = MaterialTheme.colorScheme.background,
+                // Top bar removed from secondary tabs per user request
+                bottomBar = {
             if (currentView in listOf("today", "sadhak", "dreams", "remedy")) {
                 BentoEditorialDock(
                     currentTab = currentView,
@@ -527,10 +611,11 @@ fun HomeScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background)
                                 .verticalScroll(rememberScrollState())
-                                .padding(bottom = 28.dp)
+                                .padding(bottom = 36.dp)
                         ) {
-                            // 1 + 2. Saffron header: brand, wallet, avatar, greeting, search bar, today card banner
+                            // 1. Saffron hero header: brand, wallet, avatar, greeting, search bar, today Panchang & Puja card banner
                             HomeV2Header(
                                 userName = userDisplayName,
                                 balanceAmount = walletBalance,
@@ -539,7 +624,15 @@ fun HomeScreen(
                                 onBalanceClick = { currentView = "wallet" },
                                 onAddMoneyClick = {
                                     HapticFeedbackHelper.playClick(haptic)
-                                    showRechargeSheet = true
+                                    val isGuestSession = targetUserDocId.isBlank() ||
+                                        targetUserDocId == "guest_explorer" ||
+                                        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+                                    if (isGuestSession) {
+                                        guestAuthFeatureContext = "wallet"
+                                        showGuestAuthSheet = true
+                                    } else {
+                                        showRechargeSheet = true
+                                    }
                                 },
                                 onProfileClick = {
                                     HapticFeedbackHelper.playClick(haptic)
@@ -550,7 +643,6 @@ fun HomeScreen(
                                     currentView = "pooja"
                                 },
                                 searchBar = {
-                                    // Search Bar with animated expansion and smooth fade-in results (Placed directly ABOVE the Today's Panchang banner)
                                     VedicAnimatedSearchBar(
                                         searchQuery = searchQuery,
                                         onSearchQueryChange = { searchQuery = it },
@@ -578,10 +670,11 @@ fun HomeScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(top = 8.dp),
-                                            shape = RoundedCornerShape(16.dp),
+                                            shape = RoundedCornerShape(18.dp),
+                                            border = BorderStroke(1.dp, EditorialLine),
                                             colors = CardDefaults.cardColors(containerColor = Color.White)
                                         ) {
-                                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                                                 Text("Recent Searches", style = MaterialTheme.typography.labelMedium, color = InkSoft)
                                                 Spacer(modifier = Modifier.height(6.dp))
                                                 recentSearches.forEach { query ->
@@ -598,74 +691,63 @@ fun HomeScreen(
                                 }
                             )
 
-                            // 2. "What about?" (किस बारे में?) Categories - Placed directly below the search bar
-                            Spacer(modifier = Modifier.height(20.dp))
+                            // 2. Quick Question ("Poochho") CTA Card directly below header & search area (controlled by Remote Config feature flag)
+                            val remoteConfig by com.example.utils.RemoteConfigManager.configState.collectAsState()
+                            if (remoteConfig.isPoochhoQuickCardEnabled) {
+                                Spacer(modifier = Modifier.height(16.dp))
+                                HomeV2AskCard(
+                                    onAskClick = {
+                                        HapticFeedbackHelper.playClick(haptic)
+                                        showPoochhoSheet = true
+                                    },
+                                    language = language,
+                                    isHindi = isHindi
+                                )
+                            }
+
+                            // 3. "What about?" (किस बारे में?) Categories
+                            Spacer(modifier = Modifier.height(24.dp))
+                            LaunchedEffect(currentView, selectedCardId) {
+                                if (currentView in setOf("remedy", "panchang", "pooja", "japa", "topic_faq", "firestore_card", "guidance", "family", "tarot", "health", "guidance_milan", "match", "negativity", "pitr")) {
+                                    com.example.utils.AnalyticsHelper.logScriptureExploration(
+                                        featureName = currentView,
+                                        topicOrId = selectedCardId ?: currentView
+                                    )
+                                }
+                            }
                             HomeV2CategoryRow(
                                 onCategoryClick = { category ->
                                     HapticFeedbackHelper.playClick(haptic)
                                     selectedCardId = category
-                                    // Topic cards open their own FAQ screen (10 FAQ + ask box).
-                                    // Unknown ids keep the old card detail screen.
+                                    com.example.utils.AnalyticsHelper.logScriptureExploration(
+                                        featureName = "scripture_topic_selected",
+                                        topicOrId = category
+                                    )
                                     currentView = if (category in com.example.utils.TopicFaqContent.topicIds) "topic_faq" else "firestore_card"
                                 },
                                 language = language,
                                 isHindi = isHindi
                             )
 
-                            // 3. Banners Carousel (Below Search Bar and Categories)
-                            val banners = remember { mutableStateListOf<Banner>() }
-                            LaunchedEffect(Unit) {
-                                val db = com.example.utils.FirestoreProvider.get(context)
-                                db.collection("banners")
-                                    .whereEqualTo("active", true)
-                                    .orderBy("order", Query.Direction.ASCENDING)
-                                    .addSnapshotListener { snapshot, error ->
-                                        if (error != null) {
-                                            android.util.Log.w("HomeScreen", "Banners listen error: ${error.message}")
-                                            return@addSnapshotListener
-                                        }
-                                        snapshot?.let { snp ->
-                                            val now = com.google.firebase.Timestamp.now()
-                                            val list = snp.documents.mapNotNull { doc ->
-                                                val b = doc.toObject(Banner::class.java)?.copy(id = doc.id)
-                                                if (b != null) {
-                                                    val start = b.startAt ?: now
-                                                    val end = b.endAt ?: now
-                                                    if (now >= start && now <= end) b else null
-                                                } else null
-                                            }
-                                            banners.clear()
-                                            banners.addAll(list)
-                                        }
-                                    }
-                            }
+                            // 4. Config-based Announcement Strip
                             
-                            if (banners.isNotEmpty()) {
+                            val activeAnnouncement = appConfig?.announcement?.takeIf { it.isNotBlank() }
+                                ?: remoteConfig.announcementBannerText.takeIf { it.isNotBlank() }
+                            if (!activeAnnouncement.isNullOrBlank()) {
                                 Spacer(modifier = Modifier.height(16.dp))
-                                BannersCarousel(banners, context)
-                            }
-                            
-                            // Config-based Announcement Strip
-                            appConfig?.let { config ->
-                                if (config.announcement.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    AnnouncementStrip(config.announcement)
-                                }
+                                AnnouncementStrip(activeAnnouncement)
                             }
 
-
-                            // Online sadhaks
-                            Spacer(modifier = Modifier.height(26.dp))
+                            // 5. Online Sadhaks
+                            Spacer(modifier = Modifier.height(24.dp))
                             HomeV2OnlineSadhaks(
                                 sadhaks = saadhakList,
                                 onChatClick = { sadhak -> handleStartConsultation(sadhak, "chat") },
                                 onCallClick = { sadhak -> handleStartConsultation(sadhak, "call") },
-                                onSeeAllClick = { showBookingSheet = true },
+                                onSeeAllClick = { currentView = "sadhak" },
                                 language = language,
                                 isHindi = isHindi
                             )
-
-
                         }
                     }
 
@@ -697,11 +779,16 @@ fun HomeScreen(
                             onAskSadhakPrivate = { dreamText ->
                                 val firstSadhak = saadhakList.firstOrNull()
                                 if (firstSadhak != null) {
+                                    if (dreamText.isNotBlank()) chatPrefill = dreamText
                                     handleStartConsultation(firstSadhak, "chat")
                                 } else {
                                     currentView = "sadhak"
+                                    showToast("Select an online Sadhak for interpretation")
                                 }
-                                showToast("Dream sent to sadhak for interpretation")
+                            },
+                            onRequestLogin = {
+                                guestAuthFeatureContext = "consultation"
+                                showGuestAuthSheet = true
                             },
                             showTopAppBar = false,
                             modifier = Modifier.statusBarsPadding()
@@ -712,91 +799,51 @@ fun HomeScreen(
                         BentoEditorialWalletScreen(
                             balanceAmount = walletBalance,
                             onBackClick = { currentView = "today" },
-                            onAddMoneyClick = { showRechargeSheet = true },
-                            onGiftClick = { showToast(if (isHindi) "साधक दक्षिणा — शीघ्र उपलब्ध" else "Gifting a sadhak — coming soon") },
-                            isHindi = isHindi,
-                            language = language,
-                            onRechargeWithAmount = { addedAmt ->
-                                val activity = context as? android.app.Activity
-                                if (activity != null) {
-                                    RazorpayPaymentManager.startRechargePayment(
-                                        activity = activity,
-                                        amount = addedAmt.toDouble(),
-                                        userId = targetUserDocId,
-                                        userName = userDisplayName,
-                                        userEmail = userEmail
-                                    )
+                            onAddMoneyClick = {
+                                val isGuest = targetUserDocId.isBlank() ||
+                                    targetUserDocId == "guest_explorer" ||
+                                    com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+                                if (isGuest) {
+                                    guestAuthFeatureContext = "wallet"
+                                    showGuestAuthSheet = true
                                 } else {
                                     showRechargeSheet = true
+                                }
+                            },
+                            onGiftClick = null,
+                            isHindi = isHindi,
+                            language = language,
+                            transactions = walletTransactions,
+                            onRechargeWithAmount = { addedAmt ->
+                                val isGuest = targetUserDocId.isBlank() ||
+                                    targetUserDocId == "guest_explorer" ||
+                                    com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+                                if (isGuest) {
+                                    guestAuthFeatureContext = "wallet"
+                                    showGuestAuthSheet = true
+                                } else {
+                                    val activity = context as? android.app.Activity
+                                    if (activity != null) {
+                                        RazorpayPaymentManager.startRechargePayment(
+                                            activity = activity,
+                                            amount = addedAmt.toDouble(),
+                                            userId = targetUserDocId,
+                                            userName = userDisplayName,
+                                            userEmail = userEmail
+                                        )
+                                    } else {
+                                        showRechargeSheet = true
+                                    }
                                 }
                             }
                         )
                     }
 
-                    "kundli", "family" -> {
-                        BentoFamilyProblemsScreen(
-                            onBackClick = { currentView = "today" },
-                            onStartChat = { sadhak -> handleStartConsultation(sadhak, "chat") },
-                            onStartCall = { sadhak -> handleStartConsultation(sadhak, "call") },
-                            sadhaks = saadhakList,
+                    "guidance", "family", "tarot", "health", "health_issues", "guidance_milan", "guidance_match", "milan", "match", "money", "money_problem", "pooja", "japa", "panchang", "habits", "negativity", "timer", "pitr", "pitr_dosh" -> {
+                        BentoEditorialRemedyScreen(
                             isHindi = isHindi,
-                            language = language
-                        )
-                    }
-
-                    "tarot", "health", "health_issues" -> {
-                        BentoHealthIssuesScreen(
-                            onBackClick = { currentView = "today" },
-                            onStartChat = { sadhak -> handleStartConsultation(sadhak, "chat") },
-                            onStartCall = { sadhak -> handleStartConsultation(sadhak, "call") },
-                            sadhaks = saadhakList,
-                            isHindi = isHindi,
-                            language = language
-                        )
-                    }
-
-                    "match", "money", "money_problem" -> {
-                        BentoMoneyProblemScreen(
-                            onBackClick = { currentView = "today" },
-                            onStartChat = { sadhak -> handleStartConsultation(sadhak, "chat") },
-                            onStartCall = { sadhak -> handleStartConsultation(sadhak, "call") },
-                            sadhaks = saadhakList,
-                            isHindi = isHindi,
-                            language = language
-                        )
-                    }
-
-                    "pooja" -> {
-                        BentoDailyPoojaScreen(onBackClick = { currentView = "today" })
-                    }
-
-                    "japa" -> {
-                        BentoJapaTimerScreen(onBackClick = { currentView = "today" })
-                    }
-
-                    "panchang" -> {
-                        RemedyScreen(isHindi = isHindi)
-                    }
-
-                    "habits", "negativity" -> {
-                        BentoNegativityScreen(
-                            onBackClick = { currentView = "today" },
-                            onStartChat = { sadhak -> handleStartConsultation(sadhak, "chat") },
-                            onStartCall = { sadhak -> handleStartConsultation(sadhak, "call") },
-                            sadhaks = saadhakList,
-                            isHindi = isHindi,
-                            language = language
-                        )
-                    }
-
-                    "timer", "pitr", "pitr_dosh" -> {
-                        BentoPitrDoshScreen(
-                            onBackClick = { currentView = "today" },
-                            onStartChat = { sadhak -> handleStartConsultation(sadhak, "chat") },
-                            onStartCall = { sadhak -> handleStartConsultation(sadhak, "call") },
-                            sadhaks = saadhakList,
-                            isHindi = isHindi,
-                            language = language
+                            language = language,
+                            modifier = Modifier.statusBarsPadding()
                         )
                     }
 
@@ -805,8 +852,10 @@ fun HomeScreen(
                             topicId = selectedCardId ?: "family",
                             userId = targetUserDocId,
                             onBackClick = { currentView = "today" },
-                            // Guest (guest_explorer, no Firebase auth): same exit as logout -> Login screen.
-                            onRequestLogin = onLogoutClick,
+                            onRequestLogin = {
+                                guestAuthFeatureContext = "consultation"
+                                showGuestAuthSheet = true
+                            },
                             onChatWithSadhak = { sadhak, prefill ->
                                 chatPrefill = prefill
                                 handleStartConsultation(sadhak, "chat")
@@ -831,7 +880,42 @@ fun HomeScreen(
                             userId = targetUserDocId,
                             userNameInitial = userDisplayName,
                             onBackClick = { currentView = "today" },
-                            onLogoutClick = onLogoutClick
+                            onLogoutClick = onLogoutClick,
+                            onOpenWallet = { currentView = "wallet" },
+                            onOpenConsultationHistory = { currentView = "consultation_history" },
+                            onOpenHelpSupport = { showHelpSupportScreen = true },
+                            onOpenSettings = { currentView = "settings" }
+                        )
+                    }
+
+                    "settings" -> {
+                        SettingsScreen(
+                            userId = targetUserDocId,
+                            userNameInitial = userDisplayName,
+                            onBackClick = { currentView = "profile" },
+                            onLogoutClick = onLogoutClick,
+                            onOpenHelpSupport = { showHelpSupportScreen = true },
+                            isDarkTheme = LocalDarkTheme.current,
+                            onThemeToggle = { enabled ->
+                                if (onThemeToggle != null) {
+                                    onThemeToggle(enabled)
+                                } else {
+                                    coroutineScope.launch {
+                                        com.example.utils.ThemePreferencesManager
+                                            .getInstance(context)
+                                            .setDarkMode(enabled)
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    "consultation_history" -> {
+                        ConsultationHistoryScreen(
+                            userId = targetUserDocId,
+                            onBackClick = { currentView = "profile" },
+                            sadhaks = saadhakList,
+                            isHindi = isHindi
                         )
                     }
                 }
@@ -863,6 +947,8 @@ fun HomeScreen(
             }
         }
     }
+        }
+    }
 
     // Pre-Consultation Disclaimer Bottom Sheet
     if (showPreConsultationWarningSheet && pendingConsultationSadhak != null) {
@@ -877,10 +963,16 @@ fun HomeScreen(
                 showPreConsultationWarningSheet = false
                 pendingConsultationSadhak = null
                 if (s != null) {
-                    if (t == "chat") {
-                        activeChatSadhak = s
-                    } else {
-                        activeCallingSadhak = s
+                    when (t) {
+                        "chat" -> activeChatSadhak = s
+                        "session" -> {
+                            activeCallingSessionType = SessionType.SESSION_30
+                            activeCallingSadhak = s
+                        }
+                        else -> {
+                            activeCallingSessionType = SessionType.CALL_PER_MIN
+                            activeCallingSadhak = s
+                        }
                     }
                 }
             },
@@ -888,6 +980,21 @@ fun HomeScreen(
                 showPreConsultationWarningSheet = false
                 pendingConsultationSadhak = null
                 chatPrefill = ""
+            }
+        )
+    }
+
+    // Contextual Guest Auth Prompt Bottom Sheet
+    if (showGuestAuthSheet) {
+        GuestAuthPromptBottomSheet(
+            featureContext = guestAuthFeatureContext,
+            isHindi = isHindi,
+            onSignInClick = {
+                showGuestAuthSheet = false
+                onLogoutClick()
+            },
+            onDismiss = {
+                showGuestAuthSheet = false
             }
         )
     }
@@ -926,16 +1033,13 @@ fun HomeScreen(
         PoochhoProblemConsultSheet(
             sadhaks = saadhakList,
             onStartChat = { sadhak, problemText ->
-                handleStartConsultation(sadhak, "chat")
                 if (problemText.isNotBlank()) {
-                    showToast("Consultation started: $problemText")
+                    chatPrefill = problemText
                 }
+                handleStartConsultation(sadhak, "chat")
             },
             onStartCall = { sadhak, problemText ->
                 handleStartConsultation(sadhak, "call")
-                if (problemText.isNotBlank()) {
-                    showToast("Call started: $problemText")
-                }
             },
             onDismiss = {
                 showPoochhoSheet = false
@@ -953,16 +1057,21 @@ fun HomeScreen(
             userId = targetUserDocId,
             userName = userDisplayName,
             onSaveDream = { text, tag ->
+                com.example.utils.AnalyticsHelper.logDreamRecorded(
+                    source = "quick_recorder_sheet",
+                    isAnonymous = false,
+                    categoryTag = tag
+                )
                 showToast("Dream saved successfully")
             },
             onAskSadhak = { text ->
                 val firstSadhak = saadhakList.firstOrNull()
                 if (firstSadhak != null) {
+                    if (text.isNotBlank()) chatPrefill = text
                     handleStartConsultation(firstSadhak, "chat")
                 } else {
                     currentView = "sadhak"
                 }
-                showToast("Dream sent to sadhak for interpretation")
             },
             onOpenJournal = {
                 currentView = "dreams"
@@ -987,15 +1096,12 @@ fun HomeScreen(
                 currentView = "profile"
             },
             onLanguageChange = { newLang ->
-                language = newLang
-                isHindi = (newLang == "hi")
-                userSession.setLanguage(newLang)
-                UserManager.updateLanguagePreference(targetUserDocId, newLang)
-                val langStr = when(newLang) {
-                    "hi" -> "हिंदी (Hindi)"
-                    "hinglish" -> "Hinglish"
-                    else -> "English"
-                }
+                val normalizedLang = if (newLang == "hi") "hi" else "en"
+                language = normalizedLang
+                isHindi = (normalizedLang == "hi")
+                userSession.setLanguage(normalizedLang)
+                UserManager.updateLanguagePreference(targetUserDocId, normalizedLang)
+                val langStr = if (normalizedLang == "hi") "हिंदी (Hindi)" else "English"
                 showToast("Language changed to $langStr")
                 showProfileSheet = false
             },
@@ -1017,29 +1123,12 @@ fun HomeScreen(
             onDismiss = { showBookingSheet = false },
             onRequestBooking = { sadhak ->
                 showBookingSheet = false
-                showToast("Request sent to ${sadhak.nameEn} — they'll confirm shortly")
+                handleStartConsultation(sadhak, "session")
             }
         )
     }
 
-    // Dialog: Full Detail of Selected Search Result Entry
-    if (selectedEntryForDetail != null) {
-        DreamEntryDetailDialog(
-            entry = selectedEntryForDetail!!,
-            onDismiss = { selectedEntryForDetail = null },
-            onAskSadhak = {
-                selectedEntryForDetail = null
-                val firstSadhak = saadhakList.firstOrNull()
-                if (firstSadhak != null) {
-                    handleStartConsultation(firstSadhak, "chat")
-                } else {
-                    showBookingSheet = true
-                }
-            },
-            isHindi = isHindi,
-            language = language
-        )
-    }
+
 }
 
 @Composable
@@ -1069,36 +1158,3 @@ fun AnnouncementStrip(text: String) {
     }
 }
 
-@Composable
-fun BannersCarousel(banners: List<Banner>, context: android.content.Context) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        items(banners) { banner ->
-            Card(
-                modifier = Modifier
-                    .width(280.dp)
-                    .height(140.dp)
-                    .clickable {
-                        if (banner.link.isNotBlank()) {
-                            try {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(banner.link))
-                                context.startActivity(intent)
-                            } catch (e: Exception) {}
-                        }
-                    },
-                shape = RoundedCornerShape(16.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                AsyncImage(
-                    model = banner.imageUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            }
-        }
-    }
-}

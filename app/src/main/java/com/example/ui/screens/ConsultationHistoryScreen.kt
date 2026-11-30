@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,6 +60,9 @@ fun ConsultationHistoryScreen(
     isHindi: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    BackHandler { onBackClick() }
+    com.example.security.SecureScreenEffect(enabled = true)
+
     val context = LocalContext.current
     val db = remember { FirestoreProvider.get(context) }
     var historyList by remember { mutableStateOf<List<ConsultationRecord>>(emptyList()) }
@@ -87,7 +91,7 @@ fun ConsultationHistoryScreen(
                     val id = doc.getString("consultationId") ?: doc.id
                     val providerId = doc.getString("providerId") ?: "sadhak"
                     val sadhakName = doc.getString("sadhakName") ?: "Vedic Sadhak"
-                    val sadhakTitle = doc.getString("sadhakTitle") ?: "Vedic Astrologer"
+                    val sadhakTitle = doc.getString("sadhakTitle") ?: "Vedic Sadhak"
                     val type = doc.getString("type") ?: "call"
                     val status = doc.getString("status") ?: "COMPLETED"
                     val rating = doc.getLong("rating")?.toInt() ?: 0
@@ -112,7 +116,7 @@ fun ConsultationHistoryScreen(
                             val providerId = doc.getString("providerId") ?: "sadhak"
                             val matchedSadhak = sadhaks.firstOrNull { it.id == providerId }
                             val sadhakName = matchedSadhak?.let { if (isHindi) it.nameHi else it.nameEn } ?: "Vedic Sadhak"
-                            val sadhakTitle = matchedSadhak?.let { if (isHindi) it.titleHi else it.titleEn } ?: "Vedic Guide"
+                            val sadhakTitle = matchedSadhak?.let { if (isHindi) it.titleHi else it.titleEn } ?: "Vedic Sadhak"
                             val type = doc.getString("type") ?: "call"
                             val status = doc.getString("status") ?: "COMPLETED"
                             val rating = doc.getLong("rating")?.toInt() ?: 0
@@ -179,7 +183,7 @@ fun ConsultationHistoryScreen(
                         color = Color.White,
                         border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .clickable { onBackClick() }
                             .testTag("consultation_history_back_button")
@@ -201,7 +205,7 @@ fun ConsultationHistoryScreen(
                         color = Color(0xFF1E293B)
                     )
 
-                    Spacer(modifier = Modifier.size(38.dp))
+                    Spacer(modifier = Modifier.size(48.dp))
                 }
             }
         }
@@ -338,10 +342,17 @@ fun ConsultationHistoryScreen(
                     .padding(horizontal = 16.dp)
             ) {
                 if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.Center),
-                        color = SaffronPrimary
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        com.example.ui.components.DevSadhakCardSkeleton()
+                        com.example.ui.components.DevDreamCardSkeleton()
+                        com.example.ui.components.DevSadhakCardSkeleton()
+                    }
                 } else if (filteredList.isEmpty()) {
                     Column(
                         modifier = Modifier
@@ -586,8 +597,8 @@ fun ConsultationHistoryScreen(
             id = rec.providerId,
             nameHi = rec.sadhakName.ifBlank { "साधक" },
             nameEn = rec.sadhakName.ifBlank { "Vedic Sadhak" },
-            titleHi = rec.sadhakTitle.ifBlank { "वैदिक ज्योतिषी" },
-            titleEn = rec.sadhakTitle.ifBlank { "Vedic Astrologer" }
+            titleHi = rec.sadhakTitle.ifBlank { "वैदिक Sadhak" },
+            titleEn = rec.sadhakTitle.ifBlank { "Vedic Sadhak" }
         )
 
         PostConsultationReviewDialog(
@@ -605,7 +616,6 @@ fun ConsultationHistoryScreen(
             }
         )
     }
-}
 
     if (disputeRecord != null) {
         val target = disputeRecord!!
@@ -644,7 +654,15 @@ fun ConsultationHistoryScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val currentUid = FirebaseAuth.getInstance().currentUser?.uid ?: userId
+                        val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+                        if (currentUid.isNullOrBlank()) {
+                            android.widget.Toast.makeText(
+                                context,
+                                "Please sign in to submit a support dispute",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            return@Button
+                        }
                         val ticket = hashMapOf(
                             "type" to "dispute",
                             "sessionId" to target.id,
@@ -689,5 +707,4 @@ fun ConsultationHistoryScreen(
             }
         )
     }
-
 }

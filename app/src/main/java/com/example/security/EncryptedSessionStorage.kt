@@ -84,6 +84,12 @@ class EncryptedSessionStorage(private val context: Context) {
         }
     }
 
+    private val ephemeralFallbackKey: SecretKey by lazy {
+        val keyGen = KeyGenerator.getInstance("AES")
+        keyGen.init(256)
+        keyGen.generateKey()
+    }
+
     private fun getSecretKey(): SecretKey? {
         return try {
             val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
@@ -97,47 +103,63 @@ class EncryptedSessionStorage(private val context: Context) {
             }
             key
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to retrieve SecretKey from KeyStore. Switching to memory fallback.", e)
+            Log.e(TAG, "Failed to retrieve SecretKey from KeyStore. Switching to ephemeral AES-256 key.", e)
             isKeyStoreHealthy = false
             null
         }
     }
 
+    private fun encryptWithKey(plainText: String, key: SecretKey): String {
+        val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val iv = cipher.iv ?: throw IllegalStateException("Cipher failed to generate IV")
+        val cipherBytes = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+
+        val combined = ByteArray(iv.size + cipherBytes.size)
+        System.arraycopy(iv, 0, combined, 0, iv.size)
+        System.arraycopy(cipherBytes, 0, combined, iv.size, cipherBytes.size)
+
+        return Base64.encodeToString(combined, Base64.NO_WRAP)
+    }
+
+    private fun decryptWithKey(encryptedBase64: String, key: SecretKey): String {
+        val combined = Base64.decode(encryptedBase64, Base64.NO_WRAP)
+        require(combined.size > IV_SIZE) { "Invalid ciphertext length" }
+
+        val iv = ByteArray(IV_SIZE)
+        val cipherBytes = ByteArray(combined.size - IV_SIZE)
+
+        System.arraycopy(combined, 0, iv, 0, IV_SIZE)
+        System.arraycopy(combined, IV_SIZE, cipherBytes, 0, cipherBytes.size)
+
+        val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+        val spec = GCMParameterSpec(GCM_TAG_LENGTH, iv)
+        cipher.init(Cipher.DECRYPT_MODE, key, spec)
+
+        val plainBytes = cipher.doFinal(cipherBytes)
+        return String(plainBytes, Charsets.UTF_8)
+    }
+
     /**
-     * Encrypts plaintext using AES-256-GCM with a hardware-generated random 12-byte IV.
-     * In AndroidKeyStore with setRandomizedEncryptionRequired(true), the provider generates
-     * the fresh random 12-byte IV during cipher.init(Cipher.ENCRYPT_MODE, secretKey).
+     * Encrypts plaintext using AES-256-GCM with a random 12-byte IV.
      * Returns Base64-encoded string: [12 bytes IV] + [Ciphertext + Auth Tag]
      */
     fun encrypt(plainText: String): String {
         if (plainText.isEmpty()) return ""
         val secretKey = getSecretKey()
-        if (secretKey == null) {
-            // Memory fallback when KeyStore is compromised/unhealthy
-            memoryFallbackMap[plainText] = plainText
-            return "MEM_FALLBACK:$plainText"
+        if (secretKey != null) {
+            try {
+                return encryptWithKey(plainText, secretKey)
+            } catch (e: Exception) {
+                Log.e(TAG, "KeyStore encryption exception encountered. Using ephemeral in-memory AES-256-GCM key.", e)
+                isKeyStoreHealthy = false
+            }
         }
-
         return try {
-            val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
-            
-            // In AndroidKeyStore, passing caller-provided IV when randomizedEncryptionRequired=true
-            // throws InvalidAlgorithmParameterException ("Caller-provided IV not permitted").
-            // Calling cipher.init without IV causes the provider to generate the fresh secure IV.
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey)
-            val iv = cipher.iv ?: throw IllegalStateException("Cipher failed to generate IV")
-            val cipherBytes = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
-
-            val combined = ByteArray(iv.size + cipherBytes.size)
-            System.arraycopy(iv, 0, combined, 0, iv.size)
-            System.arraycopy(cipherBytes, 0, combined, iv.size, cipherBytes.size)
-
-            Base64.encodeToString(combined, Base64.NO_WRAP)
+            encryptWithKey(plainText, ephemeralFallbackKey)
         } catch (e: Exception) {
-            Log.e(TAG, "Encryption exception encountered. Switching to ephemeral memory fallback.", e)
-            isKeyStoreHealthy = false
-            memoryFallbackMap[plainText] = plainText
-            "MEM_FALLBACK:$plainText"
+            Log.e(TAG, "Ephemeral AES-256-GCM encryption failed", e)
+            ""
         }
     }
 
@@ -151,47 +173,42 @@ class EncryptedSessionStorage(private val context: Context) {
         }
 
         val secretKey = getSecretKey()
-        if (secretKey == null) {
-            return memoryFallbackMap[encryptedBase64] ?: encryptedBase64
+        if (secretKey != null) {
+            try {
+                return decryptWithKey(encryptedBase64, secretKey)
+            } catch (_: Exception) {
+                // Fall through to ephemeral key if encrypted during fallback
+            }
         }
 
         return try {
-            val combined = Base64.decode(encryptedBase64, Base64.NO_WRAP)
-            if (combined.size <= IV_SIZE) return encryptedBase64
-
-            val iv = ByteArray(IV_SIZE)
-            val cipherBytes = ByteArray(combined.size - IV_SIZE)
-
-            System.arraycopy(combined, 0, iv, 0, IV_SIZE)
-            System.arraycopy(combined, IV_SIZE, cipherBytes, 0, cipherBytes.size)
-
-            val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
-            val spec = GCMParameterSpec(GCM_TAG_LENGTH, iv)
-            cipher.init(Cipher.DECRYPT_MODE, secretKey, spec)
-
-            val plainBytes = cipher.doFinal(cipherBytes)
-            String(plainBytes, Charsets.UTF_8)
+            decryptWithKey(encryptedBase64, ephemeralFallbackKey)
         } catch (e: Exception) {
-            Log.e(TAG, "Decryption failure or KeyStore corruption detected. Dropping to memory fallback.", e)
-            isKeyStoreHealthy = false
-            memoryFallbackMap[encryptedBase64] ?: encryptedBase64
+            Log.e(TAG, "Decryption failure detected.", e)
+            ""
         }
     }
 
     fun putSecureString(key: String, value: String) {
         val encrypted = encrypt(value)
-        if (encrypted.startsWith("MEM_FALLBACK:")) {
-            memoryFallbackMap[key] = value
+        if (encrypted.isEmpty()) return
+        if (!isKeyStoreHealthy) {
+            memoryFallbackMap[key] = encrypted
         } else {
             prefs.edit().putString(key, encrypted).apply()
         }
     }
 
     fun getSecureString(key: String, defaultValue: String = ""): String {
-        memoryFallbackMap[key]?.let { return it }
+        memoryFallbackMap[key]?.let { cipherText ->
+            val decrypted = decrypt(cipherText)
+            return if (decrypted.isNotEmpty()) decrypted else defaultValue
+        }
         val stored = prefs.getString(key, null) ?: return defaultValue
         if (stored.startsWith("MEM_FALLBACK:")) {
-            return stored.removePrefix("MEM_FALLBACK:")
+            val migrated = stored.removePrefix("MEM_FALLBACK:")
+            putSecureString(key, migrated)
+            return migrated
         }
         val decrypted = decrypt(stored)
         return if (decrypted.isNotEmpty()) decrypted else defaultValue

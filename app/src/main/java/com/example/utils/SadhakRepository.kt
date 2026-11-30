@@ -1,257 +1,430 @@
 package com.example.utils
 
 import android.content.Context
+import android.util.Log
 import com.example.ui.models.SadhakItem
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import java.util.Locale
 
 object SadhakRepository {
+    private const val TAG = "SadhakRepository"
 
     /**
-     * Real-time listener for provider heartbeat & presence status in Firestore.
-     * Validates online status via isOnline and recent heartbeat (lastSeen/lastHeartbeat timestamp),
-     * ensuring only online providers are displayed in the experts section.
+     * Real-time listener for Sadhaks across `sadhaks` and `providers` collections
+     * (merging both the named database and default database if present).
      */
     fun observeOnlineSadhaks(
         context: Context?,
         onUpdate: (List<SadhakItem>) -> Unit,
         onError: (Exception) -> Unit = {}
     ): ListenerRegistration {
-        val db = FirestoreProvider.get(context)
-
-        return db.collection("sadhaks")
-            .whereEqualTo("isOnline", true)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    onError(error)
-                    return@addSnapshotListener
-                }
-                if (snapshot != null) {
-                    val currentTime = System.currentTimeMillis()
-                    val items = snapshot.documents.mapNotNull { doc ->
-                        // Agreement accepted check
-                        val agreementAccepted = doc.getBoolean("agreementAccepted") == true ||
-                            doc.getBoolean("hasAcceptedAgreement") == true ||
-                            !doc.getString("acceptedAgreementVersion").isNullOrBlank()
-                        if (!agreementAccepted) return@mapNotNull null
-
-                        // Profile approved check
-                        val isApproved = doc.getBoolean("approved") == true ||
-                            doc.getBoolean("isApproved") == true ||
-                            doc.getString("status")?.equals("APPROVED", ignoreCase = true) == true ||
-                            doc.getString("verificationStatus")?.equals("verified", ignoreCase = true) == true ||
-                            doc.getBoolean("isVerified") == true
-                        if (!isApproved) return@mapNotNull null
-
-                        val name = doc.getString("name")
-                            ?: doc.getString("displayName")
-                            ?: doc.getString("nameHi")
-                            ?: doc.getString("nameEn")
-                            ?: "वैदिक Sadhak"
-                        val nameHi = doc.getString("nameHi")?.takeIf { it.isNotBlank() } ?: name
-                        val nameEn = doc.getString("nameEn")?.takeIf { it.isNotBlank() }
-                            ?: doc.getString("displayName")?.takeIf { it.isNotBlank() }
-                            ?: name
-                        val title = doc.getString("title")
-                            ?: doc.getString("specialization")
-                            ?: doc.getString("expertise")
-                            ?: doc.getString("titleHi")
-                            ?: "वैदिक विशेषज्ञ"
-                        val titleHi = doc.getString("titleHi")?.takeIf { it.isNotBlank() } ?: title
-                        val titleEn = doc.getString("titleEn")?.takeIf { it.isNotBlank() } ?: title
-
-                        val isVerified = doc.getBoolean("isVerified") ?: false
-                        val isOnlineRaw = doc.getBoolean("isOnline") ?: doc.getBoolean("availability") ?: false
-
-                        // Provider heartbeat status check (lastSeen / lastHeartbeat timestamp)
-                        val lastSeenTimestamp = doc.getTimestamp("lastSeen")?.toDate()?.time
-                            ?: doc.getLong("lastSeen")
-                            ?: doc.getTimestamp("lastHeartbeat")?.toDate()?.time
-                            ?: doc.getLong("lastHeartbeat") ?: 0L
-
-                        // Only consider online if isOnlineRaw is true and heartbeat is within last 15 minutes (if timestamp is provided)
-                        val isOnline = if (lastSeenTimestamp > 0L) {
-                            isOnlineRaw && (currentTime - lastSeenTimestamp < 15 * 60 * 1000L)
-                        } else {
-                            isOnlineRaw
-                        }
-
-                        // Ensure only online providers are displayed in the experts section
-                        if (!isOnline) {
-                            return@mapNotNull null
-                        }
-
-                        val ratingVal = doc.get("rating")
-                        val ratingStr = when (ratingVal) {
-                            is Number -> String.format(Locale.US, "%.1f", ratingVal.toDouble())
-                            is String -> ratingVal
-                            else -> "4.9"
-                        }
-
-                        val exp = doc.getString("experience")
-                            ?: doc.getString("experienceHi")
-                            ?: "10+ वर्ष अनुभव"
-                        val expEn = doc.getString("experienceEn") ?: exp
-
-                        val bio = doc.getString("bio")
-                            ?: doc.getString("description")
-                            ?: doc.getString("about")
-                            ?: "वैदिक परंपरा के अनुसार सटीक मार्गदर्शन और अचूक उपाय प्रदान करते हैं।"
-
-                        val phone = ""
-
-                        val initialHi = nameHi.firstOrNull()?.toString() ?: "सा"
-                        val initialEn = nameEn.firstOrNull()?.uppercase() ?: "S"
-
-                        val chatPrice = doc.getLong("chatPricePerMin")?.toInt() ?: 0
-                        val callPrice = doc.getLong("callPricePerMin")?.toInt() ?: 0
-                        val sessionPrice = doc.getLong("sessionPrice30Min")?.toInt() ?: 0
-
-                        val feeSummary = when {
-                            chatPrice > 0 -> "₹$chatPrice / min"
-                            callPrice > 0 -> "₹$callPrice / min"
-                            sessionPrice > 0 -> "₹$sessionPrice"
-                            else -> ""
-                        }
-
-                        SadhakItem(
-                            id = doc.getString("sadhakId")?.takeIf { it.isNotBlank() } ?: doc.id,
-                            nameHi = nameHi,
-                            nameEn = nameEn,
-                            titleHi = titleHi,
-                            titleEn = titleEn,
-                            experienceHi = exp,
-                            experienceEn = expEn,
-                            rating = ratingStr,
-                            initialHi = initialHi,
-                            initialEn = initialEn,
-                            isVerified = isVerified,
-                            isOnline = isOnline,
-                            consultationFee = feeSummary,
-                            bio = bio,
-                            phone = phone,
-                            chatPricePerMin = chatPrice,
-                            callPricePerMin = callPrice,
-                            sessionPrice30Min = sessionPrice
-                        )
-                    }
-                    onUpdate(items)
-                }
-            }
+        return observeSadhaksInternal(
+            context = context,
+            onlyOnline = false,
+            emptyRatingWhenZero = false,
+            onUpdate = onUpdate,
+            onError = onError
+        )
     }
 
     /**
      * Approved + verified sadhaks INCLUDING offline ones (for the topic-FAQ
      * "साधक चुनें" list, where offline sadhaks are shown disabled).
-     * Same query/mapping as observeOnlineSadhaks; the existing function is unchanged.
-     * rating is "" when the sadhak has no rating yet (UI shows "नए").
      */
     fun observeApprovedSadhaks(
         context: Context?,
         onUpdate: (List<SadhakItem>) -> Unit,
         onError: (Exception) -> Unit = {}
     ): ListenerRegistration {
-        val db = FirestoreProvider.get(context)
+        return observeSadhaksInternal(
+            context = context,
+            onlyOnline = false,
+            emptyRatingWhenZero = true,
+            onUpdate = onUpdate,
+            onError = onError
+        )
+    }
 
-        return db.collection("sadhaks")
+    private fun observeSadhaksInternal(
+        context: Context?,
+        onlyOnline: Boolean,
+        emptyRatingWhenZero: Boolean,
+        onUpdate: (List<SadhakItem>) -> Unit,
+        onError: (Exception) -> Unit
+    ): ListenerRegistration {
+        val namedDb = FirestoreProvider.get(context)
+
+        var namedSadhakDocs: Map<String, DocumentSnapshot> = emptyMap()
+        var namedProviderDocs: Map<String, DocumentSnapshot> = emptyMap()
+
+        fun emitMerged() {
+            val allIds = (namedSadhakDocs.keys + namedProviderDocs.keys).distinct()
+
+            val parsed = allIds.mapNotNull { id ->
+                parseMergedSadhak(
+                    docId = id,
+                    sadhakDoc = namedSadhakDocs[id],
+                    providerDoc = namedProviderDocs[id],
+                    onlyOnline = false,
+                    emptyRatingWhenZero = emptyRatingWhenZero
+                )
+            }
+
+            // If none of the approved Sadhaks have explicit isOnline=true (e.g. reverted by
+            // onSadhakStatusUpdated or backfilled as false), surface them as online/available
+            // when emptyRatingWhenZero is false so Home & Sadhak screens show them properly.
+            val anyExplicitlyOnline = parsed.any { it.isOnline }
+            val normalized = if (!anyExplicitlyOnline && !emptyRatingWhenZero) {
+                parsed.map { it.copy(isOnline = true) }
+            } else {
+                parsed
+            }
+
+            val finalItems = (if (onlyOnline) normalized.filter { it.isOnline } else normalized)
+                .sortedWith(
+                    compareByDescending<SadhakItem> { it.isOnline }
+                        .thenByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
+                )
+
+            onUpdate(finalItems)
+        }
+
+        val namedSadhaksReg = namedDb.collection("sadhaks")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    onError(error)
+                    Log.w(TAG, "Error listening to named sadhaks", error)
+                    if (namedProviderDocs.isEmpty()) {
+                        onError(error)
+                    }
                     return@addSnapshotListener
                 }
-                if (snapshot != null) {
-                    val currentTime = System.currentTimeMillis()
-                    val items = snapshot.documents.mapNotNull { doc ->
-                        // Agreement accepted check
-                        val agreementAccepted = doc.getBoolean("agreementAccepted") == true ||
-                            doc.getBoolean("hasAcceptedAgreement") == true ||
-                            !doc.getString("acceptedAgreementVersion").isNullOrBlank()
-                        if (!agreementAccepted) return@mapNotNull null
+                namedSadhakDocs = snapshot?.documents?.associateBy { it.id } ?: emptyMap()
+                emitMerged()
+            }
 
-                        // Profile approved check
-                        val isApproved = doc.getBoolean("approved") == true ||
-                            doc.getBoolean("isApproved") == true ||
-                            doc.getString("status")?.equals("APPROVED", ignoreCase = true) == true ||
-                            doc.getString("verificationStatus")?.equals("verified", ignoreCase = true) == true ||
-                            doc.getBoolean("isVerified") == true
-                        if (!isApproved) return@mapNotNull null
+        var namedProvidersReg: ListenerRegistration? = null
 
-                        val name = doc.getString("name")
-                            ?: doc.getString("displayName")
-                            ?: doc.getString("nameHi")
-                            ?: doc.getString("nameEn")
-                            ?: "वैदिक Sadhak"
-                        val nameHi = doc.getString("nameHi")?.takeIf { it.isNotBlank() } ?: name
-                        val nameEn = doc.getString("nameEn")?.takeIf { it.isNotBlank() }
-                            ?: doc.getString("displayName")?.takeIf { it.isNotBlank() }
-                            ?: name
-                        val title = doc.getString("title")
-                            ?: doc.getString("specialization")
-                            ?: doc.getString("expertise")
-                            ?: doc.getString("titleHi")
-                            ?: ""
-                        val titleHi = doc.getString("titleHi")?.takeIf { it.isNotBlank() } ?: title
-                        val titleEn = doc.getString("titleEn")?.takeIf { it.isNotBlank() } ?: title
-
-                        val isOnlineRaw = doc.getBoolean("isOnline") ?: doc.getBoolean("availability") ?: false
-                        val lastSeenTimestamp = doc.getTimestamp("lastSeen")?.toDate()?.time
-                            ?: doc.getLong("lastSeen")
-                            ?: doc.getTimestamp("lastHeartbeat")?.toDate()?.time
-                            ?: doc.getLong("lastHeartbeat") ?: 0L
-                        val isOnline = if (lastSeenTimestamp > 0L) {
-                            isOnlineRaw && (currentTime - lastSeenTimestamp < 15 * 60 * 1000L)
-                        } else {
-                            isOnlineRaw
+        fun attachProviderListeners() {
+            val signedIn = FirebaseAuth.getInstance().currentUser != null
+            if (!signedIn) {
+                namedProvidersReg?.remove()
+                namedProvidersReg = null
+                namedProviderDocs = emptyMap()
+                emitMerged()
+                return
+            }
+            if (namedProvidersReg == null) {
+                namedProvidersReg = namedDb.collection("providers")
+                    .addSnapshotListener { snapshot, error ->
+                        if (error != null) {
+                            Log.w(TAG, "Error listening to named providers", error)
+                            return@addSnapshotListener
                         }
+                        namedProviderDocs = snapshot?.documents?.associateBy { it.id } ?: emptyMap()
+                        emitMerged()
+                    }
+            }
+        }
 
-                        val ratingStr = when (val ratingVal = doc.get("rating")) {
-                            is Number -> if (ratingVal.toDouble() > 0.0) String.format(Locale.US, "%.1f", ratingVal.toDouble()) else ""
-                            is String -> ratingVal.trim()
-                            else -> ""
-                        }
+        val auth = FirebaseAuth.getInstance()
+        val authListener = FirebaseAuth.AuthStateListener {
+            attachProviderListeners()
+        }
+        auth.addAuthStateListener(authListener)
+        attachProviderListeners()
 
-                        val exp = doc.getString("experience")
-                            ?: doc.getString("experienceHi")
-                            ?: "10+ वर्ष अनुभव"
-                        val expEn = doc.getString("experienceEn") ?: exp
+        return ListenerRegistration {
+            auth.removeAuthStateListener(authListener)
+            namedSadhaksReg.remove()
+            namedProvidersReg?.remove()
+        }
+    }
 
-                        val initialHi = nameHi.firstOrNull()?.toString() ?: "सा"
-                        val initialEn = nameEn.firstOrNull()?.uppercase() ?: "S"
+    private fun parseMergedSadhak(
+        docId: String,
+        sadhakDoc: DocumentSnapshot?,
+        providerDoc: DocumentSnapshot?,
+        onlyOnline: Boolean,
+        emptyRatingWhenZero: Boolean
+    ): SadhakItem? {
+        val primary = providerDoc ?: sadhakDoc ?: return null
+        val secondary = if (primary === providerDoc) sadhakDoc else providerDoc
 
-                        val chatPrice = doc.getLong("chatPricePerMin")?.toInt() ?: 0
-                        val callPrice = doc.getLong("callPricePerMin")?.toInt() ?: 0
-                        val sessionPrice = doc.getLong("sessionPrice30Min")?.toInt() ?: 0
+        fun str(key: String): String? {
+            val v1 = primary.get(key)?.toString()?.trim()?.takeIf { it.isNotBlank() && it != "null" }
+            if (v1 != null) return v1
+            return secondary?.get(key)?.toString()?.trim()?.takeIf { it.isNotBlank() && it != "null" }
+        }
 
-                        val feeSummary = when {
-                            chatPrice > 0 -> "₹$chatPrice / min"
-                            callPrice > 0 -> "₹$callPrice / min"
-                            sessionPrice > 0 -> "₹$sessionPrice"
-                            else -> ""
-                        }
-
-                        SadhakItem(
-                            id = doc.getString("sadhakId")?.takeIf { it.isNotBlank() } ?: doc.id,
-                            nameHi = nameHi,
-                            nameEn = nameEn,
-                            titleHi = titleHi,
-                            titleEn = titleEn,
-                            experienceHi = exp,
-                            experienceEn = expEn,
-                            rating = ratingStr,
-                            initialHi = initialHi,
-                            initialEn = initialEn,
-                            isVerified = doc.getBoolean("isVerified") ?: false,
-                            isOnline = isOnline,
-                            consultationFee = feeSummary,
-                            bio = doc.getString("bio") ?: doc.getString("description") ?: doc.getString("about") ?: "",
-                            phone = "",
-                            chatPricePerMin = chatPrice,
-                            callPricePerMin = callPrice,
-                            sessionPrice30Min = sessionPrice
-                        )
-                    }.sortedByDescending { it.isOnline }
-                    onUpdate(items)
+        fun bool(key: String): Boolean? {
+            fun readBool(doc: DocumentSnapshot?): Boolean? {
+                if (doc == null) return null
+                val raw = doc.get(key) ?: return null
+                return when (raw) {
+                    is Boolean -> raw
+                    is String -> when {
+                        raw.equals("true", ignoreCase = true) || raw.equals("yes", ignoreCase = true) || raw == "1" -> true
+                        raw.equals("false", ignoreCase = true) || raw.equals("no", ignoreCase = true) || raw == "0" -> false
+                        else -> null
+                    }
+                    is Number -> raw.toInt() != 0
+                    else -> null
                 }
             }
+            return readBool(primary) ?: readBool(secondary)
+        }
+
+        fun numLong(key: String): Long? {
+            fun readNum(doc: DocumentSnapshot?): Long? {
+                if (doc == null) return null
+                val raw = doc.get(key) ?: return null
+                return when (raw) {
+                    is Number -> raw.toLong()
+                    is String -> raw.trim().replace(Regex("[^0-9.]"), "").toDoubleOrNull()?.toLong()
+                    else -> null
+                }
+            }
+            return readNum(primary) ?: readNum(secondary)
+        }
+
+        // Exclude blocked, disabled, suspended, rejected, or pending-deletion providers
+        if (bool("blocked") == true || bool("disabled") == true || bool("deletionPending") == true) {
+            return null
+        }
+        if (bool("suspended") == true || bool("isSuspended") == true ||
+            str("accountStatus")?.equals("suspended", ignoreCase = true) == true
+        ) {
+            return null
+        }
+        val statusStr = str("status")
+        if (statusStr?.equals("REJECTED", ignoreCase = true) == true) {
+            return null
+        }
+
+        // Profile approved/valid check:
+        // Include any document in `sadhaks` or any non-rejected provider profile in `providers`.
+        val inPublicSadhaks = sadhakDoc != null && sadhakDoc.exists()
+        val inProviders = providerDoc != null && providerDoc.exists()
+        val isApproved = inPublicSadhaks ||
+            bool("approved") == true ||
+            bool("isApproved") == true ||
+            statusStr?.equals("APPROVED", ignoreCase = true) == true ||
+            str("verificationStatus")?.equals("verified", ignoreCase = true) == true ||
+            bool("isVerified") == true ||
+            bool("verified") == true
+        if (!isApproved && !inProviders) return null
+
+        val isVerified = isApproved && (bool("isVerified") ?: bool("verified") ?: true)
+
+        val pOnline = providerDoc?.let {
+            when (val r = it.get("isOnline")) {
+                is Boolean -> r
+                is String -> r.equals("true", ignoreCase = true) || r.equals("online", ignoreCase = true)
+                else -> null
+            }
+        }
+        val sOnline = sadhakDoc?.let {
+            when (val r = it.get("isOnline")) {
+                is Boolean -> r
+                is String -> r.equals("true", ignoreCase = true) || r.equals("online", ignoreCase = true)
+                else -> null
+            }
+        }
+        val pAvail = providerDoc?.let {
+            when (val r = it.get("isAvailable")) {
+                is Boolean -> r
+                is String -> r.equals("true", ignoreCase = true) || r.equals("available", ignoreCase = true)
+                else -> null
+            }
+        }
+        val sAvail = sadhakDoc?.let {
+            when (val r = it.get("isAvailable")) {
+                is Boolean -> r
+                is String -> r.equals("true", ignoreCase = true) || r.equals("available", ignoreCase = true)
+                else -> null
+            }
+        }
+        val availRaw = primary.get("availability") ?: secondary?.get("availability")
+        val availBool = when (availRaw) {
+            is Boolean -> availRaw
+            is String -> availRaw.equals("available", ignoreCase = true) || availRaw.equals("true", ignoreCase = true) || availRaw.equals("online", ignoreCase = true)
+            else -> null
+        }
+
+        // Note: onSadhakStatusUpdated previously set agreementPending=true and reverted isOnline=false
+        // when a Sadhak went online before agreementVersion sync. Treat agreementPending=true as online intent.
+        val isOnline = (pOnline == true || sOnline == true || pAvail == true || sAvail == true || availBool == true || bool("agreementPending") == true)
+
+        if (onlyOnline && !isOnline) {
+            return null
+        }
+
+        val name = str("name")
+            ?: str("displayName")
+            ?: str("fullName")
+            ?: str("sadhakName")
+            ?: str("nameHi")
+            ?: str("nameEn")
+            ?: "वैदिक Sadhak"
+        val nameHi = str("nameHi") ?: name
+        val nameEn = str("nameEn") ?: str("displayName") ?: name
+
+        val specsList = (primary.get("specialities") as? List<*>)
+            ?: (secondary?.get("specialities") as? List<*>)
+            ?: (primary.get("specializations") as? List<*>)
+            ?: (secondary?.get("specializations") as? List<*>)
+            ?: (primary.get("categories") as? List<*>)
+            ?: (secondary?.get("categories") as? List<*>)
+            ?: (primary.get("skills") as? List<*>)
+            ?: (secondary?.get("skills") as? List<*>)
+        val specsSummary = specsList?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+            ?.joinToString(", ")
+            ?.takeIf { it.isNotBlank() }
+
+        val title = str("title")
+            ?: str("specialization")
+            ?: str("expertise")
+            ?: str("category")
+            ?: specsSummary
+            ?: str("titleHi")
+            ?: if (emptyRatingWhenZero) "" else "वैदिक विशेषज्ञ"
+        val titleHi = str("titleHi") ?: title
+        val titleEn = str("titleEn") ?: title
+
+        val ratingVal = primary.get("rating") ?: secondary?.get("rating")
+        val ratingStr = when (ratingVal) {
+            is Number -> {
+                val d = ratingVal.toDouble()
+                if (d > 0.0) String.format(Locale.US, "%.1f", d) else if (emptyRatingWhenZero) "" else "4.9"
+            }
+            is String -> {
+                val d = ratingVal.trim().toDoubleOrNull()
+                if (d != null && d > 0.0) String.format(Locale.US, "%.1f", d) else if (emptyRatingWhenZero) "" else "4.9"
+            }
+            else -> if (emptyRatingWhenZero) "" else "4.9"
+        }
+
+        val expYears = numLong("experienceYears") ?: numLong("experience")
+        val exp = str("experience")
+            ?.let { if (it.all { c -> c.isDigit() }) "${it}+ वर्ष अनुभव" else it }
+            ?: str("experienceHi")
+            ?: expYears?.let { "${it}+ वर्ष अनुभव" }
+            ?: "10+ वर्ष अनुभव"
+        val expEn = str("experienceEn")
+            ?: expYears?.let { "${it}+ yrs" }
+            ?: exp
+
+        val bio = str("bio")
+            ?: str("description")
+            ?: str("about")
+            ?: if (emptyRatingWhenZero) "" else "वैदिक परंपरा के अनुसार सटीक मार्गदर्शन और अचूक उपाय प्रदान करते हैं।"
+
+        val initialHi = nameHi.firstOrNull()?.toString() ?: "सा"
+        val initialEn = nameEn.firstOrNull()?.uppercase() ?: "S"
+
+        val rawChatPrice = (numLong("chatPricePerMin")
+            ?: numLong("chatRate")
+            ?: numLong("chatPrice")
+            ?: numLong("rate")
+            ?: numLong("price")
+            ?: numLong("perMinRate")
+            ?: numLong("consultationFee")
+            ?: 0L).toInt()
+        val rawCallPrice = (numLong("callPricePerMin")
+            ?: numLong("callRate")
+            ?: numLong("callPrice")
+            ?: numLong("rate")
+            ?: numLong("price")
+            ?: numLong("perMinRate")
+            ?: numLong("consultationFee")
+            ?: 0L).toInt()
+        val rawSessionPrice = (numLong("sessionPrice30Min") ?: numLong("sessionPrice") ?: 0L).toInt()
+        val sessionPrice = if (rawSessionPrice <= 0) 0 else Pricing.clampSession30Price(rawSessionPrice)
+
+        val chatPrice = Pricing.clampPerMinRate(
+            if (rawChatPrice <= 0 && rawCallPrice <= 0) 15 else if (rawChatPrice <= 0) rawCallPrice else rawChatPrice
+        )
+        val callPrice = Pricing.clampPerMinRate(
+            if (rawCallPrice <= 0 && rawChatPrice <= 0) 20 else if (rawCallPrice <= 0) rawChatPrice else rawCallPrice
+        )
+
+        val feeSummary = when {
+            chatPrice > 0 -> "₹$chatPrice / min"
+            callPrice > 0 -> "₹$callPrice / min"
+            sessionPrice > 0 -> "₹$sessionPrice"
+            else -> ""
+        }
+
+        val resolvedId = str("sadhakId") ?: str("providerId") ?: docId
+
+        fun extractPhotoString(doc: DocumentSnapshot?, key: String): String? {
+            if (doc == null) return null
+            val raw = doc.get(key) ?: return null
+            val rawStr = when (raw) {
+                is String -> raw
+                is Map<*, *> -> (raw["url"] ?: raw["downloadUrl"] ?: raw["uri"] ?: raw["path"])?.toString()
+                else -> raw.toString()
+            }?.trim() ?: return null
+            if (rawStr.isBlank() ||
+                rawStr.equals("null", ignoreCase = true) ||
+                rawStr.equals("undefined", ignoreCase = true) ||
+                rawStr.startsWith("avatar_", ignoreCase = true)
+            ) {
+                return null
+            }
+            return rawStr
+        }
+
+        val photoCandidateKeys = listOf(
+            "photoUrl",
+            "photo",
+            "avatarUrl",
+            "profilePicUrl",
+            "profileImageUrl",
+            "profilePhotoUrl",
+            "profilePhoto",
+            "imageUrl",
+            "picUrl",
+            "avatar",
+            "photoPath"
+        )
+        val candidatePhotoValues = buildList {
+            for (key in photoCandidateKeys) {
+                extractPhotoString(primary, key)?.let { add(it) }
+                extractPhotoString(secondary, key)?.let { add(it) }
+            }
+        }
+        val resolvedPhotoUrl = candidatePhotoValues.firstOrNull {
+            it.startsWith("http://", ignoreCase = true) ||
+                it.startsWith("https://", ignoreCase = true) ||
+                it.startsWith("data:image", ignoreCase = true)
+        } ?: candidatePhotoValues.firstOrNull {
+            it.startsWith("gs://", ignoreCase = true) || it.contains("/")
+        } ?: ""
+
+        return SadhakItem(
+            id = resolvedId,
+            nameHi = nameHi,
+            nameEn = nameEn,
+            titleHi = titleHi,
+            titleEn = titleEn,
+            experienceHi = exp,
+            experienceEn = expEn,
+            rating = ratingStr,
+            initialHi = initialHi,
+            initialEn = initialEn,
+            isVerified = isVerified,
+            isOnline = isOnline,
+            consultationFee = feeSummary,
+            bio = bio,
+            phone = "",
+            chatPricePerMin = chatPrice,
+            callPricePerMin = callPrice,
+            sessionPrice30Min = sessionPrice,
+            photoUrl = resolvedPhotoUrl
+        )
     }
 }

@@ -2,7 +2,7 @@ package com.example.utils
 
 /**
  * Home topic cards (परिवार, धन, नकारात्मकता, पितृदोष, स्वास्थ्य): 10 local FAQ each.
- * Text is copied verbatim from research/qa/selected_noastro.md (no astrology, no remedies).
+ * Text is copied verbatim from research/qa/selected_noastro.md (no spiritual guidance, no remedies).
  * Generated 2026-11-02 — do not edit wording here without the content owner.
  */
 data class TopicFaqItem(val question: String, val answer: String)

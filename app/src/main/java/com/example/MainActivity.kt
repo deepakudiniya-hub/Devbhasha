@@ -15,22 +15,25 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.example.security.DeviceIntegrityManager
+import com.example.security.AppCheckInitializer
 import com.example.security.RaspManager
 import com.example.security.RuntimeSecurityManager
 import com.example.security.BiometricSecurityManager
 import com.example.ui.screens.ConsentScreen
-import com.example.ui.screens.DisclaimerScreen
+import com.example.ui.screens.DpdpDisclaimerScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.DevbhashaTheme
 import com.example.utils.AnalyticsHelper
 import com.example.utils.Constants
+import com.example.utils.CrashlyticsUtils
 import com.example.utils.DeviceUtils
 import com.example.utils.RazorpayPaymentManager
 import com.example.utils.UserSession
 import com.example.utils.ThemePreferencesManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.auth.FirebaseAuth
@@ -71,31 +74,44 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppCheckInitializer.configureAppCheck(this, intent)
         FirebaseApp.initializeApp(this)
         com.google.firebase.messaging.FirebaseMessaging.getInstance().isAutoInitEnabled = false
-        firebaseAnalytics = FirebaseAnalytics.getInstance(this)
+        firebaseAnalytics = FirebaseAnalytics.getInstance(this).apply {
+            setAnalyticsCollectionEnabled(true)
+        }
         AnalyticsHelper.init(this)
+        com.example.utils.RemoteConfigManager.initAndFetch()
+        com.example.utils.PerformanceMonitor.recordActivityFirstFrame("MainActivity")
+        AnalyticsHelper.logScriptureExploration("app_open_scripture_hub", "main_activity")
 
         // Firebase Crashlytics: strictly disabled in debug builds
-        val crashlytics = FirebaseCrashlytics.getInstance()
-        crashlytics.isCrashlyticsCollectionEnabled = !BuildConfig.DEBUG
+        CrashlyticsUtils.setCrashlyticsCollectionEnabled(!BuildConfig.DEBUG)
 
         enableEdgeToEdge()
 
         // 1. Production Integrity & RASP Verification on startup
-        RuntimeSecurityManager.checkSecurity(this)
-        DeviceIntegrityManager.evaluateDeviceIntegrity(this)
-        RaspManager.evaluateRaspSecurity()
+        val runtimeSafe = RuntimeSecurityManager.checkSecurity(this)
+        val deviceEval = DeviceIntegrityManager.evaluateDeviceIntegrity(this)
+        val raspEval = RaspManager.evaluateRaspSecurity()
+        if (!BuildConfig.DEBUG && (runtimeSafe.isTampered || !deviceEval.isEnvironmentSafe || raspEval.isTampered)) {
+            Log.e("MainActivity", "Compromised runtime detected in production build. Exiting.")
+            finish()
+            return
+        }
 
         // Preload Razorpay Checkout
         RazorpayPaymentManager.init(this)
 
-        // Ensure language is fixed to English ("en") every time app opens
+        // Preserve persisted user language preference across app restarts
         val userSession = UserSession(this)
-        userSession.setLanguage("en")
         val startupUid = FirebaseAuth.getInstance().currentUser?.uid ?: userSession.getUserId()
         if (startupUid.isNotBlank() && startupUid != "guest_explorer") {
-            crashlytics.setUserId(startupUid)
+            CrashlyticsUtils.setUserContext(
+                userId = startupUid,
+                role = userSession.getUserRole(),
+                language = userSession.getLanguage()
+            )
         }
         val userSessionToken = userSession.getFcmToken()
         val isEmulator = DeviceUtils.isEmulator()
@@ -124,11 +140,13 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                             userSession.setFcmRegistrationDisabled(true)
                         } else {
                             Log.e("MainActivity", "FCM token retrieval failed: $msg")
+                            exception?.let { CrashlyticsUtils.logException(it, "FCM token retrieval failed") }
                         }
                     }
                 }
             } catch (e: Exception) {
                 Log.w("MainActivity", "FCM token retrieval error: ${e.message}")
+                CrashlyticsUtils.logException(e, "FCM token retrieval exception")
             }
         } else {
             Log.d("MainActivity", "Skipping FCM token sync. isEmulator: $isEmulator, tokenBlank: ${userSessionToken.isBlank()}, isFcmDisabled: $isFcmDisabled")
@@ -137,6 +155,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         setContent {
             val context = LocalContext.current
             val themePrefs = remember { ThemePreferencesManager.getInstance(context) }
+            val themeScope = rememberCoroutineScope()
             val isDarkTheme by themePrefs.darkModeFlow.collectAsStateWithLifecycle(initialValue = false)
 
             DevbhashaTheme(darkTheme = isDarkTheme) {
@@ -148,15 +167,16 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 // App starts at Splash, then routes to user home if logged in, else LOGIN
                 var currentScreen by remember { mutableStateOf(AppScreen.SPLASH) }
                 
-                // Config State
+                // Config State (Firestore + Firebase Remote Config)
+                val remoteConfig by com.example.utils.RemoteConfigManager.configState.collectAsStateWithLifecycle()
                 var appConfig by remember { mutableStateOf<AppConfig?>(null) }
-                var showMaintenance by remember { mutableStateOf(false) }
-                var showUpdateRequired by remember { mutableStateOf(false) }
-                var currentMaintenanceMessage by remember { mutableStateOf("We are upgrading our systems. Please check back shortly.") }
+                var firestoreMaintenance by remember { mutableStateOf(false) }
+                var firestoreUpdateRequired by remember { mutableStateOf(false) }
+                var firestoreMaintenanceMessage by remember { mutableStateOf("We are upgrading our systems. Please check back shortly.") }
 
-                LaunchedEffect(Unit) {
+                DisposableEffect(Unit) {
                     val db = com.example.utils.FirestoreProvider.get(context)
-                    db.collection("app_config").document("settings")
+                    val registration = db.collection("app_config").document("settings")
                         .addSnapshotListener { snapshot, error ->
                             if (error != null) {
                                 Log.w("MainActivity", "app_config listen error: ${error.message}")
@@ -167,14 +187,47 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                 val msg = snapshot.getString("maintenanceMessage") ?: "अनुष्ठान जारी है · Under Maintenance"
                                 val minVer = snapshot.getLong("minVersionCode_user")?.toInt()
                                     ?: snapshot.getLong("minVersionCodeSeeker")?.toInt() ?: 0
+                                val announcement = snapshot.getString("announcement").orEmpty()
 
-                                showMaintenance = maintenance
-                                currentMaintenanceMessage = msg
-
-                                val currentVersion = BuildConfig.VERSION_CODE
-                                showUpdateRequired = currentVersion < minVer
+                                firestoreMaintenance = maintenance
+                                firestoreMaintenanceMessage = msg
+                                firestoreUpdateRequired = BuildConfig.VERSION_CODE < minVer
+                                appConfig = AppConfig(
+                                    maintenanceMode = maintenance,
+                                    minVersionCodeSeeker = minVer,
+                                    announcement = announcement,
+                                    supportCall = snapshot.getString("supportCall").orEmpty(),
+                                    supportWhatsapp = snapshot.getString("supportWhatsapp").orEmpty(),
+                                    supportEmail = snapshot.getString("supportEmail").orEmpty()
+                                )
                             }
                         }
+                    onDispose { registration.remove() }
+                }
+
+                val showMaintenance = firestoreMaintenance || remoteConfig.isMaintenanceModeEnabled
+                val currentMaintenanceMessage = if (firestoreMaintenance) {
+                    firestoreMaintenanceMessage
+                } else {
+                    remoteConfig.maintenanceMessage
+                }
+                val showUpdateRequired = firestoreUpdateRequired ||
+                    (remoteConfig.minVersionCodeSeeker > 0 && BuildConfig.VERSION_CODE < remoteConfig.minVersionCodeSeeker)
+
+                DisposableEffect(currentScreen) {
+                    com.example.utils.PerformanceMonitor.startScreenRenderTrace(
+                        screenName = currentScreen.name,
+                        activity = this@MainActivity
+                    )
+                    if (currentScreen != AppScreen.SPLASH) {
+                        com.example.utils.PerformanceMonitor.stopAppStartupTrace(currentScreen.name)
+                    }
+                    onDispose {
+                        com.example.utils.PerformanceMonitor.stopScreenRenderTrace(
+                            screenName = currentScreen.name,
+                            activity = this@MainActivity
+                        )
+                    }
                 }
 
                 LaunchedEffect(currentScreen) {
@@ -183,20 +236,25 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                     bundle.putString(FirebaseAnalytics.Param.SCREEN_CLASS, "MainActivity")
                     firebaseAnalytics.logEvent(FirebaseAnalytics.Event.SCREEN_VIEW, bundle)
                     
-                    // Handle notification link
+                    // Handle notification link (restricted to allowlisted HTTPS hosts)
                     intent?.getStringExtra("EXTRA_NOTIFICATION_LINK")?.let { link ->
                         if (link.isNotBlank()) {
                             intent.removeExtra("EXTRA_NOTIFICATION_LINK")
-                            if (link.startsWith("http")) {
+                            val parsedUri = runCatching { Uri.parse(link) }.getOrNull()
+                            val host = parsedUri?.host?.lowercase().orEmpty()
+                            val isTrustedHost = host == "devbhasha.com" ||
+                                host.endsWith(".devbhasha.com") ||
+                                host == "devbhasha-d9e22.web.app" ||
+                                host == "devbhasha-d9e22.firebaseapp.com"
+                            if (parsedUri != null && parsedUri.scheme == "https" && isTrustedHost) {
                                 try {
-                                    val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                                    val browserIntent = Intent(Intent.ACTION_VIEW, parsedUri)
                                     context.startActivity(browserIntent)
                                 } catch (e: Exception) {
                                     Log.e("MainActivity", "Failed to open link: $link")
                                 }
                             } else {
-                                // Internal navigation could go here
-                                // For now, we only handle web URLs as requested
+                                Log.w("MainActivity", "Blocked untrusted notification link: $link")
                             }
                         }
                     }
@@ -217,34 +275,55 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                     val loggedIn = userSession.isLoggedIn()
                                     val uid = userSession.getUserId()
                                     if (firebaseUser != null) {
-                                        if (uid != firebaseUser.uid || !loggedIn) {
+                                        val sessionName = userSession.getUserName().takeUnless {
+                                            it.isBlank() || it.equals("Devotee", ignoreCase = true) || it.equals("Sadhak", ignoreCase = true)
+                                        }
+                                        val resolvedName = sessionName
+                                            ?: firebaseUser.displayName?.trim()?.takeIf { it.isNotBlank() }
+                                            ?: firebaseUser.email?.substringBefore("@")?.trim()?.takeIf { it.isNotBlank() }
+                                            ?: firebaseUser.phoneNumber?.trim()?.takeIf { it.isNotBlank() }
+                                            ?: userSession.getUserName()
+                                        if (uid != firebaseUser.uid || !loggedIn || resolvedName != userSession.getUserName()) {
                                             userSession.saveUserSession(
-                                                userName = userSession.getUserName(),
+                                                userName = resolvedName,
                                                 isLoggedIn = true,
                                                 userId = firebaseUser.uid,
                                                 phoneNumber = firebaseUser.phoneNumber ?: userSession.getPhoneNumber()
                                             )
                                         }
-                                        currentUserName = userSession.getUserName()
+                                        currentUserName = resolvedName
                                         currentUserId = firebaseUser.uid
                                         
-                                        // Check for biometric auth
-                                        val storage = com.example.security.EncryptedSessionStorage.getInstance(context)
-                                        val isBiometricEnabled = storage.getSecureBoolean("biometric_enabled", false)
-                                        if (isBiometricEnabled) {
-                                            val activity = context as? androidx.fragment.app.FragmentActivity
-                                            if (activity != null) {
-                                                com.example.security.BiometricSecurityManager.authenticate(activity) { result ->
-                                                    if (result is com.example.security.BiometricSecurityManager.AuthResult.Success) {
-                                                        // Proceed
-                                                    }
-                                                }
+                                        // Determine next screen based on DPDP consent and statutory disclaimer
+                                        val proceedToNextScreen = {
+                                            if (!userSession.hasGivenConsent(currentUserId)) {
+                                                currentScreen = AppScreen.CONSENT
+                                            } else if (!userSession.hasAcceptedDisclaimer(currentUserId, Constants.DISCLAIMER_VERSION)) {
+                                                currentScreen = AppScreen.DISCLAIMER
+                                            } else {
+                                                currentScreen = AppScreen.USER_HOME
                                             }
                                         }
 
-                                        userSession.setGivenConsent(currentUserId, true)
-                                        userSession.setAcceptedDisclaimer(currentUserId, Constants.DISCLAIMER_VERSION, true)
-                                        currentScreen = AppScreen.USER_HOME
+                                        // Check for biometric auth and gate navigation
+                                        val storage = com.example.security.EncryptedSessionStorage.getInstance(context)
+                                        val isBiometricEnabled = storage.getSecureBoolean("biometric_enabled", false)
+                                        val activity = context as? androidx.fragment.app.FragmentActivity
+                                        if (isBiometricEnabled && activity != null) {
+                                            com.example.security.BiometricSecurityManager.authenticate(activity) { result ->
+                                                when (result) {
+                                                    is com.example.security.BiometricSecurityManager.AuthResult.Success,
+                                                    is com.example.security.BiometricSecurityManager.AuthResult.AuthenticatedWithToken -> {
+                                                        proceedToNextScreen()
+                                                    }
+                                                    else -> {
+                                                        activity.finish()
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            proceedToNextScreen()
+                                        }
                                     } else {
                                         if (loggedIn) userSession.clearSession()
                                         currentScreen = AppScreen.LOGIN
@@ -256,33 +335,62 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                         AppScreen.LOGIN -> {
                             LoginScreen(
                                 onLoginSuccess = { uid, name, phone, role ->
-                                    if (uid.isNotBlank() && uid != "guest_explorer") {
-                                        FirebaseCrashlytics.getInstance().setUserId(uid)
+                                    val isGuest = uid == "guest_explorer" || role == "guest"
+                                    if (uid.isNotBlank() && !isGuest) {
+                                        CrashlyticsUtils.setUserContext(
+                                            userId = uid,
+                                            role = role,
+                                            language = userSession.getLanguage()
+                                        )
                                     }
                                     userSession.saveUserSession(
                                         userName = name,
-                                        isLoggedIn = true,
+                                        isLoggedIn = !isGuest,
                                         userId = uid,
                                         phoneNumber = phone
                                     )
                                     currentUserName = name
                                     currentUserId = uid
-                                    userSession.setGivenConsent(uid, true)
-                                    userSession.setAcceptedDisclaimer(uid, Constants.DISCLAIMER_VERSION, true)
-                                    currentScreen = AppScreen.USER_HOME
+                                    if (!userSession.hasGivenConsent(uid)) {
+                                        currentScreen = AppScreen.CONSENT
+                                    } else if (!userSession.hasAcceptedDisclaimer(uid, Constants.DISCLAIMER_VERSION)) {
+                                        currentScreen = AppScreen.DISCLAIMER
+                                    } else {
+                                        currentScreen = AppScreen.USER_HOME
+                                    }
                                 },
                                 onSkip = null,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
 
-                        AppScreen.CONSENT,
+                        AppScreen.CONSENT -> {
+                            ConsentScreen(
+                                userId = currentUserId,
+                                userSession = userSession,
+                                onConsentAccepted = {
+                                    if (!userSession.hasAcceptedDisclaimer(currentUserId, Constants.DISCLAIMER_VERSION)) {
+                                        currentScreen = AppScreen.DISCLAIMER
+                                    } else {
+                                        currentScreen = AppScreen.USER_HOME
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
                         AppScreen.DISCLAIMER -> {
-                            LaunchedEffect(currentUserId) {
-                                userSession.setGivenConsent(currentUserId, true)
-                                userSession.setAcceptedDisclaimer(currentUserId, Constants.DISCLAIMER_VERSION, true)
-                                currentScreen = AppScreen.USER_HOME
-                            }
+                            DpdpDisclaimerScreen(
+                                userId = currentUserId,
+                                userSession = userSession,
+                                onDisclaimerAccepted = {
+                                    currentScreen = AppScreen.USER_HOME
+                                },
+                                onBackClick = {
+                                    currentScreen = AppScreen.CONSENT
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
 
                         AppScreen.USER_HOME -> {
@@ -293,10 +401,14 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                 onLogoutClick = {
                                     FirebaseAuth.getInstance().signOut()
                                     userSession.clearSession()
+                                    CrashlyticsUtils.clearUserContext()
                                     currentUserId = ""
                                     currentUserName = "Sadhak"
                                     currentScreen = AppScreen.LOGIN
                                 },
+                                onThemeToggle = { enabled ->
+                                    themeScope.launch { themePrefs.setDarkMode(enabled) }
+                                }
                             )
                         }
                     }
@@ -384,7 +496,8 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("अभी अपडेट करें · Update Now", fontWeight = FontWeight.Bold)
                 }

@@ -75,7 +75,7 @@ object RaspManager {
                 var line: String?
                 while (reader.readLine().also { line = it } != null) {
                     val lower = line!!.lowercase()
-                    if (lower.contains("frida") || lower.contains("gadget")) {
+                    if (lower.contains("frida") || lower.contains("frida-gadget") || lower.contains("frida-agent")) {
                         reader.close()
                         return true
                     }

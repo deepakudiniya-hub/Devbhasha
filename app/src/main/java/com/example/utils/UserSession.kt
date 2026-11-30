@@ -18,24 +18,29 @@ class UserSession(context: Context) {
         // Save sensitive PII and auth state in hardware-backed encrypted vault
         secureVault.putSecureString("user_id", userId)
         secureVault.putSecureString("phone_number", phoneNumber)
+        secureVault.putSecureString("user_name", userName)
         secureVault.putSecureBoolean("is_logged_in", isLoggedIn)
         secureVault.putSecureString("user_role", role)
 
-        // Keep standard UI preferences in prefs for fast non-sensitive lookups
+        // Keep only non-sensitive UI preferences in prefs; scrub any legacy plaintext PII keys
         prefs.edit()
             .putString("user_name", userName)
             .putBoolean("is_logged_in", isLoggedIn)
-            .putString("user_id", userId)
-            .putString("phone_number", phoneNumber)
             .putString("user_role", role)
+            .remove("user_id")
+            .remove("phone_number")
             .apply()
+        UserSessionViewModel.globalAvatarIdFlow.value = getAvatarId()
     }
 
     fun getUserRole(): String {
+        val secureRole = secureVault.getSecureString("user_role", "")
+        if (secureRole.isNotBlank()) return secureRole
         return prefs.getString("user_role", "user") ?: "user"
     }
 
     fun setUserRole(role: String) {
+        secureVault.putSecureString("user_role", role)
         prefs.edit().putString("user_role", role).apply()
     }
 
@@ -61,6 +66,7 @@ class UserSession(context: Context) {
         val saved = prefs.getString("user_id", "") ?: ""
         if (saved.isNotBlank()) {
             secureVault.putSecureString("user_id", saved)
+            prefs.edit().remove("user_id").apply()
             return saved
         }
         return ""
@@ -70,23 +76,32 @@ class UserSession(context: Context) {
         val securePhone = secureVault.getSecureString("phone_number", "")
         if (securePhone.isNotBlank() && securePhone != "9876543210") return securePhone
         val saved = prefs.getString("phone_number", "") ?: ""
-        return if (saved.isNotBlank() && saved != "9876543210") saved else ""
+        if (saved.isNotBlank()) {
+            prefs.edit().remove("phone_number").apply()
+            if (saved != "9876543210") {
+                secureVault.putSecureString("phone_number", saved)
+                return saved
+            }
+        }
+        return ""
     }
 
     fun isLoggedIn(): Boolean {
         return secureVault.getSecureBoolean("is_logged_in", false) || prefs.getBoolean("is_logged_in", false)
     }
 
-    // Supported languages: "en", "hi", "sa"
+    // Supported languages: "en" (default), "hi" (Devanagari Hindi)
     fun getLanguage(): String {
-        return prefs.getString("user_language", "en") ?: "en"
+        val raw = prefs.getString("user_language", "en") ?: "en"
+        return if (raw.equals("hi", ignoreCase = true)) "hi" else "en"
     }
 
     fun setLanguage(lang: String) {
-        prefs.edit().putString("user_language", lang).apply()
+        val normalized = if (lang.equals("hi", ignoreCase = true)) "hi" else "en"
+        prefs.edit().putString("user_language", normalized).apply()
         val uid = getUserId()
         if (uid.isNotBlank()) {
-            UserManager.updateLanguagePreference(uid, lang)
+            UserManager.updateLanguagePreference(uid, normalized)
         }
     }
 
@@ -121,19 +136,37 @@ class UserSession(context: Context) {
         prefs.edit().putFloat("cached_wallet_balance", balance.toFloat()).apply()
     }
 
-// English comment placeholder
-    fun getAvatarId(): String {
-        val saved = prefs.getString("user_avatar_id", "avatar_01") ?: "avatar_01"
-        return if (saved.startsWith("avatar_")) saved else "avatar_01"
+    init {
+        UserSessionViewModel.globalAvatarIdFlow.value = getAvatarId()
     }
 
-    fun setAvatarId(avatarId: String) {
-        val validAvatarId = if (avatarId.startsWith("avatar_")) avatarId else "avatar_01"
-        prefs.edit().putString("user_avatar_id", validAvatarId).apply()
-        val uid = getUserId()
+    fun isAuthenticatedUser(): Boolean {
+        val authUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        val uid = authUser?.uid ?: getUserId()
+        return authUser != null && isLoggedIn() && uid.isNotBlank() && uid != "guest_explorer"
+    }
+
+    fun getAvatarId(): String {
+        if (!isAuthenticatedUser()) return ""
+        val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: getUserId()
+        val saved = prefs.getString("user_avatar_id_$uid", "") ?: ""
+        return if (saved.startsWith("avatar_")) saved else ""
+    }
+
+    fun setAvatarId(avatarId: String): Boolean {
+        if (!isAuthenticatedUser()) {
+            UserSessionViewModel.globalAvatarIdFlow.value = ""
+            return false
+        }
+        val validAvatarId = if (avatarId.startsWith("avatar_")) avatarId else ""
+        if (validAvatarId.isBlank()) return false
+        val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: getUserId()
+        prefs.edit().putString("user_avatar_id_$uid", validAvatarId).apply()
+        UserSessionViewModel.globalAvatarIdFlow.value = validAvatarId
         if (uid.isNotBlank()) {
             UserManager.updateAvatarPreference(uid, validAvatarId)
         }
+        return true
     }
 
     // DPDP Consent Methods
@@ -175,17 +208,34 @@ class UserSession(context: Context) {
         prefs.edit().putBoolean("consultation_disclaimer_dismissed", dismissed).apply()
     }
 
-    fun getBirthDate(): String = prefs.getString("birth_date", "") ?: ""
-    fun setBirthDate(dob: String) = prefs.edit().putString("birth_date", dob).apply()
+    private fun readAndMigrateSensitiveField(key: String): String {
+        val secureVal = secureVault.getSecureString(key, "")
+        if (secureVal.isNotBlank()) return secureVal
+        val legacyVal = prefs.getString(key, "") ?: ""
+        if (legacyVal.isNotBlank()) {
+            secureVault.putSecureString(key, legacyVal)
+            prefs.edit().remove(key).apply()
+            return legacyVal
+        }
+        return ""
+    }
 
-    fun getBirthTime(): String = prefs.getString("birth_time", "") ?: ""
-    fun setBirthTime(time: String) = prefs.edit().putString("birth_time", time).apply()
+    private fun writeSensitiveField(key: String, value: String) {
+        secureVault.putSecureString(key, value)
+        prefs.edit().remove(key).apply()
+    }
 
-    fun getBirthPlace(): String = prefs.getString("birth_place", "") ?: ""
-    fun setBirthPlace(place: String) = prefs.edit().putString("birth_place", place).apply()
+    fun getBirthDate(): String = readAndMigrateSensitiveField("birth_date")
+    fun setBirthDate(dob: String) = writeSensitiveField("birth_date", dob)
 
-    fun getGotra(): String = prefs.getString("gotra", "") ?: ""
-    fun setGotra(gotra: String) = prefs.edit().putString("gotra", gotra).apply()
+    fun getBirthTime(): String = readAndMigrateSensitiveField("birth_time")
+    fun setBirthTime(time: String) = writeSensitiveField("birth_time", time)
+
+    fun getBirthPlace(): String = readAndMigrateSensitiveField("birth_place")
+    fun setBirthPlace(place: String) = writeSensitiveField("birth_place", place)
+
+    fun getGotra(): String = readAndMigrateSensitiveField("gotra")
+    fun setGotra(gotra: String) = writeSensitiveField("gotra", gotra)
 
 // English comment placeholder
     fun getFavorites(): Set<String> {
@@ -236,17 +286,14 @@ class UserSession(context: Context) {
         prefs.edit().putBoolean("fcm_registration_disabled", disabled).apply()
     }
 
-    fun getFcmToken(): String {
-        return prefs.getString("fcm_token", "") ?: ""
-    }
+    fun getFcmToken(): String = readAndMigrateSensitiveField("fcm_token")
 
-    fun setFcmToken(token: String) {
-        prefs.edit().putString("fcm_token", token).apply()
-    }
+    fun setFcmToken(token: String) = writeSensitiveField("fcm_token", token)
 
     fun clearSession() {
         secureVault.clearAll()
         prefs.edit().clear().apply()
+        UserSessionViewModel.globalAvatarIdFlow.value = ""
     }
 
     fun getRecentSearches(): List<String> {

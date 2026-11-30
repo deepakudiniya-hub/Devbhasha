@@ -1,83 +1,1299 @@
 package com.example.ui.screens
 
 import android.app.Activity
-import android.widget.Toast
-import androidx.compose.animation.*
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.view.inputmethod.InputMethodManager
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import com.example.R
-import androidx.compose.ui.res.painterResource
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
-import com.example.utils.HapticFeedbackHelper
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.*
-import com.example.ui.components.DevLogoIcon
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.airbnb.lottie.LottieProperty
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.airbnb.lottie.compose.rememberLottieDynamicProperties
+import com.airbnb.lottie.compose.rememberLottieDynamicProperty
+import com.example.R
+import com.example.ui.theme.DevbhashaTheme
+import com.example.utils.LocalFeedbackHandler
 import com.example.utils.UserManager
 import com.example.utils.UserSession
+import com.google.android.gms.auth.api.phone.SmsRetriever
+import com.google.android.gms.common.api.CommonStatusCodes
+import com.google.android.gms.common.api.Status
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.FirebaseException
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
-enum class LoginViewState {
-    WALKTHROUGH,
-    PHONE_INPUT,
-    OTP_VERIFY,
-    LANGUAGE_SELECT,
-    ZODIAC_SELECT,
-    PERSONAL_DETAILS,
-    ALL_SET_SUCCESS
+@Immutable
+data class CountryOption(
+    val iso: String,
+    val dialCode: String,
+    @StringRes val nameRes: Int
+)
+
+val IndiaCountry = CountryOption(
+    iso = "IN",
+    dialCode = "+91",
+    nameRes = R.string.login_country_india
+)
+
+val DefaultCountries: List<CountryOption> = listOf(IndiaCountry)
+
+enum class LoginLanguage(
+    val code: String,
+    @StringRes val labelRes: Int
+) {
+    HINDI(code = "hi", labelRes = R.string.login_language_hi),
+    ENGLISH(code = "en", labelRes = R.string.login_language_en);
+
+    companion object {
+        fun fromCode(code: String): LoginLanguage =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: HINDI
+    }
 }
 
+@Immutable
+data class LoginUiState(
+    val selectedLanguage: LoginLanguage = LoginLanguage.HINDI,
+    val selectedCountry: CountryOption = DefaultCountries.first(),
+    val countries: List<CountryOption> = DefaultCountries,
+    val phoneDigits: String = "",
+    val isTermsAccepted: Boolean = false,
+    val isSubmitting: Boolean = false,
+    val isOtpRequestSuccess: Boolean = false,
+    @StringRes val phoneErrorRes: Int? = null,
+    val phoneErrorMessage: String? = null,
+    @StringRes val consentErrorRes: Int? = null,
+    @StringRes val snackbarMessageRes: Int? = null,
+    val snackbarMessage: String? = null,
+    val errorFeedbackCounter: Int = 0
+)
+
+sealed interface LoginEvent {
+    data class LanguageSelected(val language: LoginLanguage) : LoginEvent
+    data class CountrySelected(val country: CountryOption) : LoginEvent
+    data class PhoneChanged(val rawInput: String) : LoginEvent
+    data class TermsChanged(val accepted: Boolean) : LoginEvent
+    data object TermsLinkClicked : LoginEvent
+    data object PrivacyLinkClicked : LoginEvent
+    data object GetOtpClicked : LoginEvent
+    data object GoogleClicked : LoginEvent
+    data object GuestClicked : LoginEvent
+    data object SnackbarDismissed : LoginEvent
+}
+
+private enum class LegalDialogType {
+    TERMS,
+    PRIVACY
+}
+
+private enum class LoginFlowStep {
+    LOGIN,
+    OTP_VERIFY
+}
+
+private enum class OtpButtonVisualState {
+    IDLE,
+    LOADING,
+    SUCCESS
+}
+
+/**
+ * Formats raw 10-digit mobile numbers as 5+5 ("98765 43210") for display while storing digits only.
+ */
+private class FivePlusFivePhoneVisualTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val digits = text.text.take(10)
+        val formatted = if (digits.length > 5) {
+            digits.substring(0, 5) + " " + digits.substring(5)
+        } else {
+            digits
+        }
+        val offsetMapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int {
+                val clamped = offset.coerceIn(0, digits.length)
+                return if (clamped <= 5) clamped else clamped + 1
+            }
+
+            override fun transformedToOriginal(offset: Int): Int {
+                val clamped = offset.coerceIn(0, formatted.length)
+                val mapped = if (clamped <= 5) clamped else clamped - 1
+                return mapped.coerceIn(0, digits.length)
+            }
+        }
+        return TransformedText(AnnotatedString(formatted), offsetMapping)
+    }
+}
+
+@StringRes
+private fun validatePhoneDigits(digits: String): Int? = when {
+    digits.isEmpty() -> R.string.login_error_phone_empty
+    digits.length != 10 -> R.string.login_error_phone_length
+    digits.first() !in '6'..'9' -> R.string.login_error_phone_invalid
+    else -> null
+}
+
+/**
+ * Thin stateful route wrapper owning form state via [rememberSaveable] and exposing typed callbacks.
+ */
+@Composable
+fun LoginRoute(
+    onRequestOtp: (dialCode: String, phoneDigits: String) -> Unit,
+    onGoogleSignIn: () -> Unit,
+    onGuestExplore: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialLanguage: LoginLanguage = LoginLanguage.HINDI,
+    onLanguageChanged: (LoginLanguage) -> Unit = {},
+    onOpenTerms: (() -> Unit)? = null,
+    onOpenPrivacy: (() -> Unit)? = null,
+    isSubmittingExternal: Boolean = false,
+    isOtpRequestSuccessExternal: Boolean = false,
+    @StringRes externalPhoneErrorRes: Int? = null,
+    externalPhoneErrorMessage: String? = null,
+    @StringRes externalSnackbarMessageRes: Int? = null,
+    externalSnackbarMessage: String? = null,
+    externalErrorCount: Int = 0,
+    onExternalSnackbarDismissed: () -> Unit = {},
+    onExternalPhoneErrorCleared: () -> Unit = {}
+) {
+    var selectedLanguageCode by rememberSaveable(initialLanguage) { mutableStateOf(initialLanguage.code) }
+    var phoneDigits by rememberSaveable { mutableStateOf("") }
+    var isTermsAccepted by rememberSaveable { mutableStateOf(false) }
+    var localPhoneErrorRes by rememberSaveable { mutableStateOf<Int?>(null) }
+    var localConsentErrorRes by rememberSaveable { mutableStateOf<Int?>(null) }
+    var localSnackbarRes by rememberSaveable { mutableStateOf<Int?>(null) }
+    var localErrorCount by rememberSaveable { mutableIntStateOf(0) }
+    var activeLegalDialog by rememberSaveable { mutableStateOf<LegalDialogType?>(null) }
+
+    val selectedLanguage = LoginLanguage.fromCode(selectedLanguageCode)
+    val selectedCountry = IndiaCountry
+
+    val uiState = LoginUiState(
+        selectedLanguage = selectedLanguage,
+        selectedCountry = selectedCountry,
+        countries = DefaultCountries,
+        phoneDigits = phoneDigits,
+        isTermsAccepted = isTermsAccepted,
+        isSubmitting = isSubmittingExternal,
+        isOtpRequestSuccess = isOtpRequestSuccessExternal,
+        phoneErrorRes = localPhoneErrorRes ?: externalPhoneErrorRes,
+        phoneErrorMessage = if (localPhoneErrorRes != null) null else externalPhoneErrorMessage,
+        consentErrorRes = localConsentErrorRes,
+        snackbarMessageRes = localSnackbarRes ?: externalSnackbarMessageRes,
+        snackbarMessage = if (localSnackbarRes != null) null else externalSnackbarMessage,
+        errorFeedbackCounter = localErrorCount + externalErrorCount
+    )
+
+    LoginScreen(
+        state = uiState,
+        onEvent = { event ->
+            when (event) {
+                is LoginEvent.LanguageSelected -> {
+                    selectedLanguageCode = event.language.code
+                    onLanguageChanged(event.language)
+                    localSnackbarRes = if (event.language == LoginLanguage.HINDI) {
+                        R.string.login_language_switched_hi
+                    } else {
+                        R.string.login_language_switched_en
+                    }
+                }
+
+                is LoginEvent.CountrySelected -> Unit
+
+                is LoginEvent.PhoneChanged -> {
+                    val sanitized = event.rawInput.filter { it.isDigit() }.take(10)
+                    phoneDigits = sanitized
+                    if (localPhoneErrorRes != null) localPhoneErrorRes = null
+                    if (externalPhoneErrorRes != null || externalPhoneErrorMessage != null) {
+                        onExternalPhoneErrorCleared()
+                    }
+                }
+
+                is LoginEvent.TermsChanged -> {
+                    isTermsAccepted = event.accepted
+                    if (event.accepted && localConsentErrorRes != null) {
+                        localConsentErrorRes = null
+                    }
+                }
+
+                LoginEvent.TermsLinkClicked -> {
+                    if (onOpenTerms != null) {
+                        onOpenTerms()
+                    } else {
+                        activeLegalDialog = LegalDialogType.TERMS
+                    }
+                }
+
+                LoginEvent.PrivacyLinkClicked -> {
+                    if (onOpenPrivacy != null) {
+                        onOpenPrivacy()
+                    } else {
+                        activeLegalDialog = LegalDialogType.PRIVACY
+                    }
+                }
+
+                LoginEvent.GetOtpClicked -> {
+                    val phoneErr = validatePhoneDigits(phoneDigits)
+                    val consentErr = if (!isTermsAccepted) R.string.login_error_consent_required else null
+                    localPhoneErrorRes = phoneErr
+                    localConsentErrorRes = consentErr
+                    if (phoneErr == null && consentErr == null) {
+                        onRequestOtp(selectedCountry.dialCode, phoneDigits)
+                    } else {
+                        localErrorCount += 1
+                    }
+                }
+
+                LoginEvent.GoogleClicked -> {
+                    onGoogleSignIn()
+                }
+
+                LoginEvent.GuestClicked -> {
+                    if (!isTermsAccepted) {
+                        localConsentErrorRes = R.string.login_error_consent_required
+                        localErrorCount += 1
+                    } else {
+                        localConsentErrorRes = null
+                        onGuestExplore()
+                    }
+                }
+
+                LoginEvent.SnackbarDismissed -> {
+                    localSnackbarRes = null
+                    onExternalSnackbarDismissed()
+                }
+            }
+        },
+        modifier = modifier
+    )
+
+    activeLegalDialog?.let { dialogType ->
+        AlertDialog(
+            onDismissRequest = { activeLegalDialog = null },
+            title = {
+                Text(
+                    text = stringResource(
+                        if (dialogType == LegalDialogType.TERMS) {
+                            R.string.login_terms_dialog_title
+                        } else {
+                            R.string.login_privacy_dialog_title
+                        }
+                    ),
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(
+                        if (dialogType == LegalDialogType.TERMS) {
+                            R.string.login_terms_dialog_body
+                        } else {
+                            R.string.login_privacy_dialog_body
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { activeLegalDialog = null },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text(text = stringResource(R.string.login_dialog_close))
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Stateless Material 3 "hero + sheet" login screen for Devbhasha.
+ */
+@Composable
+fun LoginScreen(
+    state: LoginUiState,
+    onEvent: (LoginEvent) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val view = LocalView.current
+    val feedbackHandler = LocalFeedbackHandler.current
+    val isInspectionMode = LocalInspectionMode.current
+    val phoneFocusRequester = remember { FocusRequester() }
+    var hasAutoFocused by rememberSaveable { mutableStateOf(false) }
+    var rootLayoutCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var phoneFieldBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
+
+    fun hideKeyboardAndClearFocus() {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(view.windowToken, 0)
+    }
+
+    val isBusy = state.isSubmitting || state.isOtpRequestSuccess
+
+    LaunchedEffect(Unit) {
+        if (!hasAutoFocused && !isInspectionMode && !isBusy) {
+            hasAutoFocused = true
+            delay(150L)
+            try {
+                phoneFocusRequester.requestFocus()
+                keyboardController?.show()
+            } catch (_: IllegalStateException) {
+                // Node not yet attached; skip safely
+            }
+        }
+    }
+
+    // Preload subtle Lottie success animation so it plays immediately upon OTP request success
+    val otpSuccessComposition by rememberLottieComposition(
+        LottieCompositionSpec.RawRes(R.raw.lottie_otp_success)
+    )
+    val otpSuccessProgress by animateLottieCompositionAsState(
+        composition = otpSuccessComposition,
+        isPlaying = state.isOtpRequestSuccess && !isInspectionMode,
+        iterations = 1,
+        restartOnPlay = true
+    )
+    val onPrimaryArgb = MaterialTheme.colorScheme.onPrimary.toArgb()
+    val otpSuccessDynamicProperties = rememberLottieDynamicProperties(
+        rememberLottieDynamicProperty(
+            property = LottieProperty.STROKE_COLOR,
+            value = onPrimaryArgb,
+            "**"
+        )
+    )
+
+    var lastOtpSuccessState by remember { mutableStateOf(state.isOtpRequestSuccess) }
+    LaunchedEffect(state.isOtpRequestSuccess) {
+        if (state.isOtpRequestSuccess && !lastOtpSuccessState) {
+            feedbackHandler.performSuccess()
+        }
+        lastOtpSuccessState = state.isOtpRequestSuccess
+    }
+
+    val resolvedSnackbarText = state.snackbarMessage
+        ?: state.snackbarMessageRes?.let { stringResource(it) }
+
+    LaunchedEffect(resolvedSnackbarText) {
+        if (!resolvedSnackbarText.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(
+                message = resolvedSnackbarText,
+                duration = SnackbarDuration.Short
+            )
+            onEvent(LoginEvent.SnackbarDismissed)
+        }
+    }
+
+    val resolvedPhoneError = state.phoneErrorMessage
+        ?: state.phoneErrorRes?.let { stringResource(it) }
+    val resolvedConsentError = state.consentErrorRes?.let { stringResource(it) }
+    val hasPhoneError = !resolvedPhoneError.isNullOrBlank()
+
+    // Trigger tactile error feedback whenever a validation or auth error occurs
+    val currentErrorKey = remember(resolvedPhoneError, resolvedConsentError, state.errorFeedbackCounter) {
+        Triple(resolvedPhoneError, resolvedConsentError, state.errorFeedbackCounter)
+    }
+    var lastErrorKey by remember { mutableStateOf(currentErrorKey) }
+    LaunchedEffect(currentErrorKey) {
+        if (currentErrorKey != lastErrorKey) {
+            lastErrorKey = currentErrorKey
+            val hasActiveError = state.errorFeedbackCounter > 0 ||
+                !resolvedPhoneError.isNullOrBlank() ||
+                !resolvedConsentError.isNullOrBlank()
+            if (hasActiveError) {
+                feedbackHandler.performError()
+            }
+        }
+    }
+
+    // Subtle horizontal shake on mobile number input when phone validation fails
+    var phoneShakeTarget by remember { mutableStateOf(0.dp) }
+    val phoneShakeOffset by animateDpAsState(
+        targetValue = phoneShakeTarget,
+        animationSpec = tween(durationMillis = 55),
+        label = "phone_error_shake_offset"
+    )
+    val phoneErrorTriggerKey = remember(resolvedPhoneError, state.errorFeedbackCounter) {
+        resolvedPhoneError to state.errorFeedbackCounter
+    }
+    var lastPhoneErrorKey by remember { mutableStateOf(phoneErrorTriggerKey) }
+    LaunchedEffect(phoneErrorTriggerKey) {
+        if (phoneErrorTriggerKey != lastPhoneErrorKey) {
+            lastPhoneErrorKey = phoneErrorTriggerKey
+            if (!resolvedPhoneError.isNullOrBlank()) {
+                try {
+                    val shakeKeyframes = listOf((-8).dp, 8.dp, (-6).dp, 6.dp, (-3).dp, 0.dp)
+                    for (offsetStep in shakeKeyframes) {
+                        phoneShakeTarget = offsetStep
+                        delay(55L)
+                    }
+                } finally {
+                    phoneShakeTarget = 0.dp
+                }
+            }
+        }
+    }
+
+    val density = LocalDensity.current
+    val isKeyboardVisible = WindowInsets.ime.getBottom(density) > 0
+    val cardSectionSpacing = if (isKeyboardVisible) 12.dp else 18.dp
+    val cardTopPadding = if (isKeyboardVisible) 16.dp else 22.dp
+    val cardBottomPadding = if (isKeyboardVisible) 12.dp else 16.dp
+
+    Scaffold(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { rootLayoutCoordinates = it }
+            .pointerInput(Unit) {
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(
+                        requireUnconsumed = false,
+                        pass = PointerEventPass.Initial
+                    )
+                    val downPosition = down.position
+                    var movedBeyondSlop = false
+                    var upPosition = downPosition
+
+                    while (true) {
+                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        upPosition = change.position
+                        if ((change.position - downPosition).getDistance() > touchSlop) {
+                            movedBeyondSlop = true
+                        }
+                        if (!change.pressed) {
+                            if (!movedBeyondSlop) {
+                                val tapInRoot = rootLayoutCoordinates?.localToRoot(upPosition)
+                                    ?: upPosition
+                                if (!phoneFieldBoundsInRoot.contains(tapInRoot)) {
+                                    hideKeyboardAndClearFocus()
+                                }
+                            }
+                            break
+                        }
+                    }
+                }
+            },
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 480.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                LoginHeroSection(
+                    selectedLanguage = state.selectedLanguage,
+                    isSubmitting = isBusy,
+                    isKeyboardVisible = isKeyboardVisible,
+                    onLanguageSelected = { language ->
+                        feedbackHandler.performTap()
+                        onEvent(LoginEvent.LanguageSelected(language))
+                    }
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = 24.dp,
+                                end = 24.dp,
+                                top = cardTopPadding,
+                                bottom = cardBottomPadding
+                            )
+                    ) {
+                        // a. Mobile Number label
+                        Text(
+                            text = stringResource(R.string.login_mobile_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // b. Fixed India (+91) country code + Phone number input
+                        PhoneInputRow(
+                            selectedCountry = IndiaCountry,
+                            phoneDigits = state.phoneDigits,
+                            isError = hasPhoneError,
+                            enabled = !isBusy,
+                            focusRequester = phoneFocusRequester,
+                            onPhoneChanged = { onEvent(LoginEvent.PhoneChanged(it)) },
+                            onImeDone = {
+                                hideKeyboardAndClearFocus()
+                                feedbackHandler.performTap()
+                                onEvent(LoginEvent.GetOtpClicked)
+                            },
+                            onPhoneFieldBoundsChanged = { phoneFieldBoundsInRoot = it },
+                            modifier = Modifier.offset(x = phoneShakeOffset)
+                        )
+
+                        // Inline phone error slot
+                        AnimatedVisibility(
+                            visible = hasPhoneError,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            InlineErrorRow(
+                                message = resolvedPhoneError.orEmpty(),
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .testTag("phone_error_message")
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // c. Consent row (independent links; tapping links does not toggle checkbox)
+                        ConsentRow(
+                            checked = state.isTermsAccepted,
+                            enabled = !isBusy,
+                            onCheckedChange = { onEvent(LoginEvent.TermsChanged(it)) },
+                            onTermsClick = { onEvent(LoginEvent.TermsLinkClicked) },
+                            onPrivacyClick = { onEvent(LoginEvent.PrivacyLinkClicked) }
+                        )
+
+                        // d. Inline consent error slot, aligned with checkbox label
+                        AnimatedVisibility(
+                            visible = !resolvedConsentError.isNullOrBlank(),
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            InlineErrorRow(
+                                message = resolvedConsentError.orEmpty(),
+                                modifier = Modifier
+                                    .padding(start = 48.dp, top = 2.dp)
+                                    .testTag("consent_error_message")
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(cardSectionSpacing))
+
+                        // e. Primary CTA button ("Get OTP") — always enabled except while submitting/transitioning
+                        val ctaVisualState = when {
+                            state.isOtpRequestSuccess -> OtpButtonVisualState.SUCCESS
+                            state.isSubmitting -> OtpButtonVisualState.LOADING
+                            else -> OtpButtonVisualState.IDLE
+                        }
+                        val ctaButtonColors = if (state.isOtpRequestSuccess) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                disabledContainerColor = MaterialTheme.colorScheme.primary,
+                                disabledContentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        }
+
+                        Button(
+                            onClick = {
+                                hideKeyboardAndClearFocus()
+                                feedbackHandler.performTap()
+                                onEvent(LoginEvent.GetOtpClicked)
+                            },
+                            enabled = !isBusy,
+                            shape = CircleShape,
+                            colors = ctaButtonColors,
+                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .testTag("get_otp_button")
+                        ) {
+                            AnimatedContent(
+                                targetState = ctaVisualState,
+                                transitionSpec = {
+                                    (fadeIn(animationSpec = tween(180)) +
+                                        scaleIn(initialScale = 0.92f, animationSpec = tween(180)))
+                                        .togetherWith(fadeOut(animationSpec = tween(140)))
+                                },
+                                label = "get_otp_button_content"
+                            ) { visualState ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    when (visualState) {
+                                        OtpButtonVisualState.SUCCESS -> {
+                                            LottieAnimation(
+                                                composition = otpSuccessComposition,
+                                                progress = { if (isInspectionMode) 1f else otpSuccessProgress },
+                                                dynamicProperties = otpSuccessDynamicProperties,
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .testTag("otp_success_lottie")
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = stringResource(R.string.login_cta_otp_sent),
+                                                style = MaterialTheme.typography.titleSmall
+                                            )
+                                        }
+
+                                        OtpButtonVisualState.LOADING -> {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(20.dp),
+                                                strokeWidth = 2.dp,
+                                                color = MaterialTheme.colorScheme.onPrimary
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Text(
+                                                text = stringResource(R.string.login_cta_sending_otp),
+                                                style = MaterialTheme.typography.titleSmall
+                                            )
+                                        }
+
+                                        OtpButtonVisualState.IDLE -> {
+                                            Text(
+                                                text = stringResource(R.string.login_cta_get_otp),
+                                                style = MaterialTheme.typography.titleSmall
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(cardSectionSpacing))
+
+                        // f. "OR" divider
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            HorizontalDivider(
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            Text(
+                                text = stringResource(R.string.login_or_divider),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(cardSectionSpacing))
+
+                        // g. Two equal-width OutlinedButtons ("Google" & "Guest"), 9dp apart
+                        val googleA11yLabel = stringResource(R.string.login_btn_google_cd)
+                        val guestA11yLabel = stringResource(R.string.login_btn_guest_cd)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    hideKeyboardAndClearFocus()
+                                    feedbackHandler.performTap()
+                                    onEvent(LoginEvent.GoogleClicked)
+                                },
+                                enabled = !isBusy,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = googleA11yLabel
+                                    }
+                                    .testTag("google_sign_in_button")
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_google_logo),
+                                    contentDescription = null,
+                                    tint = Color.Unspecified,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.login_btn_google_short),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    hideKeyboardAndClearFocus()
+                                    feedbackHandler.performTap()
+                                    onEvent(LoginEvent.GuestClicked)
+                                },
+                                enabled = !isBusy,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = guestA11yLabel
+                                    }
+                                    .testTag("guest_login_button")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.login_btn_guest_short),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(cardSectionSpacing))
+
+                        // h. Security note
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.login_security_note),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoginHeroSection(
+    selectedLanguage: LoginLanguage,
+    isSubmitting: Boolean,
+    isKeyboardVisible: Boolean = false,
+    onLanguageSelected: (LoginLanguage) -> Unit
+) {
+    var languageMenuExpanded by remember { mutableStateOf(false) }
+    val currentLanguageLabel = stringResource(selectedLanguage.labelRes)
+    val languageToggleCd = stringResource(R.string.login_language_toggle_cd, currentLanguageLabel)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.surface
+                    )
+                )
+            )
+            .padding(
+                start = 24.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = if (isKeyboardVisible) 16.dp else 40.dp
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Top-right language toggle
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box {
+                TextButton(
+                    onClick = { languageMenuExpanded = true },
+                    enabled = !isSubmitting,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { contentDescription = languageToggleCd }
+                        .testTag("language_toggle_button")
+                ) {
+                    Text(
+                        text = currentLanguageLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = languageMenuExpanded,
+                    onDismissRequest = { languageMenuExpanded = false }
+                ) {
+                    LoginLanguage.entries.forEach { language ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(language.labelRes),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (language == selectedLanguage) {
+                                        FontWeight.SemiBold
+                                    } else {
+                                        FontWeight.Normal
+                                    }
+                                )
+                            },
+                            onClick = {
+                                languageMenuExpanded = false
+                                onLanguageSelected(language)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Centred portrait logo (96dp tall) over a 148dp radial glow
+        Box(
+            modifier = Modifier
+                .size(148.dp)
+                .background(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            Color.Transparent
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.login_logo),
+                contentDescription = stringResource(R.string.login_logo_cd),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.height(96.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Centred brand heading
+        Text(
+            text = stringResource(R.string.login_brand_name),
+            style = MaterialTheme.typography.displaySmall.copy(letterSpacing = (-0.5).sp),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() }
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Centred subtitle
+        Text(
+            text = stringResource(R.string.login_hero_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun PhoneInputRow(
+    selectedCountry: CountryOption,
+    phoneDigits: String,
+    isError: Boolean,
+    enabled: Boolean,
+    focusRequester: FocusRequester,
+    onPhoneChanged: (String) -> Unit,
+    onImeDone: () -> Unit,
+    onPhoneFieldBoundsChanged: (Rect) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val selectedCountryName = stringResource(selectedCountry.nameRes)
+    val countryCodeCd = stringResource(
+        R.string.login_country_picker_cd,
+        selectedCountryName,
+        selectedCountry.dialCode
+    )
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (isError) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.outline
+                }
+            ),
+            modifier = Modifier
+                .heightIn(min = 56.dp)
+                .defaultMinSize(minWidth = 60.dp)
+                .clearAndSetSemantics { contentDescription = countryCodeCd }
+                .testTag("country_code_picker")
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    text = selectedCountry.dialCode,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (enabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    },
+                    maxLines = 1
+                )
+            }
+        }
+
+        OutlinedTextField(
+            value = phoneDigits,
+            onValueChange = onPhoneChanged,
+            enabled = enabled,
+            isError = isError,
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            visualTransformation = remember { FivePlusFivePhoneVisualTransformation() },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Phone,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(onDone = { onImeDone() }),
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.login_phone_placeholder),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 56.dp)
+                .onGloballyPositioned { onPhoneFieldBoundsChanged(it.boundsInRoot()) }
+                .focusRequester(focusRequester)
+                .testTag("phone_number_input")
+        )
+    }
+}
+
+@Composable
+private fun ConsentRow(
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    onTermsClick: () -> Unit,
+    onPrivacyClick: () -> Unit
+) {
+    val checkboxCd = stringResource(R.string.login_consent_checkbox_cd)
+    val prefix = stringResource(R.string.login_consent_prefix)
+    val termsLabel = stringResource(R.string.login_consent_terms)
+    val conjunction = stringResource(R.string.login_consent_and)
+    val privacyLabel = stringResource(R.string.login_consent_privacy)
+
+    val linkStyles = TextLinkStyles(
+        style = SpanStyle(
+            color = MaterialTheme.colorScheme.primary,
+            textDecoration = TextDecoration.Underline,
+            fontWeight = FontWeight.Medium
+        )
+    )
+
+    val consentAnnotatedText = buildAnnotatedString {
+        append(prefix)
+        withLink(
+            LinkAnnotation.Clickable(
+                tag = "terms",
+                styles = linkStyles,
+                linkInteractionListener = { onTermsClick() }
+            )
+        ) {
+            append(termsLabel)
+        }
+        append(conjunction)
+        withLink(
+            LinkAnnotation.Clickable(
+                tag = "privacy",
+                styles = linkStyles,
+                linkInteractionListener = { onPrivacyClick() }
+            )
+        ) {
+            append(privacyLabel)
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .semantics { contentDescription = checkboxCd }
+                .testTag("terms_checkbox")
+        )
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text = consentAnnotatedText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun InlineErrorRow(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    val errorIconCd = stringResource(R.string.login_error_icon_cd)
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                .clearAndSetSemantics { contentDescription = errorIconCd }
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 5.dp)
+            ) {
+                Text(
+                    text = "!",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onError
+                )
+            }
+        }
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/**
+ * App integration entry point wiring [LoginRoute] to Firebase Phone Auth, Google Sign-In,
+ * Guest exploration, language persistence, and [OtpVerificationScreen].
+ */
 @Composable
 fun LoginScreen(
     onLoginSuccess: (uid: String, userName: String, phone: String, role: String) -> Unit,
@@ -87,37 +1303,38 @@ fun LoginScreen(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
-
     val userSession = remember { UserSession(context) }
-    var phoneNumber by remember { mutableStateOf("") }
+    val auth = remember { FirebaseAuth.getInstance() }
+
+    var flowStep by remember { mutableStateOf(LoginFlowStep.LOGIN) }
+    var selectedLanguage by remember { mutableStateOf(LoginLanguage.fromCode(userSession.getLanguage())) }
+    var activeDialCode by remember { mutableStateOf(DefaultCountries.first().dialCode) }
+    var activePhoneDigits by remember { mutableStateOf("") }
     var otpCode by remember { mutableStateOf("") }
-    var enteredUserName by remember { mutableStateOf("Devotee") }
-    var walkthroughStep by remember { mutableIntStateOf(0) }
-    var selectedLanguage by remember { mutableStateOf("en") }
-    var selectedZodiac by remember { mutableStateOf("aries") }
-    var userGender by remember { mutableStateOf("male") }
-    var userDob by remember { mutableStateOf("15/08/1998") }
-    var userTob by remember { mutableStateOf("08:30 AM") }
-    var userPob by remember { mutableStateOf("Varanasi, Uttar Pradesh") }
-    var viewState by remember { mutableStateOf(LoginViewState.PHONE_INPUT) }
     var isOtpSent by remember { mutableStateOf(false) }
-    var isLoading by remember { mutableStateOf(false) }
+    var isOtpRequestSuccess by remember { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
     var otpTimer by remember { mutableIntStateOf(30) }
     var isTimerRunning by remember { mutableStateOf(false) }
     var verificationId by remember { mutableStateOf("") }
-    var toastMessage by remember { mutableStateOf<String?>(null) }
+    var resendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
 
-    fun showToast(msg: String) {
-        toastMessage = msg
-        coroutineScope.launch {
-            delay(2200)
-            if (toastMessage == msg) {
-                toastMessage = null
-            }
+    var externalPhoneErrorRes by remember { mutableStateOf<Int?>(null) }
+    var externalPhoneErrorMessage by remember { mutableStateOf<String?>(null) }
+    var externalSnackbarRes by remember { mutableStateOf<Int?>(null) }
+    var externalSnackbarMessage by remember { mutableStateOf<String?>(null) }
+    var externalErrorCount by remember { mutableIntStateOf(0) }
+    var otpErrorMessage by remember { mutableStateOf<String?>(null) }
+    var otpStatusMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(isOtpRequestSuccess, flowStep) {
+        if (isOtpRequestSuccess && flowStep == LoginFlowStep.LOGIN) {
+            delay(950L)
+            flowStep = LoginFlowStep.OTP_VERIFY
+            isOtpRequestSuccess = false
         }
     }
 
-    // Countdown Timer Effect
     LaunchedEffect(isTimerRunning, otpTimer) {
         if (isTimerRunning && otpTimer > 0) {
             delay(1000L)
@@ -132,57 +1349,93 @@ fun LoginScreen(
         isTimerRunning = true
     }
 
-    val auth = FirebaseAuth.getInstance()
-    var resendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
-
-    // Persistent login: if Firebase already has a signed-in user, never force re-login.
+    // Persistent login: if Firebase already has a signed-in user, proceed directly.
     LaunchedEffect(Unit) {
         val existing = auth.currentUser
         if (existing != null) {
-            val name = existing.displayName?.takeIf { it.isNotBlank() } ?: enteredUserName
+            val savedSessionName = userSession.getUserName().takeUnless {
+                it.isBlank() || it.equals("Devotee", ignoreCase = true) || it.equals("Sadhak", ignoreCase = true)
+            }
+            val name = existing.displayName?.takeIf { it.isNotBlank() }
+                ?: savedSessionName
+                ?: existing.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+                ?: existing.phoneNumber?.takeIf { it.isNotBlank() }
+                ?: context.getString(R.string.login_guest_name)
             onLoginSuccess(existing.uid, name, existing.phoneNumber ?: "", "user")
         }
     }
 
-    fun authErrorMessage(e: Exception?): String = when (e) {
-        is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException -> "Invalid OTP or number. Please check again."
-        is com.google.firebase.FirebaseTooManyRequestsException -> "Too many requests. Please try again later."
-        is com.google.firebase.FirebaseNetworkException -> "Network error. Check internet connection."
-        else -> "Verification failed: " + (e?.localizedMessage ?: "Unknown error")
-    }
+    fun handleAuthException(e: Exception?) {
+        externalErrorCount += 1
+        when (e) {
+            is FirebaseNetworkException -> {
+                externalSnackbarRes = R.string.login_error_network
+                otpErrorMessage = context.getString(R.string.login_error_network)
+            }
 
-    fun signInWithPhoneCredential(credential: com.google.firebase.auth.PhoneAuthCredential) {
-        isLoading = true
-        auth.signInWithCredential(credential)
-            .addOnCompleteListener { task ->
-                isLoading = false
-                if (task.isSuccessful && auth.currentUser != null) {
-                    val firebaseUser = auth.currentUser!!
-                    val uid = firebaseUser.uid
-                    val finalName = enteredUserName.trim().ifBlank { "Devotee" }
-                    UserManager.initializeOrSyncUser(
-                        uid = uid,
-                        userName = finalName,
-                        phoneNumber = if (phoneNumber.isNotBlank()) "+91$phoneNumber" else (firebaseUser.phoneNumber ?: ""),
-                        email = ""
-                    )
-                    showToast(if (selectedLanguage == "hi") "लॉगिन सफल!" else "Login successful!")
-                    onLoginSuccess(uid, finalName, if (phoneNumber.isNotBlank()) "+91$phoneNumber" else (firebaseUser.phoneNumber ?: ""), "user")
+            is FirebaseTooManyRequestsException -> {
+                externalSnackbarRes = R.string.login_error_rate_limit
+                otpErrorMessage = context.getString(R.string.login_error_rate_limit)
+            }
+
+            is FirebaseAuthInvalidCredentialsException -> {
+                externalPhoneErrorRes = R.string.login_otp_invalid
+                otpErrorMessage = context.getString(R.string.login_otp_invalid)
+            }
+
+            else -> {
+                val message = e?.localizedMessage?.takeIf { it.isNotBlank() }
+                if (message != null) {
+                    externalSnackbarMessage = message
+                    otpErrorMessage = message
                 } else {
-                    // Never fall through to success on failure.
-                    otpCode = ""
-                    showToast(authErrorMessage(task.exception))
+                    externalSnackbarRes = R.string.login_error_generic
+                    otpErrorMessage = context.getString(R.string.login_error_generic)
                 }
             }
+        }
+    }
+
+    fun signInWithPhoneCredential(credential: PhoneAuthCredential) {
+        isSubmitting = true
+        otpErrorMessage = null
+        auth.signInWithCredential(credential).addOnCompleteListener { task ->
+            isSubmitting = false
+            if (task.isSuccessful && auth.currentUser != null) {
+                val firebaseUser = auth.currentUser!!
+                val resolvedPhone = if (activePhoneDigits.isNotBlank()) {
+                    "$activeDialCode$activePhoneDigits"
+                } else {
+                    firebaseUser.phoneNumber ?: ""
+                }
+                val savedName = userSession.getUserName().takeUnless {
+                    it.isBlank() || it.equals("Devotee", ignoreCase = true) || it.equals("Sadhak", ignoreCase = true)
+                }
+                val finalName = savedName
+                    ?: firebaseUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: resolvedPhone.ifBlank { context.getString(R.string.login_guest_name) }
+                UserManager.initializeOrSyncUser(
+                    uid = firebaseUser.uid,
+                    userName = finalName,
+                    phoneNumber = resolvedPhone,
+                    email = ""
+                )
+                onLoginSuccess(firebaseUser.uid, finalName, resolvedPhone, "user")
+            } else {
+                otpCode = ""
+                otpStatusMessage = null
+                handleAuthException(task.exception)
+            }
+        }
     }
 
     fun triggerVerifyOtp() {
         if (otpCode.length != 6 || !otpCode.all { it.isDigit() }) {
-            showToast("Please enter the 6-digit code")
+            otpErrorMessage = context.getString(R.string.login_otp_verify_error)
             return
         }
         if (verificationId.isBlank()) {
-            showToast("कृपया पहले OTP भेजें")
+            otpErrorMessage = context.getString(R.string.login_otp_request_first)
             return
         }
         val credential = PhoneAuthProvider.getCredential(verificationId, otpCode)
@@ -191,1442 +1444,407 @@ fun LoginScreen(
 
     val callbacks = remember {
         object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
-            override fun onVerificationCompleted(credential: com.google.firebase.auth.PhoneAuthCredential) {
-                // Instant verification / SMS auto-retrieval via Play Services Phone Auth
+            override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+                isOtpRequestSuccess = false
                 credential.smsCode?.let { otpCode = it }
                 signInWithPhoneCredential(credential)
             }
-            override fun onVerificationFailed(e: com.google.firebase.FirebaseException) {
-                isLoading = false
+
+            override fun onVerificationFailed(e: FirebaseException) {
+                isSubmitting = false
+                isOtpRequestSuccess = false
                 verificationId = ""
-                showToast(authErrorMessage(e))
+                otpStatusMessage = null
+                handleAuthException(e)
             }
+
             override fun onCodeSent(id: String, token: PhoneAuthProvider.ForceResendingToken) {
                 verificationId = id
                 resendToken = token
-                isLoading = false
+                isSubmitting = false
                 isOtpSent = true
+                otpErrorMessage = null
+                otpStatusMessage = context.getString(R.string.login_otp_sent_toast)
                 startTimer()
+                if (flowStep == LoginFlowStep.LOGIN) {
+                    isOtpRequestSuccess = true
+                } else {
+                    flowStep = LoginFlowStep.OTP_VERIFY
+                }
             }
         }
     }
 
-    fun startSmsRetrieverUserConsent(activity: Activity) {
-        try {
-            com.google.android.gms.auth.api.phone.SmsRetriever.getClient(activity)
-                .startSmsUserConsent(null)
-                .addOnSuccessListener {
-                    // SMS User Consent listener active
-                }
-                .addOnFailureListener {
-                    // Fallback to manual entry if SMS Retriever is unavailable
-                }
-        } catch (e: Exception) {
-            // Fallback gracefully
-        }
-    }
-
-    fun triggerSendOtp(isResend: Boolean = false) {
-        if (phoneNumber.length != 10 || !phoneNumber.all { it.isDigit() }) {
-            showToast("Please enter a valid 10-digit mobile number")
-            return
-        }
+    fun triggerSendOtp(dialCode: String, digits: String, isResend: Boolean = false) {
         val activity = context as? Activity
         if (activity == null) {
-            showToast("OTP नहीं भेजा जा सका। ऐप दोबारा खोलें।")
+            externalSnackbarRes = R.string.login_error_generic
             return
         }
-
-        isLoading = true
-        startSmsRetrieverUserConsent(activity)
+        activeDialCode = dialCode
+        activePhoneDigits = digits
+        isOtpRequestSuccess = false
+        isSubmitting = true
+        externalPhoneErrorRes = null
+        externalPhoneErrorMessage = null
+        externalSnackbarRes = null
+        externalSnackbarMessage = null
+        otpErrorMessage = null
 
         try {
-            val builder = com.google.firebase.auth.PhoneAuthOptions.newBuilder(auth)
-                .setPhoneNumber("+91$phoneNumber")
+            SmsRetriever.getClient(activity).startSmsUserConsent(null)
+        } catch (_: Exception) {
+            // SMS user consent is optional; manual entry remains available.
+        }
+
+        try {
+            val builder = PhoneAuthOptions.newBuilder(auth)
+                .setPhoneNumber("$dialCode$digits")
                 .setTimeout(60L, TimeUnit.SECONDS)
                 .setActivity(activity)
                 .setCallbacks(callbacks)
             val token = resendToken
-            if (isResend && token != null) builder.setForceResendingToken(token)
+            if (isResend && token != null) {
+                builder.setForceResendingToken(token)
+            }
             PhoneAuthProvider.verifyPhoneNumber(builder.build())
         } catch (e: Exception) {
-            isLoading = false
-            showToast(authErrorMessage(e))
+            isSubmitting = false
+            handleAuthException(e)
         }
     }
 
-    // SMS Retriever BroadcastReceiver for automatic OTP auto-fill & auto-submit
+    // SMS Retriever listener for automatic OTP fill
     DisposableEffect(context, isOtpSent) {
         if (!isOtpSent) return@DisposableEffect onDispose {}
 
-        val smsReceiver = object : android.content.BroadcastReceiver() {
-            override fun onReceive(ctx: android.content.Context?, intent: android.content.Intent?) {
-                if (intent?.action == com.google.android.gms.auth.api.phone.SmsRetriever.SMS_RETRIEVED_ACTION) {
+        val smsReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == SmsRetriever.SMS_RETRIEVED_ACTION) {
                     val extras = intent.extras
-                    val status = extras?.get(com.google.android.gms.auth.api.phone.SmsRetriever.EXTRA_STATUS) as? com.google.android.gms.common.api.Status
-                    when (status?.statusCode) {
-                        com.google.android.gms.common.api.CommonStatusCodes.SUCCESS -> {
-                            val message = extras.get(com.google.android.gms.auth.api.phone.SmsRetriever.EXTRA_SMS_MESSAGE) as? String
-                            if (!message.isNullOrEmpty()) {
-                                val extractedCode = Regex("\\b\\d{6}\\b").find(message)?.value
-                                if (!extractedCode.isNullOrEmpty()) {
-                                    otpCode = extractedCode
-                                    showToast("OTP स्वतः डिटेक्ट हुआ: $extractedCode")
-                                }
-                            }
+                    @Suppress("DEPRECATION")
+                    val status = extras?.get(SmsRetriever.EXTRA_STATUS) as? Status
+                    if (status?.statusCode == CommonStatusCodes.SUCCESS) {
+                        @Suppress("DEPRECATION")
+                        val message = extras.get(SmsRetriever.EXTRA_SMS_MESSAGE) as? String
+                        val extractedCode = message?.let { Regex("\\b\\d{6}\\b").find(it)?.value }
+                        if (!extractedCode.isNullOrEmpty()) {
+                            otpCode = extractedCode
+                            otpStatusMessage = context.getString(R.string.login_otp_auto_detected)
                         }
                     }
                 }
             }
         }
 
-        val filter = android.content.IntentFilter(com.google.android.gms.auth.api.phone.SmsRetriever.SMS_RETRIEVED_ACTION)
+        val filter = IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION)
         try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(smsReceiver, filter, android.content.Context.RECEIVER_EXPORTED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(
+                    smsReceiver,
+                    filter,
+                    "com.google.android.gms.auth.api.phone.permission.SEND",
+                    null,
+                    Context.RECEIVER_EXPORTED
+                )
             } else {
-                context.registerReceiver(smsReceiver, filter)
+                context.registerReceiver(
+                    smsReceiver,
+                    filter,
+                    "com.google.android.gms.auth.api.phone.permission.SEND",
+                    null
+                )
             }
-        } catch (e: Exception) {
-            // Ignore registration issues if receiver already registered
+        } catch (_: Exception) {
+            // Ignore duplicate registration
         }
 
         onDispose {
             try {
                 context.unregisterReceiver(smsReceiver)
-            } catch (e: Exception) {
-                // Ignore unregister issues
+            } catch (_: Exception) {
+                // Ignore if already unregistered
             }
         }
     }
 
-    // Auto-verify when full 6-digit OTP code is populated (manual or SMS Retriever)
     LaunchedEffect(otpCode, isOtpSent) {
-        if (isOtpSent && otpCode.length == 6 && otpCode.all { it.isDigit() } && !isLoading && verificationId.isNotBlank()) {
+        if (isOtpSent && otpCode.length == 6 && otpCode.all { it.isDigit() } && !isSubmitting && verificationId.isNotBlank()) {
             delay(200L)
             triggerVerifyOtp()
         }
     }
 
-    fun completeFirebaseLogin(email: String, name: String) {
-        isLoading = false
-        val user = auth.currentUser
-        if (user == null) {
-            showToast("लॉगिन विफल। कृपया दोबारा कोशिश करें।")
-            return
-        }
-        val finalName = name.ifBlank { user.displayName ?: "Sadhak" }
-        UserManager.initializeOrSyncUser(
-            uid = user.uid,
-            userName = finalName,
-            phoneNumber = user.phoneNumber ?: "",
-            email = email.ifBlank { user.email ?: "" }
-        )
-        showToast("लॉगिन सफल: $finalName")
-        onLoginSuccess(user.uid, finalName, user.phoneNumber ?: "", "user")
-    }
-
     fun triggerGoogleSignIn() {
         val activity = context as? Activity
         if (activity == null) {
-            showToast("Google लॉगिन उपलब्ध नहीं है")
+            externalSnackbarRes = R.string.login_error_google_failed
             return
         }
-
         coroutineScope.launch {
-            isLoading = true
+            isSubmitting = true
+            externalSnackbarRes = null
+            externalSnackbarMessage = null
             try {
-                val credentialManager = androidx.credentials.CredentialManager.create(context)
-                val clientId = try {
-                    context.getString(com.example.R.string.default_web_client_id)
-                } catch (e: Exception) {
-                    "1059256538774-idma03hbteibb7k0vq75f9clq8e6qgis.apps.googleusercontent.com"
-                }
-                val googleIdOption = com.google.android.libraries.identity.googleid.GetGoogleIdOption.Builder()
-                    .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId(clientId)
-                    .setAutoSelectEnabled(true)
-                    .build()
-
-                val request = androidx.credentials.GetCredentialRequest.Builder()
-                    .addCredentialOption(googleIdOption)
+                val credentialManager = CredentialManager.create(context)
+                val clientId = context.getString(R.string.default_web_client_id)
+                val signInOption = GetSignInWithGoogleOption.Builder(clientId).build()
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(signInOption)
                     .build()
 
                 val result = credentialManager.getCredential(activity, request)
                 val credential = result.credential
-                if (credential is androidx.credentials.CustomCredential &&
-                    credential.type == com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                    val googleIdTokenCredential = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data)
-                    val email = googleIdTokenCredential.id
-                    val name = googleIdTokenCredential.displayName ?: ""
-                    val idToken = googleIdTokenCredential.idToken
+                if (credential is CustomCredential &&
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                    val idToken = googleCredential.idToken
                     if (idToken.isNotBlank()) {
-                        val firebaseCredential = com.google.firebase.auth.GoogleAuthProvider.getCredential(idToken, null)
-                        auth.signInWithCredential(firebaseCredential)
-                            .addOnSuccessListener { completeFirebaseLogin(email, name) }
+                        val firebaseCred = GoogleAuthProvider.getCredential(idToken, null)
+                        auth.signInWithCredential(firebaseCred)
+                            .addOnSuccessListener {
+                                isSubmitting = false
+                                val user = auth.currentUser
+                                if (user != null) {
+                                    val resolvedEmail = googleCredential.id.ifBlank { user.email ?: "" }
+                                    val finalName = (googleCredential.displayName ?: "").trim().ifBlank {
+                                        user.displayName?.trim()?.takeIf { it.isNotBlank() }
+                                            ?: resolvedEmail.substringBefore("@").trim().takeIf { it.isNotBlank() }
+                                            ?: context.getString(R.string.login_guest_name)
+                                    }
+                                    UserManager.initializeOrSyncUser(
+                                        uid = user.uid,
+                                        userName = finalName,
+                                        phoneNumber = user.phoneNumber ?: "",
+                                        email = resolvedEmail
+                                    )
+                                    onLoginSuccess(user.uid, finalName, user.phoneNumber ?: "", "user")
+                                } else {
+                                    externalSnackbarRes = R.string.login_error_google_failed
+                                }
+                            }
                             .addOnFailureListener { e ->
-                                isLoading = false
-                                showToast(authErrorMessage(e))
+                                isSubmitting = false
+                                handleAuthException(e)
                             }
                     } else {
-                        isLoading = false
-                        showToast("Google लॉगिन विफल")
+                        isSubmitting = false
+                        externalErrorCount += 1
+                        externalSnackbarRes = R.string.login_error_google_failed
                     }
                 } else {
-                    isLoading = false
-                    showToast("Google लॉगिन विफल")
+                    isSubmitting = false
+                    externalErrorCount += 1
+                    externalSnackbarRes = R.string.login_error_google_failed
                 }
+            } catch (_: GetCredentialCancellationException) {
+                isSubmitting = false
             } catch (e: Exception) {
-                isLoading = false
-                showToast("Google लॉगिन विफल: " + (e.localizedMessage ?: ""))
+                isSubmitting = false
+                handleAuthException(e)
             }
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.White)
-            .navigationBarsPadding()
-    ) {
-        Box(modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)) {
-            LanguageToggle(
-                selectedLanguage = selectedLanguage,
-                onLanguageChange = {
-                    selectedLanguage = it
-                    userSession.setLanguage(it)
-                }
-            )
-        }
+    Crossfade(
+        targetState = flowStep,
+        label = "login_flow_crossfade",
+        modifier = modifier.fillMaxSize()
+    ) { step ->
+        when (step) {
+            LoginFlowStep.LOGIN -> {
+                LoginRoute(
+                    initialLanguage = selectedLanguage,
+                    onLanguageChanged = { language ->
+                        selectedLanguage = language
+                        userSession.setLanguage(language.code)
+                    },
+                    onRequestOtp = { dialCode, digits ->
+                        triggerSendOtp(dialCode = dialCode, digits = digits, isResend = false)
+                    },
+                    onGoogleSignIn = { triggerGoogleSignIn() },
+                    onGuestExplore = {
+                        val guestName = context.getString(R.string.login_guest_name)
+                        onSkip?.invoke("guest")
+                        onLoginSuccess("guest_explorer", guestName, "", "guest")
+                    },
+                    isSubmittingExternal = isSubmitting,
+                    isOtpRequestSuccessExternal = isOtpRequestSuccess,
+                    externalPhoneErrorRes = externalPhoneErrorRes,
+                    externalPhoneErrorMessage = externalPhoneErrorMessage,
+                    externalSnackbarMessageRes = externalSnackbarRes,
+                    externalSnackbarMessage = externalSnackbarMessage,
+                    externalErrorCount = externalErrorCount,
+                    onExternalSnackbarDismissed = {
+                        externalSnackbarRes = null
+                        externalSnackbarMessage = null
+                    },
+                    onExternalPhoneErrorCleared = {
+                        externalPhoneErrorRes = null
+                        externalPhoneErrorMessage = null
+                    }
+                )
+            }
 
-        Crossfade(
-            targetState = viewState,
-            label = "login_screen_crossfade",
-            modifier = Modifier.fillMaxSize()
-        ) { state ->
-            when (state) {
-                LoginViewState.WALKTHROUGH,
-                LoginViewState.PHONE_INPUT -> {
-                    DevbhashaLoginScreen(
-                        phoneNumber = phoneNumber,
-                        onPhoneNumberChange = {
-                            phoneNumber = it
-                            if (isOtpSent) {
-                                isOtpSent = false
-                                otpCode = ""
-                                verificationId = ""
-                            }
-                        },
-                        onGetOtpClick = {
-                            focusManager.clearFocus()
-                            if (phoneNumber.length == 10) {
-                                triggerSendOtp()
-                                viewState = LoginViewState.OTP_VERIFY
-                            } else {
-                                showToast(if (selectedLanguage == "hi") "कृपया 10-अंकों का मोबाइल नंबर दर्ज करें" else "Please enter a valid 10-digit mobile number")
-                            }
-                        },
-                        onGoogleSignIn = {
-                            triggerGoogleSignIn()
-                        },
-                        isLoading = isLoading,
-                        currentLanguage = selectedLanguage,
-                        onLanguageToggle = {
-                            val newLang = if (selectedLanguage == "hi") "en" else "hi"
-                            selectedLanguage = newLang
-                            userSession.setLanguage(newLang)
-                            showToast(if (newLang == "hi") "भाषा हिंदी में बदली गई" else "Language switched to English")
-                        }
-                    )
-                }
-
-                LoginViewState.OTP_VERIFY -> {
-                    OtpVerificationScreen(
-                        phoneNumber = phoneNumber,
-                        otpCode = otpCode,
-                        onOtpChange = {
-                            otpCode = it
-                            if (it.length == 6) {
-                                focusManager.clearFocus()
-                                triggerVerifyOtp()
-                            }
-                        },
-                        otpTimer = otpTimer,
-                        isTimerRunning = isTimerRunning,
-                        onVerifyOtpClick = {
+            LoginFlowStep.OTP_VERIFY -> {
+                OtpVerificationScreen(
+                    phoneNumber = activePhoneDigits,
+                    otpCode = otpCode,
+                    onOtpChange = {
+                        otpCode = it
+                        if (otpErrorMessage != null) otpErrorMessage = null
+                        if (it.length == 6) {
                             focusManager.clearFocus()
                             triggerVerifyOtp()
-                        },
-                        onResendOtpClick = {
-                            triggerSendOtp(isResend = true)
-                            showToast(if (selectedLanguage == "hi") "+91 $phoneNumber पर पुनः OTP भेजा गया" else "Code resent to +91 $phoneNumber")
-                        },
-                        onBackClick = {
-                            isOtpSent = false
-                            otpCode = ""
-                            verificationId = ""
-                            viewState = LoginViewState.PHONE_INPUT
-                        },
-                        onEditNumberClick = {
-                            isOtpSent = false
-                            otpCode = ""
-                            verificationId = ""
-                            viewState = LoginViewState.PHONE_INPUT
-                        },
-                        isLoading = isLoading,
-                        currentLanguage = selectedLanguage
-                    )
-                }
-
-                LoginViewState.LANGUAGE_SELECT -> {
-                    AstrotalkLanguageSelectionScreen(
-                        selectedLanguage = selectedLanguage,
-                        onLanguageSelected = { selectedLanguage = it },
-                        onContinue = { viewState = LoginViewState.PERSONAL_DETAILS },
-                        onSkip = { viewState = LoginViewState.PERSONAL_DETAILS }
-                    )
-                }
-
-                LoginViewState.ZODIAC_SELECT -> {
-                    AstrotalkZodiacSelectionScreen(
-                        selectedZodiac = selectedZodiac,
-                        onZodiacSelected = { selectedZodiac = it },
-                        onContinue = { viewState = LoginViewState.PERSONAL_DETAILS },
-                        onSkip = { viewState = LoginViewState.PERSONAL_DETAILS }
-                    )
-                }
-
-                LoginViewState.PERSONAL_DETAILS -> {
-                    AstrotalkPersonalDetailsScreen(
-                        initialName = enteredUserName,
-                        onSaveDetails = { name, gender, dob, tob, pob ->
-                            enteredUserName = name
-                            userGender = gender
-                            userDob = dob
-                            userTob = tob
-                            userPob = pob
-                            viewState = LoginViewState.ALL_SET_SUCCESS
-                        },
-                        onBackClick = { viewState = LoginViewState.LANGUAGE_SELECT }
-                    )
-                }
-
-                LoginViewState.ALL_SET_SUCCESS -> {
-                    AstrotalkAllSetScreen(
-                        onLetsGo = {
-                            val firebaseUser = auth.currentUser
-                            if (firebaseUser == null) {
-                                showToast("सत्र समाप्त। कृपया दोबारा लॉगिन करें।")
-                                viewState = LoginViewState.PHONE_INPUT
-                                return@AstrotalkAllSetScreen
-                            }
-                            val uid = firebaseUser.uid
-                            val finalName = enteredUserName.trim().ifBlank { "Devotee" }
-                            UserManager.initializeOrSyncUser(
-                                uid = uid,
-                                userName = finalName,
-                                phoneNumber = if (phoneNumber.isNotBlank()) "+91$phoneNumber" else "",
-                                email = ""
-                            )
-                            onLoginSuccess(uid, finalName, if (phoneNumber.isNotBlank()) "+91$phoneNumber" else "", "user")
                         }
-                    )
-                }
-            }
-        }
-        
-        // Floating Toast Message
-        AnimatedVisibility(
-            visible = toastMessage != null,
-            enter = fadeIn() + slideInVertically(initialOffsetY = { 20 }),
-            exit = fadeOut() + slideOutVertically(targetOffsetY = { 20 }),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 24.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = Ink,
-                shadowElevation = 8.dp
-            ) {
-                Text(
-                    text = toastMessage ?: "",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                    },
+                    otpTimer = otpTimer,
+                    isTimerRunning = isTimerRunning,
+                    onVerifyOtpClick = {
+                        focusManager.clearFocus()
+                        triggerVerifyOtp()
+                    },
+                    onResendOtpClick = {
+                        otpErrorMessage = null
+                        triggerSendOtp(
+                            dialCode = activeDialCode,
+                            digits = activePhoneDigits,
+                            isResend = true
+                        )
+                    },
+                    onBackClick = {
+                        isOtpSent = false
+                        isOtpRequestSuccess = false
+                        isSubmitting = false
+                        otpCode = ""
+                        verificationId = ""
+                        otpErrorMessage = null
+                        otpStatusMessage = null
+                        flowStep = LoginFlowStep.LOGIN
+                    },
+                    onEditNumberClick = {
+                        isOtpSent = false
+                        isOtpRequestSuccess = false
+                        isSubmitting = false
+                        otpCode = ""
+                        verificationId = ""
+                        otpErrorMessage = null
+                        otpStatusMessage = null
+                        flowStep = LoginFlowStep.LOGIN
+                    },
+                    isLoading = isSubmitting,
+                    isOtpSent = isOtpSent,
+                    errorMessage = otpErrorMessage,
+                    statusMessage = otpStatusMessage,
+                    currentLanguage = selectedLanguage.code
                 )
             }
         }
     }
 }
 
+// ============================================================================
+// Previews (6 variants covering all 5 states + large-font accessibility)
+// ============================================================================
+
+@Preview(name = "1. Empty State", showSystemUi = true)
 @Composable
-private fun BentoPhoneInputView(
-    phoneNumber: String,
-    onPhoneNumberChange: (String) -> Unit,
-    isLoading: Boolean,
-    onSendCode: () -> Unit,
-    onGoogleSignIn: () -> Unit,
-    showToast: (String) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Masthead: 72.dp circular container with deep saffron spiritual lotus icon, Hindi title and subtitle
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(top = 20.dp, bottom = 20.dp)
-        ) {
-            DevLogoIcon(
-                size = 72.dp,
-                elevation = 4.dp,
-                showGlow = false
-            )
-            Text(
-                text = "देवभाषा",
-                fontFamily = TiroDevanagariHindi,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = Ink,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 12.dp)
-            )
-            Text(
-                text = "Devbhasha",
-                fontFamily = NotoSansDevanagari,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = SaffronDark,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-        }
-        
-        // Greeting
-        Text(
-            text = "नमस्ते, Sadhak",
-            style = MaterialTheme.typography.headlineSmall,
-            color = Ink,
-            fontWeight = FontWeight.Bold
+private fun LoginScreenEmptyPreview() {
+    DevbhashaTheme(darkTheme = false) {
+        LoginScreen(
+            state = LoginUiState(),
+            onEvent = {}
         )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "वैदिक Sadhak, स्वप्न विचार एवं सीधा सात्विक समाधान।",
-            style = MaterialTheme.typography.bodyMedium,
-            color = InkSoft,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        // Phone Input
-        OutlinedTextField(
-            value = phoneNumber,
-            onValueChange = onPhoneNumberChange,
-            placeholder = { Text("Enter 10-digit number", color = InkFaint) },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            singleLine = true,
-            leadingIcon = {
-                Text("+91", fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.padding(start = 16.dp))
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Ink,
-                unfocusedBorderColor = EditorialLineStrong,
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White
-            )
-        )
-        
-        Spacer(modifier = Modifier.height(20.dp))
-        
-        // Send OTP Button (Solid Saffron)
-        val isButtonActive = phoneNumber.length == 10
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (isButtonActive) MaterialTheme.colorScheme.primary else InkFaint)
-                .clickable(enabled = isButtonActive) { onSendCode() }
-        ) {
-            Text(
-                text = if (isLoading) "Sending..." else "OTP प्राप्त करें (Send Code) →",
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp
-            )
-        }
-        
-        Spacer(modifier = Modifier.height(24.dp))
-        
-        // OR Divider
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            HorizontalDivider(modifier = Modifier.weight(1f), color = EditorialLineStrong)
-            Text(text = " OR ", color = InkFaint, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 14.dp))
-            HorizontalDivider(modifier = Modifier.weight(1f), color = EditorialLineStrong)
-        }
-        
-        Spacer(modifier = Modifier.height(20.dp))
-        
-        // Google Sign-In Button
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = Color.White,
-            border = BorderStroke(1.dp, EditorialLineStrong),
-            shadowElevation = 1.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .clickable { onGoogleSignIn() }
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 12.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_google_logo),
-                    contentDescription = "Google Logo",
-                    tint = Color.Unspecified,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Continue with Google",
-                    color = Ink,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.5.sp
-                )
-            }
-        }
-        
-
-        
-        Spacer(modifier = Modifier.height(12.dp))
-        
-        // Footer
-        Text("Secure encrypted verification · Zero Spam Guarantee", style = MaterialTheme.typography.bodySmall, color = InkFaint, textAlign = TextAlign.Center)
     }
 }
 
-/**
- * 2. Bento Editorial OTP Verification Screen (6 auto-advance individual boxes)
- */
+@Preview(name = "2. Loading State", showSystemUi = true)
 @Composable
-private fun BentoOtpVerifyView(
-    phoneNumber: String,
-    otpCode: String,
-    onOtpChange: (String) -> Unit,
-    otpTimer: Int,
-    isTimerRunning: Boolean,
-    isLoading: Boolean,
-    onBackClick: () -> Unit,
-    onResendCode: () -> Unit,
-    onVerifyClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 26.dp, vertical = 16.dp)
-    ) {
-        // Back Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, EditorialLineStrong),
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .clickable { onBackClick() }
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Ink,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            Column {
-                Text(
-                    text = "Verify",
-                    fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Ink
-                )
-                Text(
-                    text = "Code sent to +91 ${phoneNumber.take(2)}•••• ••${phoneNumber.takeLast(2)}",
-                    fontSize = 10.sp,
-                    color = InkSoft
-                )
-            }
-        }
-
-        HorizontalDivider(color = Ink, thickness = 2.dp)
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Top 72x72 dp Dev logo, center aligned
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            DevLogoIcon(
-                size = 72.dp,
-                elevation = 6.dp,
-                showGlow = false
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Hero
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = "Check your\n",
-                fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = 34.sp,
-                lineHeight = 36.sp,
-                color = Ink
-            )
-        }
-        Text(
-            text = "messages.",
-            fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-            fontStyle = FontStyle.Italic,
-            fontWeight = FontWeight.Normal,
-            fontSize = 34.sp,
-            lineHeight = 36.sp,
-            color = Terra
+private fun LoginScreenLoadingPreview() {
+    DevbhashaTheme(darkTheme = false) {
+        LoginScreen(
+            state = LoginUiState(
+                phoneDigits = "9876543210",
+                isTermsAccepted = true,
+                isSubmitting = true
+            ),
+            onEvent = {}
         )
-
-        // Squiggle
-        Canvas(modifier = Modifier.size(width = 110.dp, height = 10.dp)) {
-            val path = Path()
-            path.moveTo(0f, size.height / 2)
-            var x = 0f
-            val waveLength = 18f
-            val waveHeight = 4f
-            while (x < size.width) {
-                path.relativeQuadraticTo(waveLength / 4, -waveHeight, waveLength / 2, 0f)
-                path.relativeQuadraticTo(waveLength / 4, waveHeight, waveLength / 2, 0f)
-                x += waveLength
-            }
-            drawPath(
-                path = path,
-                color = Terra,
-                style = Stroke(width = 2.dp.toPx())
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = "Enter the 6-digit code we sent to +91 $phoneNumber.",
-            fontSize = 12.sp,
-            color = InkSoft,
-            lineHeight = 17.sp
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = SaffronContainer,
-            border = BorderStroke(1.dp, SaffronPrimary)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = PrimaryPeacock
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "SMS न पहुँचे तो 30 सेकंड बाद दोबारा भेजें",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PrimaryPeacock
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(22.dp))
-
-        // 6-Digit OTP Individual Boxes with Hidden BasicTextField
-        Box(modifier = Modifier.fillMaxWidth()) {
-            // Visible 6 boxes
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                for (i in 0 until 6) {
-                    val charAtPos = otpCode.getOrNull(i)?.toString() ?: ""
-                    val isPosActive = otpCode.length == i
-                    val isFilled = charAtPos.isNotEmpty()
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isFilled) Color.White else PaperCard,
-                        border = BorderStroke(
-                            1.5.dp,
-                            when {
-                                isPosActive -> Terra
-                                isFilled -> Ink
-                                else -> EditorialLineStrong
-                            }
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(0.82f)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = charAtPos,
-                                fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Ink
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Invisible Actual TextField overlay
-            BasicTextField(
-                value = otpCode,
-                onValueChange = onOtpChange,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.NumberPassword,
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(onDone = { if (otpCode.length == 6) onVerifyClick() }),
-                textStyle = TextStyle(color = Color.Transparent),
-                modifier = Modifier.matchParentSize()
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Resend Timer/Button Area
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (isTimerRunning) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(1.dp, InkFaint),
-                    modifier = Modifier.height(36.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    ) {
-                        Text(
-                            text = "Resend in ",
-                            fontSize = 12.sp,
-                            color = InkFaint
-                        )
-                        Text(
-                            text = "0:${String.format("%02d", otpTimer)}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = InkSoft
-                        )
-                    }
-                }
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(1.dp, Terra),
-                    modifier = Modifier
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable { onResendCode() }
-                ) {
-                    Text(
-                        text = "Resend OTP",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Terra,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Verify CTA Button
-        val isVerifyEnabled = otpCode.length == 6 && !isLoading
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = if (isVerifyEnabled) Ink else Ink.copy(alpha = 0.35f),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(999.dp))
-                .clickable(enabled = isVerifyEnabled) { onVerifyClick() }
-        ) {
-            Row(
-                modifier = Modifier.padding(vertical = 14.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (isLoading) "Verifying..." else "Verify & continue",
-                    fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
     }
 }
 
-/**
-// English comment placeholder
- */
+@Preview(name = "3. Phone Field Error", showSystemUi = true)
 @Composable
-private fun BentoVerifiedSuccessView(
-    userName: String,
-    onNameChange: (String) -> Unit,
-    onEnterApp: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 26.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Top Center-Aligned 72x72 dp Dev Logo
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 14.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            DevLogoIcon(
-                size = 72.dp,
-                elevation = 6.dp,
-                showGlow = false
-            )
-        }
-
-        HorizontalDivider(color = Ink, thickness = 2.dp)
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Big Sage Green Circular Rubber Stamp "Verified / Sthapit"
-        Surface(
-            shape = CircleShape,
-            color = Color.Transparent,
-            border = BorderStroke(3.dp, Sage),
-            modifier = Modifier
-                .size(130.dp)
-                .rotate(-9f)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Box(
-                    modifier = Modifier
-                        .size(114.dp)
-                        .border(1.5.dp, Sage, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Verified",
-                            fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                            fontStyle = FontStyle.Italic,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Sage
-                        )
-                        Text(
-                            text = "STHAPIT",
-                            fontSize = 7.5.sp,
-                            letterSpacing = 2.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Sage
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Text(
-            text = "The sky awaits, ",
-            fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = 28.sp,
-            color = Ink,
-            textAlign = TextAlign.Center
+private fun LoginScreenPhoneErrorPreview() {
+    DevbhashaTheme(darkTheme = false) {
+        LoginScreen(
+            state = LoginUiState(
+                phoneDigits = "1234567890",
+                isTermsAccepted = true,
+                phoneErrorRes = R.string.login_error_phone_invalid
+            ),
+            onEvent = {}
         )
-        Text(
-            text = if (userName.isNotBlank() && userName != "Sadhak") "$userName." else "Sadhak.",
-            fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-            fontStyle = FontStyle.Italic,
-            fontWeight = FontWeight.Normal,
-            fontSize = 28.sp,
-            color = Terra,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Optional Name Input Field
-        OutlinedTextField(
-            value = if (userName == "Sadhak") "" else userName,
-            onValueChange = { onNameChange(it) },
-            placeholder = { Text("Enter your name (उदा. राहुल / प्रिया)", fontSize = 13.sp, color = InkFaint) },
-            label = { Text("Your Name (वैकल्पिक)", fontSize = 11.5.sp) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Terra,
-                unfocusedBorderColor = EditorialLineStrong,
-                focusedContainerColor = PaperCard,
-                unfocusedContainerColor = PaperCard
-            )
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = "Panchang is set, guides are online, and your first consult is on the house.",
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-            color = InkSoft,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 280.dp)
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        // Barcode Stamp
-        Canvas(modifier = Modifier.size(width = 84.dp, height = 16.dp)) {
-            val barColor = Ink.copy(alpha = 0.95f)
-            val widths = listOf(2f, 4f, 1f, 3f, 5f, 2f, 4f, 1f, 3f, 6f, 2f, 3f)
-            var curX = 0f
-            widths.forEachIndexed { i, w ->
-                if (i % 2 == 0) {
-                    drawLine(
-                        color = barColor,
-                        start = Offset(curX, 0f),
-                        end = Offset(curX, size.height),
-                        strokeWidth = w.dp.toPx()
-                    )
-                }
-                curX += (w + 2f) * 2f
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = "देव · MMXXVI · 0142",
-            fontSize = 9.sp,
-            letterSpacing = 2.sp,
-            fontWeight = FontWeight.Bold,
-            color = InkFaint
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-// English comment placeholder
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = Ink,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(999.dp))
-                .clickable { onEnterApp() }
-        ) {
-            Row(
-                modifier = Modifier.padding(vertical = 14.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Enter देव",
-                    fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp).rotate(180f)
-                )
-            }
-        }
     }
 }
 
+@Preview(name = "4. Consent Error", showSystemUi = true)
 @Composable
-private fun LoginButton(
-    text: String,
-    icon: String,
-    iconColor: Color,
-    backgroundColor: Color,
-    borderColor: Color,
-    textColor: Color,
-    modifier: Modifier = Modifier, // Add modifier parameter
-    onClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = backgroundColor,
-        border = BorderStroke(1.5.dp, borderColor),
-        modifier = modifier // Use custom modifier
-            .clip(RoundedCornerShape(999.dp))
-            .clickable { onClick() }
-    ) {
-        Row(
-            modifier = Modifier.padding(vertical = 14.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = icon,
-                fontWeight = FontWeight.Black,
-                fontSize = 18.sp,
-                color = iconColor
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = textColor
-            )
-        }
-    }
-}
-
-@Composable
-private fun SocialLoginButton(
-    text: String,
-    color: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = color,
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .clickable { onClick() }
-    ) {
-        Text(
-            text = text,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(vertical = 12.dp)
+private fun LoginScreenConsentErrorPreview() {
+    DevbhashaTheme(darkTheme = false) {
+        LoginScreen(
+            state = LoginUiState(
+                phoneDigits = "9876543210",
+                isTermsAccepted = false,
+                consentErrorRes = R.string.login_error_consent_required
+            ),
+            onEvent = {}
         )
     }
 }
 
+@Preview(name = "5. Network / Rate-Limit Error", showSystemUi = true)
 @Composable
-fun DevbhashaLoginScreen(
-    phoneNumber: String,
-    onPhoneNumberChange: (String) -> Unit,
-    onGetOtpClick: () -> Unit,
-    onGoogleSignIn: () -> Unit = {},
-    isLoading: Boolean = false,
-    currentLanguage: String = "hi",
-    onLanguageToggle: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    var termsAccepted by remember { mutableStateOf(true) }
-    val isHindi = currentLanguage == "hi"
-    val haptic = LocalHapticFeedback.current
-    val primarySaffron = Color(0xFFFF9800)
-    val lightCardBg = Color(0xFFFFFBF0)
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.White)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Top Bar: Language Toggle Pill Button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier
-                        .clickable {
-                            HapticFeedbackHelper.playClick(haptic)
-                            onLanguageToggle()
-                        }
-                        .height(34.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Language,
-                            contentDescription = "Language toggle",
-                            tint = primarySaffron,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (isHindi) "EN" else "अ",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = Color.Black,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Brand Header: App Logo, Welcome Title & Subtitle
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                DevLogoIcon(
-                    size = 72.dp,
-                    elevation = 3.dp,
-                    showGlow = true
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = if (isHindi) "देवभाषा में आपका स्वागत है" else "Welcome to Devbhasha",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1E293B),
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = if (isHindi) "साधकों से जुड़ें" else "Connect with Sadhaks",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF64748B),
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            // Main Mobile Login Card
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = lightCardBg,
-                border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                shadowElevation = 2.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp)
-                ) {
-                    Text(
-                        text = if (isHindi) "मोबाइल नंबर" else "Mobile Number",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1E293B),
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-
-                    // Country Code Prefix (+91) & Number Input Field
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp)
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Flag,
-                                contentDescription = "India country code",
-                                modifier = Modifier.size(20.dp),
-                                tint = primarySaffron
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "+91",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(24.dp)
-                                    .background(Color(0xFFE2E8F0))
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            OutlinedTextField(
-                                value = phoneNumber,
-                                onValueChange = {
-                                    if (it.length <= 10 && it.all { c -> c.isDigit() }) {
-                                        onPhoneNumberChange(it)
-                                    }
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                textStyle = TextStyle(
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1E293B)
-                                ),
-                                placeholder = {
-                                    Text(
-                                        text = if (isHindi) "10-अंकों का मोबाइल नंबर" else "10-digit mobile number",
-                                        fontSize = 14.sp,
-                                        color = Color(0xFF94A3B8)
-                                    )
-                                },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color.Transparent,
-                                    unfocusedBorderColor = Color.Transparent,
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent
-                                ),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Terms & Conditions Checkbox
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { termsAccepted = !termsAccepted }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = termsAccepted,
-                            onCheckedChange = { termsAccepted = it },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = primarySaffron,
-                                uncheckedColor = Color(0xFF94A3B8)
-                            ),
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        val consentText = if (isHindi) {
-                            buildAnnotatedString {
-                                append("मैं ")
-                                withStyle(style = SpanStyle(color = primarySaffron, fontWeight = FontWeight.Bold)) {
-                                    append("नियम व शर्तें")
-                                }
-                                append(" से सहमत हूँ")
-                            }
-                        } else {
-                            buildAnnotatedString {
-                                append("I agree to ")
-                                withStyle(style = SpanStyle(color = primarySaffron, fontWeight = FontWeight.Bold)) {
-                                    append("Terms & Conditions")
-                                }
-                            }
-                        }
-                        Text(
-                            text = consentText,
-                            fontSize = 13.sp,
-                            color = Color(0xFF475569)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // Solid Primary Saffron Button: "Get OTP"
-                    val isGetOtpEnabled = !isLoading && termsAccepted && phoneNumber.length == 10
-                    Button(
-                        onClick = {
-                            HapticFeedbackHelper.playClick(haptic)
-                            onGetOtpClick()
-                        },
-                        enabled = isGetOtpEnabled,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = primarySaffron,
-                            contentColor = Color.White,
-                            disabledContainerColor = primarySaffron.copy(alpha = 0.4f),
-                            disabledContentColor = Color.White.copy(alpha = 0.7f)
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(
-                            defaultElevation = 2.dp,
-                            pressedElevation = 4.dp
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                strokeWidth = 2.5.dp,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        } else {
-                            Text(
-                                text = if (isHindi) "ओटीपी प्राप्त करें" else "Get OTP",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Google Sign-In Option
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clickable { onGoogleSignIn() }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AccountCircle,
-                        contentDescription = "Google Sign In",
-                        tint = primarySaffron,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = if (isHindi) "Google के साथ लॉगिन करें" else "Continue with Google",
-                        color = Color(0xFF1E293B),
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-        }
+private fun LoginScreenNetworkErrorPreview() {
+    DevbhashaTheme(darkTheme = false) {
+        LoginScreen(
+            state = LoginUiState(
+                phoneDigits = "9876543210",
+                isTermsAccepted = true,
+                snackbarMessageRes = R.string.login_error_rate_limit
+            ),
+            onEvent = {}
+        )
     }
 }
 
-
-
+@Preview(name = "6. Font Scale 2.0x Accessibility", showSystemUi = true, fontScale = 2.0f)
 @Composable
-private fun LanguageToggle(
-    selectedLanguage: String,
-    onLanguageChange: (String) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .padding(8.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color.White.copy(alpha = 0.8f))
-            .border(1.dp, Color.LightGray, RoundedCornerShape(8.dp))
-            .padding(2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val languages = listOf("en" to "English", "hi" to "हिंदी")
-        languages.forEach { (code, name) ->
-            val isSelected = selectedLanguage == code
-            Text(
-                text = name,
-                fontSize = 12.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.DarkGray,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                    .clickable { onLanguageChange(code) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-        }
+private fun LoginScreenLargeFontPreview() {
+    DevbhashaTheme(darkTheme = false) {
+        LoginScreen(
+            state = LoginUiState(
+                phoneDigits = "9876543210",
+                isTermsAccepted = false,
+                consentErrorRes = R.string.login_error_consent_required
+            ),
+            onEvent = {}
+        )
     }
 }
 
-@Composable fun AstrotalkLanguageSelectionScreen(selectedLanguage: String, onLanguageSelected: (String) -> Unit, onContinue: () -> Unit, onSkip: () -> Unit) {}
-@Composable fun AstrotalkZodiacSelectionScreen(selectedZodiac: String, onZodiacSelected: (String) -> Unit, onContinue: () -> Unit, onSkip: () -> Unit) {}
-@Composable fun AstrotalkPersonalDetailsScreen(initialName: String, onSaveDetails: (String, String, String, String, String) -> Unit, onBackClick: () -> Unit) {}
-@Composable fun AstrotalkAllSetScreen(onLetsGo: () -> Unit) { LaunchedEffect(Unit) { onLetsGo() } }
+@Preview(name = "7. OTP Sent Success Lottie", showSystemUi = true)
+@Composable
+private fun LoginScreenOtpSuccessPreview() {
+    DevbhashaTheme(darkTheme = false) {
+        LoginScreen(
+            state = LoginUiState(
+                phoneDigits = "9876543210",
+                isTermsAccepted = true,
+                isOtpRequestSuccess = true
+            ),
+            onEvent = {}
+        )
+    }
+}

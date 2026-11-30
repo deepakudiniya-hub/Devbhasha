@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,15 +63,15 @@ fun HelpSupportScreen(
     val faqs = listOf(
         Pair(
             "1. मेरा व्यक्तिगत डेटा कितना सुरक्षित है? (How secure is my personal data?)",
-            "देव भाषा (Dev Bhasha) में आपका डेटा DPDP Act 2023 और उद्योग-मानक सुरक्षा मानकों के अनुरूप एन्क्रिप्टेड रूप में Firebase (Google Cloud) पर सुरक्षित रखा जाता है। डेटा केवल ज्योतिषीय परामर्श और वैध ऐप सेवाओं के लिए उपयोग होता है।"
+            "देव भाषा (Dev Bhasha) में आपका डेटा DPDP Act 2023 और उद्योग-मानक सुरक्षा मानकों के अनुरूप एन्क्रिप्टेड रूप में Firebase (Google Cloud) पर सुरक्षित रखा जाता है। डेटा केवल आध्यात्मिक परामर्श और वैध ऐप सेवाओं के लिए उपयोग होता है।"
         ),
         Pair(
             "2. क्या मैं अपनी सहमति (Consent) कभी भी वापस ले सकता हूँ? (Can I withdraw my consent anytime?)",
-            "हाँ, आप ऐप की 'प्रोफाइल -> मेरा डेटा / सहमति wapas lein' सेटिंग्स से कभी भी अपनी सहमति वापस ले सकते हैं। सहमति वापस लेने पर आपका खाता और डेटा सुरक्षा नियमों के तहत प्रबंधित किया जाता है।"
+            "हाँ, आप ऐप की 'प्रोफ़ाइल -> मेरा डेटा / सहमति वापस लें' सेटिंग्स से कभी भी अपनी सहमति वापस ले सकते हैं। सहमति वापस लेने पर आपका खाता और डेटा सुरक्षा नियमों के तहत प्रबंधित किया जाता है।"
         ),
         Pair(
             "3. मेरा खाता और डेटा कैसे डिलीट किया जा सकता है? (How to delete my account and data?)",
-            "आप प्रोफाइल स्क्रीन में दिए गए 'Account delete karein' विकल्प से अपना खाता, Firestore डेटा और संबद्ध स्टोरेज फाइलें स्थायी रूप से हटा सकते हैं।"
+            "आप प्रोफ़ाइल स्क्रीन में दिए गए 'खाता हटाएं' विकल्प से अपना खाता, Firestore डेटा और संबद्ध स्टोरेज फाइलें स्थायी रूप से हटा सकते हैं।"
         ),
         Pair(
             "4. शिकायत निवारण अधिकारी (Grievance Officer) से कैसे संपर्क करें?",
@@ -146,12 +147,9 @@ fun HelpSupportScreen(
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         val defaultSupportEmail = "support@devbhasha.com"
-                        val defaultSupportCall = "+919876543210"
-                        val defaultSupportWhatsapp = "+919876543210"
-
-                        val supportEmail = if (!appConfig?.supportEmail.isNullOrBlank()) appConfig!!.supportEmail else defaultSupportEmail
-                        val supportCall = if (!appConfig?.supportCall.isNullOrBlank()) appConfig!!.supportCall else defaultSupportCall
-                        val supportWhatsapp = if (!appConfig?.supportWhatsapp.isNullOrBlank()) appConfig!!.supportWhatsapp else defaultSupportWhatsapp
+                        val supportEmail = appConfig?.supportEmail?.trim()?.takeIf { it.isNotBlank() } ?: defaultSupportEmail
+                        val supportCall = appConfig?.supportCall?.trim()?.takeIf { it.isNotBlank() }
+                        val supportWhatsapp = appConfig?.supportWhatsapp?.trim()?.takeIf { it.isNotBlank() }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -180,112 +178,116 @@ fun HelpSupportScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Call Support
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        try {
-                                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$supportCall"))
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {}
-                                    }
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                        if (supportCall != null) {
+                            // Call Support
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Call,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(
-                                            text = "कॉल करें (Call Support)",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            try {
+                                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$supportCall"))
+                                                context.startActivity(intent)
+                                            } catch (_: Exception) {}
+                                        }
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Call,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
                                         )
-                                        Text(
-                                            text = supportCall,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column {
+                                            Text(
+                                                text = "कॉल करें (Call Support)",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                            Text(
+                                                text = supportCall,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
+                                    Text(
+                                        text = "कॉल करें",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
-                                Text(
-                                    text = "कॉल करें",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
                             }
+
+                            Spacer(modifier = Modifier.height(10.dp))
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // WhatsApp Support
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        try {
-                                            val url = "https://api.whatsapp.com/send?phone=${supportWhatsapp.replace("+", "").replace(" ", "")}"
-                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {}
-                                    }
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                        if (supportWhatsapp != null) {
+                            // WhatsApp Support
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Chat,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(
-                                            text = "WhatsApp सहायता",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            try {
+                                                val url = "https://api.whatsapp.com/send?phone=${supportWhatsapp.replace("+", "").replace(" ", "")}"
+                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                context.startActivity(intent)
+                                            } catch (_: Exception) {}
+                                        }
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Chat,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
                                         )
-                                        Text(
-                                            text = supportWhatsapp,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column {
+                                            Text(
+                                                text = "WhatsApp सहायता",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                            Text(
+                                                text = supportWhatsapp,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
+                                    Text(
+                                        text = "संदेश भेजें",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
-                                Text(
-                                    text = "संदेश भेजें",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
                             }
-                        }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
 
                         // Email Support
                         Surface(
@@ -461,6 +463,11 @@ fun HelpSupportScreen(
                                     submitErrorMessage = "कृपया विषय और संदेश दोनों भरें।"
                                     return@Button
                                 }
+                                val authUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+                                if (authUid.isNullOrBlank()) {
+                                    submitErrorMessage = "सहायता टिकट भेजने के लिए कृपया पहले साइन इन करें (Please sign in to submit a support ticket)।"
+                                    return@Button
+                                }
                                 isSubmitting = true
                                 submitErrorMessage = null
                                 submitSuccessMessage = null
@@ -468,14 +475,13 @@ fun HelpSupportScreen(
                                 coroutineScope.launch {
                                     try {
                                         val db = FirestoreProvider.get(context)
-                                        val userId = userSession.getUserId()
                                         val userName = userSession.getUserName()
                                         val ticketData = hashMapOf(
-                                            "userId" to userId,
+                                            "userId" to authUid,
                                             "userName" to userName,
                                             "recipient" to "support@devbhasha.com",
-                                            "subject" to supportSubject,
-                                            "message" to supportMessage,
+                                            "subject" to supportSubject.trim(),
+                                            "message" to supportMessage.trim(),
                                             "status" to "pending",
                                             "createdAt" to FieldValue.serverTimestamp()
                                         )
@@ -501,7 +507,10 @@ fun HelpSupportScreen(
                                     }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("support_submit_button"),
                             enabled = !isSubmitting,
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(

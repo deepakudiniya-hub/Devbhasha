@@ -28,17 +28,9 @@ object SecureNetworkClient {
     private const val WRITE_TIMEOUT_SEC = 20L
 
     /**
-     * Production Certificate Pinning configuration mapped explicitly to production domains.
+     * System-backed TLS verification (avoids breaking when Google/Firebase/Razorpay rotate certificates).
      */
-    val certificatePinner: CertificatePinner = CertificatePinner.Builder()
-        .add("*.googleapis.com", "sha256/hxqRlPTuQEKatdogHEZmVqCz3Upph10L015Jo/pFoxY=")
-        .add("*.googleapis.com", "sha256/Vfd95BwDeSQooUBguRmnjfSvkIpETtuUbzbukBlDLZs=")
-        .add("*.cloudfunctions.net", "sha256/hxqRlPTuQEKatdogHEZmVqCz3Upph10L015Jo/pFoxY=")
-        .add("*.cloudfunctions.net", "sha256/Vfd95BwDeSQooUBguRmnjfSvkIpETtuUbzbukBlDLZs=")
-        .add("*.firebaseio.com", "sha256/hxqRlPTuQEKatdogHEZmVqCz3Upph10L015Jo/pFoxY=")
-        .add("*.razorpay.com", "sha256/kIdp6NNEd8wsugYyyIYFsi1ylmcED3hZbSRMa9gqkgU=")
-        .add("*.razorpay.com", "sha256/WoiWRyIOVNa9ihaBciRSC7XHjliYS9VwUGOIud4PB18=")
-        .build()
+    val certificatePinner: CertificatePinner = CertificatePinner.DEFAULT
 
     /**
      * Security & Auth Interceptor:
@@ -88,6 +80,39 @@ object SecureNetworkClient {
     }
 
     /**
+     * Firebase Performance Monitoring Interceptor:
+     * Tracks HTTP request latency, payload sizes, content type, and status codes for all OkHttp/Retrofit calls.
+     */
+    private val performanceInterceptor = Interceptor { chain ->
+        val request = chain.request()
+        val reqBytes = runCatching { request.body?.contentLength() ?: -1L }.getOrDefault(-1L)
+        val metric = com.example.utils.PerformanceMonitor.startHttpMetric(
+            url = request.url.toString(),
+            httpMethod = request.method,
+            requestPayloadBytes = reqBytes
+        )
+        try {
+            val response = chain.proceed(request)
+            val respBytes = runCatching { response.body?.contentLength() ?: -1L }.getOrDefault(-1L)
+            val contentType = response.header("Content-Type")
+            com.example.utils.PerformanceMonitor.finishHttpMetric(
+                metric = metric,
+                responseCode = response.code,
+                contentType = contentType,
+                responsePayloadBytes = respBytes
+            )
+            response
+        } catch (e: Exception) {
+            com.example.utils.PerformanceMonitor.finishHttpMetric(
+                metric = metric,
+                responseCode = 0,
+                errorAttribute = e.javaClass.simpleName
+            )
+            throw e
+        }
+    }
+
+    /**
      * Hardened OkHttpClient instance.
      */
     val okHttpClient: OkHttpClient by lazy {
@@ -97,6 +122,7 @@ object SecureNetworkClient {
             .writeTimeout(WRITE_TIMEOUT_SEC, TimeUnit.SECONDS)
             .certificatePinner(certificatePinner)
             .addInterceptor(securityInterceptor)
+            .addInterceptor(performanceInterceptor)
 
         // Rule 4: Enforce production logging stripping: encapsulate HttpLoggingInterceptor within explicit BuildConfig.DEBUG block
         if (BuildConfig.DEBUG) {

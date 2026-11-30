@@ -24,13 +24,27 @@ object UserManager {
             return
         }
 
-        val userMap = mapOf(
+        val trimmedName = userName.trim()
+        val isPlaceholderName = trimmedName.isBlank() ||
+            trimmedName.equals("Devotee", ignoreCase = true) ||
+            trimmedName.equals("Sadhak", ignoreCase = true) ||
+            trimmedName.equals("Guest", ignoreCase = true) ||
+            trimmedName == "अतिथि"
+
+        val userMap = mutableMapOf<String, Any>(
             "uid" to uid,
-            "userName" to userName,
-            "phoneNumber" to phoneNumber,
-            "email" to email,
             "lastUpdated" to com.google.firebase.Timestamp.now()
-        )
+        ).apply {
+            if (!isPlaceholderName) {
+                put("userName", trimmedName)
+            }
+            if (phoneNumber.isNotBlank()) {
+                put("phoneNumber", phoneNumber)
+            }
+            if (email.isNotBlank()) {
+                put("email", email)
+            }
+        }
 
         db.collection("users").document(uid)
             .set(userMap, SetOptions.merge())
@@ -63,13 +77,13 @@ object UserManager {
             Log.d(TAG, "Local session, skipping Firestore avatar update")
             return
         }
-
-        db.collection("users").document(uid)
+        val targetUid = currentAuthUser.uid
+        db.collection("users").document(targetUid)
             .update("avatarId", avatarId)
             .addOnSuccessListener { Log.d(TAG, "Avatar updated in Firestore: $avatarId") }
-            .addOnFailureListener { e ->
+            .addOnFailureListener {
                 // Fallback to set with merge if document doesn't exist yet
-                db.collection("users").document(uid)
+                db.collection("users").document(targetUid)
                     .set(mapOf("avatarId" to avatarId), SetOptions.merge())
             }
     }
@@ -187,36 +201,24 @@ object UserManager {
             return
         }
 
-        // 1. Delete Firestore user document
-        db.collection("users").document(uid)
-            .delete()
-            .addOnCompleteListener { firestoreTask ->
-                if (!firestoreTask.isSuccessful) {
-                    Log.w(TAG, "Firestore user doc deletion warning: ${firestoreTask.exception?.message}")
-                }
-
-                // 2. Try deleting Storage files if present
-                try {
-                    com.google.firebase.storage.FirebaseStorage.getInstance()
-                        .reference.child("users/$uid")
-                        .delete()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Storage files deletion ignored/skipped: ${e.message}")
-                }
-
-                // 3. Delete Firebase Auth user account
-                currentAuthUser.delete()
-                    .addOnSuccessListener {
-                        Log.d(TAG, "Firebase Auth account deleted successfully")
-                        onResult(true, null, false)
-                    }
-                    .addOnFailureListener { e ->
-                        Log.e(TAG, "Failed to delete Auth user: ${e.message}")
-                        val isReauthNeeded = e is com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException ||
-                                e.message?.contains("CREDENTIAL_TOO_OLD", ignoreCase = true) == true ||
-                                e.message?.contains("recent login", ignoreCase = true) == true
-                        onResult(false, e.message ?: "Account deletion failed", isReauthNeeded)
-                    }
+        val functions = com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1")
+        functions.getHttpsCallable("secureRequestAccountDeletion")
+            .call(mapOf("confirm" to "DELETE", "reason" to "User requested deletion from app"))
+            .addOnSuccessListener {
+                Log.d(TAG, "Server account deletion queued; signing out.")
+                FirebaseAuth.getInstance().signOut()
+                onResult(true, null, false)
+            }
+            .addOnFailureListener { e ->
+                Log.e(TAG, "Failed to request server account deletion: ${e.message}")
+                val ffe = e as? com.google.firebase.functions.FirebaseFunctionsException
+                val msg = e.message.orEmpty()
+                val isReauthNeeded = (ffe?.code == com.google.firebase.functions.FirebaseFunctionsException.Code.FAILED_PRECONDITION &&
+                        msg.contains("Verify your phone again", ignoreCase = true)) ||
+                        e is com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException ||
+                        msg.contains("CREDENTIAL_TOO_OLD", ignoreCase = true) ||
+                        msg.contains("recent login", ignoreCase = true)
+                onResult(false, e.localizedMessage ?: "Account deletion failed", isReauthNeeded)
             }
     }
 

@@ -36,6 +36,7 @@ import com.example.utils.FirestoreProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.functions.FirebaseFunctions
 import com.example.ui.theme.SaffronPrimary
 import com.example.ui.theme.SaffronContainer
 
@@ -163,7 +164,7 @@ fun PostConsultationReviewDialog(
                         onClick = onDismiss,
                         enabled = !isSubmitting,
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(48.dp)
                             .testTag("close_review_dialog_button")
                     ) {
                         Icon(
@@ -190,21 +191,17 @@ fun PostConsultationReviewDialog(
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(SaffronPrimary)
-                                .border(1.5.dp, Color(0xFFD4AF37), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (isHindi) sadhak.initialHi.ifBlank { "सा" } else sadhak.initialEn.ifBlank { "S" },
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
-                            )
-                        }
+                        SadhakAvatar(
+                            sadhak = sadhak,
+                            isHindi = isHindi,
+                            size = 46.dp,
+                            borderColor = Color(0xFFD4AF37),
+                            borderWidth = 1.5.dp,
+                            backgroundColor = SaffronPrimary,
+                            initialTextColor = Color.White,
+                            initialFontSize = 18.sp,
+                            showOnlineBadge = false
+                        )
 
                         Spacer(modifier = Modifier.width(12.dp))
 
@@ -216,7 +213,7 @@ fun PostConsultationReviewDialog(
                                 color = Color(0xFF1E293B)
                             )
                             Text(
-                                text = if (isHindi) sadhak.titleHi.ifBlank { "वैदिक ज्योतिषी" } else sadhak.titleEn.ifBlank { "Vedic Astrologer" },
+                                text = if (isHindi) sadhak.titleHi.ifBlank { "वैदिक Sadhak" } else sadhak.titleEn.ifBlank { "Vedic Sadhak" },
                                 fontSize = 12.sp,
                                 color = Color(0xFF64748B)
                             )
@@ -276,7 +273,7 @@ fun PostConsultationReviewDialog(
                                 selectedTags.clear()
                             },
                             modifier = Modifier
-                                .size(46.dp)
+                                .size(48.dp)
                                 .testTag("star_rating_$i")
                         ) {
                             Icon(
@@ -429,50 +426,79 @@ fun PostConsultationReviewDialog(
 
                     Button(
                         onClick = {
+                            val currentAuth = FirebaseAuth.getInstance().currentUser
+                            if (currentAuth == null || userId == "guest_explorer") {
+                                Toast.makeText(
+                                    context,
+                                    if (isHindi) "समीक्षा जमा करने के लिए कृपया लॉगिन करें।" else "Please sign in to submit a review.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                return@Button
+                            }
+                            if (consultationId.isBlank()) {
+                                Toast.makeText(
+                                    context,
+                                    if (isHindi) "सत्र आईडी उपलब्ध नहीं है।" else "Session ID is missing.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                return@Button
+                            }
                             isSubmitting = true
-                            val authUid = FirebaseAuth.getInstance().currentUser?.uid
-                            val effectiveUid = authUid ?: userId.ifBlank { "devotee_user" }
+                            val effectiveUid = currentAuth.uid
                             val effectiveAuthor = if (isAnonymous) {
                                 if (isHindi) "गुमनाम साधक" else "Anonymous Devotee"
                             } else {
                                 userName.ifBlank { "Devotee" }
                             }
 
-                            val payload = hashMapOf<String, Any>(
-                                "userId" to effectiveUid,
-                                "userName" to effectiveAuthor,
-                                "providerId" to sadhak.id,
-                                "sadhakName" to (if (isHindi) sadhak.nameHi else sadhak.nameEn),
-                                "sadhakTitle" to (if (isHindi) sadhak.titleHi else sadhak.titleEn),
+                            fun writeSecondaryHistoryRecords() {
+                                val verifiedUid = FirebaseAuth.getInstance().currentUser?.uid
+                                if (verifiedUid != effectiveUid || consultationId.isBlank()) return
+                                val db = FirestoreProvider.get(context)
+                                val historyPayload = hashMapOf<String, Any>(
+                                    "userId" to verifiedUid,
+                                    "userName" to effectiveAuthor,
+                                    "providerId" to sadhak.id,
+                                    "sadhakName" to (if (isHindi) sadhak.nameHi else sadhak.nameEn),
+                                    "sadhakTitle" to (if (isHindi) sadhak.titleHi else sadhak.titleEn),
+                                    "rating" to selectedRating,
+                                    "feedback" to reviewFeedbackText.trim(),
+                                    "tags" to selectedTags.toList(),
+                                    "type" to sessionType,
+                                    "consultationId" to consultationId,
+                                    "isAnonymous" to isAnonymous,
+                                    "durationSeconds" to durationSeconds,
+                                    "createdAt" to FieldValue.serverTimestamp(),
+                                    "status" to "COMPLETED"
+                                )
+                                db.collection("consultation_history").add(historyPayload)
+                                val updatePayload = mapOf(
+                                    "userId" to verifiedUid,
+                                    "providerId" to sadhak.id,
+                                    "rating" to selectedRating,
+                                    "feedback" to reviewFeedbackText.trim(),
+                                    "tags" to selectedTags.toList(),
+                                    "reviewedAt" to FieldValue.serverTimestamp(),
+                                    "hasReviewed" to true
+                                )
+                                db.collection("consultation_requests")
+                                    .document(consultationId)
+                                    .set(updatePayload, SetOptions.merge())
+                            }
+
+                            val callablePayload = hashMapOf<String, Any>(
+                                "sessionId" to consultationId,
                                 "rating" to selectedRating,
-                                "feedback" to reviewFeedbackText.trim(),
+                                "reviewText" to reviewFeedbackText.trim(),
                                 "tags" to selectedTags.toList(),
-                                "type" to sessionType,
-                                "consultationId" to consultationId,
-                                "isAnonymous" to isAnonymous,
-                                "durationSeconds" to durationSeconds,
-                                "createdAt" to FieldValue.serverTimestamp(),
-                                "status" to "COMPLETED"
+                                "isAnonymous" to isAnonymous
                             )
 
-                            val db = FirestoreProvider.get(context)
-                            db.collection("consultation_history")
-                                .add(payload)
+                            FirebaseFunctions.getInstance("us-central1")
+                                .getHttpsCallable("secureSubmitSessionReview")
+                                .call(callablePayload)
                                 .addOnSuccessListener {
-                                    // Also update session/request doc if consultationId is present
-                                    if (consultationId.isNotBlank()) {
-                                        val updatePayload = mapOf(
-                                            "rating" to selectedRating,
-                                            "feedback" to reviewFeedbackText.trim(),
-                                            "tags" to selectedTags.toList(),
-                                            "reviewedAt" to FieldValue.serverTimestamp(),
-                                            "hasReviewed" to true
-                                        )
-                                        db.collection("consultation_requests")
-                                            .document(consultationId)
-                                            .set(updatePayload, SetOptions.merge())
-                                    }
-
+                                    writeSecondaryHistoryRecords()
                                     isSubmitting = false
                                     Toast.makeText(
                                         context,
@@ -486,11 +512,10 @@ fun PostConsultationReviewDialog(
                                     isSubmitting = false
                                     Toast.makeText(
                                         context,
-                                        if (isHindi) "सहेजने में त्रुटि: ${err.localizedMessage}"
-                                        else "Failed to submit: ${err.localizedMessage}",
-                                        Toast.LENGTH_SHORT
+                                        if (isHindi) "समीक्षा जमा करने में त्रुटि: ${err.localizedMessage}"
+                                        else "Failed to submit review: ${err.localizedMessage}",
+                                        Toast.LENGTH_LONG
                                     ).show()
-                                    onSubmitSuccess()
                                 }
                         },
                         modifier = Modifier

@@ -12,6 +12,7 @@ object AgoraVoiceManager {
 
     var rtcEngine: RtcEngine? = null
         private set
+    private var activeAppId: String? = null
     var isSimulationMode = true
         private set
 
@@ -27,14 +28,18 @@ object AgoraVoiceManager {
         // App ID comes from the server (or config), never hardcoded in logic.
         val appId = serverAppId?.takeIf { it.isNotBlank() } ?: BuildConfig.AGORA_APP_ID
 
-        if (!appId.trim().matches(Regex("^[0-9a-fA-F]{32}$"))) {
+        val normalizedAppId = appId.trim()
+        if (!normalizedAppId.matches(Regex("^[0-9a-fA-F]{32}$"))) {
             Log.w(TAG, "Invalid Agora App ID — simulation mode")
             isSimulationMode = true
             return false
         }
-        if (rtcEngine != null) return true
+        if (rtcEngine != null && activeAppId == normalizedAppId) return true
+        if (rtcEngine != null) {
+            destroy()
+        }
         return try {
-            rtcEngine = RtcEngine.create(context, appId.trim(), object : IRtcEngineEventHandler() {
+            rtcEngine = RtcEngine.create(context.applicationContext, normalizedAppId, object : IRtcEngineEventHandler() {
                 override fun onJoinChannelSuccess(channel: String?, uid: Int, elapsed: Int) {
                     onJoined?.invoke()
                 }
@@ -45,6 +50,7 @@ object AgoraVoiceManager {
                     onRemoteLeft?.invoke()
                 }
             })
+            activeAppId = normalizedAppId
             rtcEngine?.setChannelProfile(Constants.CHANNEL_PROFILE_COMMUNICATION)
             isSimulationMode = false
             true
@@ -72,7 +78,24 @@ object AgoraVoiceManager {
     }
 
     fun leave() {
-        try { rtcEngine?.leaveChannel() } catch (e: Exception) { }
+        try {
+            rtcEngine?.leaveChannel()
+        } catch (e: Exception) {
+            Log.w(TAG, "Agora leaveChannel error: ${e.message}")
+        } finally {
+            destroy()
+        }
+    }
+
+    fun destroy() {
+        try {
+            RtcEngine.destroy()
+        } catch (e: Exception) {
+            Log.w(TAG, "Agora destroy error: ${e.message}")
+        } finally {
+            rtcEngine = null
+            activeAppId = null
+        }
     }
 
     fun setMuted(muted: Boolean) {

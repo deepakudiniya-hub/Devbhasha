@@ -9,24 +9,12 @@
  */
 
 const admin = require("firebase-admin");
-const fs = require("fs");
-const path = require("path");
-
-let dbId = process.env.FIRESTORE_DB_ID || "ai-studio-android-devbhash-c2b59e88-80f5-4209-81ce-859c3cb917d9";
-try {
-  const envPath = path.join(__dirname, "..", ".env");
-  if (fs.existsSync(envPath)) {
-    const env = fs.readFileSync(envPath, "utf8");
-    const match = env.match(/FIRESTORE_DB_ID=(.+)/);
-    if (match) dbId = match[1].trim();
-  }
-} catch (e) {
-  // Use default
-}
+const { getFirestore } = require("firebase-admin/firestore");
+const dbId = require("../backend-config").database;
 
 console.log(`Connecting to Firestore database: ${dbId}`);
 if (!admin.apps.length) admin.initializeApp();
-const db = !dbId || dbId === "(default)" ? admin.firestore() : admin.firestore(dbId);
+const db = getFirestore(dbId);
 
 const args = process.argv.slice(2);
 const isDryRun = args.includes("--dry-run");

@@ -47,6 +47,7 @@ googleid = "1.1.1"
 razorpay = "1.6.38"
 kotlinxSerializationJson = "1.8.0"
 facebookLogin = "18.3.0"
+lottieCompose = "6.7.1"
 
 playIntegrity = "1.4.0"
 
@@ -114,8 +115,11 @@ firebase-ai = { group = "com.google.firebase", name = "firebase-ai" }
 firebase-functions = { group = "com.google.firebase", name = "firebase-functions" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
 firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
+firebase-config = { group = "com.google.firebase", name = "firebase-config" }
+firebase-perf = { group = "com.google.firebase", name = "firebase-perf" }
 firebase-storage = { group = "com.google.firebase", name = "firebase-storage" }
 facebook-login = { group = "com.facebook.android", name = "facebook-login", version.ref = "facebookLogin" }
+lottie-compose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottieCompose" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

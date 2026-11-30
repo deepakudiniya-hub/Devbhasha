@@ -56,12 +56,14 @@ import com.example.ui.models.ALL_AVATAR_OPTIONS
 import com.example.ui.models.getAvatarById
 import com.example.ui.theme.*
 import com.example.ui.components.DevLogoIcon
-import com.example.ui.components.DevWatermarkLogo
+import com.example.utils.FirestoreProvider
 import com.example.utils.HapticFeedbackHelper
+import com.example.utils.UserManager
 import com.example.utils.UserSession
 import com.example.utils.WalletRepository
 import com.example.utils.DisclaimerContent
 import com.example.utils.MyFirebaseMessagingService
+import com.google.firebase.auth.FirebaseAuth
 
 data class VedicMantraItem(
     val id: String,
@@ -124,39 +126,63 @@ fun SettingsScreen(
     onBackClick: (() -> Unit)? = null,
     onLogoutClick: (() -> Unit)? = null,
     onOpenHelpSupport: (() -> Unit)? = null,
+    onNavigateToLegal: (() -> Unit)? = null,
     isDarkTheme: Boolean = false,
     onThemeToggle: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val userSession = remember { UserSession(context) }
-    val effectiveUserId = userId.ifBlank { userSession.getUserId().ifBlank { "user_live" } }
+    val currentAuthUser = remember { FirebaseAuth.getInstance().currentUser }
+    val effectiveUserId = userId.ifBlank { currentAuthUser?.uid ?: userSession.getUserId() }
 
-    val initialSanitizedName = if (userNameInitial.isNotBlank() && userNameInitial != "Sadhak") userNameInitial else userSession.getUserName()
-    val initialSanitizedPhone = userSession.getPhoneNumber()
+    val initialSanitizedName = remember(userNameInitial) {
+        val candidate = if (userNameInitial.isNotBlank() &&
+            !userNameInitial.equals("Sadhak", ignoreCase = true) &&
+            !userNameInitial.equals("Devotee", ignoreCase = true)
+        ) {
+            userNameInitial
+        } else {
+            userSession.getUserName()
+        }
+        if (candidate.equals("Devotee", ignoreCase = true) || candidate.equals("Sadhak", ignoreCase = true)) {
+            ""
+        } else {
+            candidate
+        }
+    }
+    val initialSanitizedPhone = remember {
+        userSession.getPhoneNumber().ifBlank { currentAuthUser?.phoneNumber.orEmpty() }
+    }
 
     val haptic = LocalHapticFeedback.current
 
-    // User State
-    var userName by remember { mutableStateOf(initialSanitizedName.ifBlank { "राधिका शर्मा" }) }
+    // User State (hydrated from real Firestore users/{uid})
+    var userName by remember { mutableStateOf(initialSanitizedName) }
     var phone by remember { mutableStateOf(initialSanitizedPhone) }
-    var email by remember { mutableStateOf("support@devbhasha.com") }
-    var dob by remember { mutableStateOf(userSession.getBirthDate().ifBlank { "14 अगस्त 1996" }) }
-    var birthTime by remember { mutableStateOf(userSession.getBirthTime().ifBlank { "06:42 AM" }) }
-    var birthPlace by remember { mutableStateOf(userSession.getBirthPlace().ifBlank { "वाराणसी, उत्तर प्रदेश" }) }
-    var gender by remember { mutableStateOf("स्त्री") }
-    var gotra by remember { mutableStateOf(userSession.getGotra().ifBlank { "कश्यप" }) }
+    var email by remember { mutableStateOf(currentAuthUser?.email.orEmpty()) }
+    var dob by remember { mutableStateOf(userSession.getBirthDate()) }
+    var birthTime by remember { mutableStateOf(userSession.getBirthTime()) }
+    var birthPlace by remember { mutableStateOf(userSession.getBirthPlace()) }
+    var gender by remember { mutableStateOf("") }
+    var gotra by remember { mutableStateOf(userSession.getGotra()) }
     var avatarId by remember { mutableStateOf(userSession.getAvatarId()) }
-    var savedMantraIds by remember { mutableStateOf(setOf("mantra_mahamrityunjaya", "mantra_gayatri")) }
+    var savedMantraIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-    var isVerifiedSadhak by remember { mutableStateOf(true) }
+    var isVerifiedSadhak by remember { mutableStateOf(false) }
+
+    // Consultations state (hydrated from real Firestore consultation_requests)
+    var userQuestions by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    var isLoadingQuestions by remember { mutableStateOf(false) }
 
     DisposableEffect(effectiveUserId) {
-        val currentAuth = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        val currentAuth = FirebaseAuth.getInstance().currentUser
         if (effectiveUserId.isBlank() || effectiveUserId == "guest_explorer" || currentAuth == null || currentAuth.uid != effectiveUserId) {
+            isLoadingQuestions = false
+            userQuestions = emptyList()
             return@DisposableEffect onDispose { }
         }
-        val db = com.example.utils.FirestoreProvider.get(context)
+        val db = FirestoreProvider.get(context)
         val userReg = db.collection("users").document(effectiveUserId)
             .addSnapshotListener { snap, err ->
                 if (err != null) {
@@ -165,12 +191,20 @@ fun SettingsScreen(
                 }
                 if (snap != null && snap.exists()) {
                     val data = snap.data ?: emptyMap()
-                    data["userName"]?.toString()?.takeIf { it.isNotBlank() }?.let { userName = it }
-                    data["birthDate"]?.toString()?.takeIf { it.isNotBlank() }?.let { dob = it }
+                    (data["userName"]?.toString() ?: data["name"]?.toString())
+                        ?.takeIf { it.isNotBlank() }?.let { userName = it }
+                    (data["phoneNumber"]?.toString() ?: data["phone"]?.toString())
+                        ?.takeIf { it.isNotBlank() }?.let { phone = it }
+                    data["email"]?.toString()?.takeIf { it.isNotBlank() }?.let { email = it }
+                    (data["birthDate"]?.toString() ?: data["dob"]?.toString())
+                        ?.takeIf { it.isNotBlank() }?.let { dob = it }
                     data["birthTime"]?.toString()?.takeIf { it.isNotBlank() }?.let { birthTime = it }
                     data["birthPlace"]?.toString()?.takeIf { it.isNotBlank() }?.let { birthPlace = it }
                     data["gotra"]?.toString()?.takeIf { it.isNotBlank() }?.let { gotra = it }
                     data["gender"]?.toString()?.takeIf { it.isNotBlank() }?.let { gender = it }
+                    data["avatarId"]?.toString()?.takeIf { it.isNotBlank() }?.let { avatarId = it }
+                    (data["savedMantraIds"] as? List<*>)?.mapNotNull { it?.toString() }?.toSet()
+                        ?.let { savedMantraIds = it }
                 }
             }
 
@@ -181,37 +215,57 @@ fun SettingsScreen(
                     return@addSnapshotListener
                 }
                 if (snap != null && snap.exists()) {
-                    val verified = snap.getBoolean("isVerified") ?: true
-                    val status = snap.getString("status") ?: "APPROVED"
+                    val verified = snap.getBoolean("isVerified") ?: false
+                    val status = snap.getString("status") ?: ""
                     isVerifiedSadhak = verified && status == "APPROVED"
                 } else {
-                    isVerifiedSadhak = true
+                    isVerifiedSadhak = false
+                }
+            }
+
+        isLoadingQuestions = true
+        val questionsReg = db.collection("consultation_requests")
+            .whereEqualTo("userId", effectiveUserId)
+            .limit(20)
+            .addSnapshotListener { snap, err ->
+                isLoadingQuestions = false
+                if (err != null) {
+                    android.util.Log.w("SettingsScreen", "Consultation requests listener error: ${err.message}")
+                    return@addSnapshotListener
+                }
+                if (snap != null) {
+                    val itemsList = snap.documents
+                        .sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }
+                        .map { doc ->
+                            val data = doc.data ?: emptyMap()
+                            mapOf(
+                                "id" to doc.id,
+                                "questionText" to (data["questionText"]?.toString()
+                                    ?: data["dreamText"]?.toString()
+                                    ?: data["topic"]?.toString()
+                                    ?: ""),
+                                "sadhakName" to (data["sadhakName"]?.toString()
+                                    ?: data["providerName"]?.toString()
+                                    ?: ""),
+                                "status" to (data["status"]?.toString() ?: "Pending"),
+                                "providerAnswer" to (data["providerAnswer"]?.toString()
+                                    ?: data["answer"]?.toString()
+                                    ?: ""),
+                                "type" to (data["type"]?.toString() ?: "consultation")
+                            )
+                        }
+                    userQuestions = itemsList
                 }
             }
 
         onDispose {
             userReg.remove()
             sadhakReg.remove()
+            questionsReg.remove()
         }
     }
 
-    // Consultations state
-    val initialQuestions = remember {
-        listOf<Map<String, Any>>(
-            mapOf(
-                "questionText" to "सपने में शिवलिंग पर जल चढ़ाना",
-                "sadhakName" to "पं. देवव्रत शास्त्री",
-                "status" to "Answered",
-                "providerAnswer" to "यह अत्यंत शुभ स्वप्न है। आपके रुके कार्य पूर्ण होंगे।",
-                "type" to "dream"
-            )
-        )
-    }
-    var userQuestions by remember { mutableStateOf<List<Map<String, Any>>>(initialQuestions) }
-    var isLoadingQuestions by remember { mutableStateOf(false) }
-
     // UI Dialog States
-    var showAvatarPickerDialog by remember { mutableStateOf(false) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
@@ -243,17 +297,23 @@ fun SettingsScreen(
     var showDeleteAccountConfirm2Dialog by remember { mutableStateOf(false) }
     var showReauthRequiredDialog by remember { mutableStateOf(false) }
 
+    var isDeletingAccount by remember { mutableStateOf(false) }
+    var deleteErrorMessage by remember { mutableStateOf<String?>(null) }
+    var isWithdrawingConsent by remember { mutableStateOf(false) }
+    var isSavingProfile by remember { mutableStateOf(false) }
+
     var dailyNotificationsEnabled by remember { mutableStateOf(true) }
 
-    val currentAvatar = remember(avatarId) { getAvatarById(avatarId) }
-    val sadhakAvatarsList = remember { ALL_AVATAR_OPTIONS.filter { it.packageId == "sadhaks" } }
+    val isProfileIncomplete = userName.isBlank() || phone.isBlank()
 
-    val isProfileIncomplete = phone.isBlank()
+    androidx.activity.compose.BackHandler(enabled = onBackClick != null) {
+        onBackClick?.invoke()
+    }
 
     Scaffold(
         topBar = {
             Surface(
-                color = Color.White,
+                color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 2.dp
             ) {
                 Row(
@@ -265,12 +325,14 @@ fun SettingsScreen(
                     if (onBackClick != null) {
                         IconButton(
                             onClick = onBackClick,
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("settings_back_button")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Back",
-                                tint = SaffronDeep
+                                tint = if (isDarkTheme) MaterialTheme.colorScheme.primary else SaffronDeep
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -279,12 +341,12 @@ fun SettingsScreen(
                         text = "सेटिंग्स एवं नियंत्रण (Settings)",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
         },
-        containerColor = Color(0xFFFAF8F5)
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         LazyColumn(
             modifier = modifier
@@ -302,8 +364,8 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .testTag("add_details_banner"),
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.2.dp, Color(0xFFE9DB97))
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Row(
                             modifier = Modifier
@@ -315,7 +377,7 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFFAF6EA)),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -339,7 +401,7 @@ fun SettingsScreen(
                                 Text(
                                     text = "सटीक कुंडली विचार, वैदिक परामर्श कॉल व अनुष्ठान हेतु अपना नाम व फ़ोन नंबर दर्ज करें।",
                                     fontSize = 11.5.sp,
-                                    color = Color(0xFF64748B),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 16.sp
                                 )
                             }
@@ -350,7 +412,8 @@ fun SettingsScreen(
                                 onClick = { showEditProfileDialog = true },
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             ) {
                                 Text(
                                     text = "जोड़ें (+)",
@@ -371,8 +434,8 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .testTag("consultation_history_card"),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFFAF6EA)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -381,12 +444,15 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFFFAF6EA)),
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -402,12 +468,12 @@ fun SettingsScreen(
                                         text = "परामर्श इतिहास (Consultation History)",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = TextDark
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "पूछे गए प्रश्न, समाधान व मार्गदर्शन",
                                         fontSize = 11.5.sp,
-                                        color = TextMuted
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -429,7 +495,7 @@ fun SettingsScreen(
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = Color(0xFFF8FAFC))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(modifier = Modifier.height(12.dp))
 
                         if (isLoadingQuestions) {
@@ -449,7 +515,7 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFFFAFAFA))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                     .padding(vertical = 20.dp, horizontal = 16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
@@ -464,13 +530,13 @@ fun SettingsScreen(
                                     text = "अभी कोई परामर्श इतिहास उपलब्ध नहीं है",
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF475569)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "कुंडली, गृह दोष, विवाह या करियर संबंधी प्रश्नों के लिए हमारे वैदिक Sadhakों से संपर्क करें।",
+                                    text = "कुंडली, गृह दोष, विवाह या करियर संबंधी प्रश्नों के लिए हमारे वैदिक साधकों से संपर्क करें।",
                                     fontSize = 12.sp,
-                                    color = Color(0xFF94A3B8),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                     lineHeight = 16.sp
                                 )
@@ -486,10 +552,22 @@ fun SettingsScreen(
 
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = if (isAnswered) Color(0xFFF0FDF4) else Color(0xFFFAF6EA),
+                                        color = if (isDarkTheme) {
+                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                        } else if (isAnswered) {
+                                            Color(0xFFF0FDF4)
+                                        } else {
+                                            Color(0xFFFAF6EA)
+                                        },
                                         border = BorderStroke(
                                             1.dp,
-                                            if (isAnswered) Color(0xFFBBF7D0) else Color(0xFFE9DB97)
+                                            if (isDarkTheme) {
+                                                MaterialTheme.colorScheme.outlineVariant
+                                            } else if (isAnswered) {
+                                                Color(0xFFBBF7D0)
+                                            } else {
+                                                Color(0xFFE9DB97)
+                                            }
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -516,7 +594,7 @@ fun SettingsScreen(
                                                         text = questionText.ifBlank { "वैदिक परामर्श प्रश्न" },
                                                         fontSize = 13.sp,
                                                         fontWeight = FontWeight.SemiBold,
-                                                        color = TextDark,
+                                                        color = MaterialTheme.colorScheme.onSurface,
                                                         maxLines = if (isExpanded) 10 else 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -530,7 +608,7 @@ fun SettingsScreen(
                                                         text = if (isAnswered) "समाधान प्राप्त" else "प्रतीक्षारत",
                                                         fontSize = 10.5.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = if (isAnswered) GreenPrimary else SaffronPrimary,
+                                                        color = if (isAnswered) GreenPrimary else SaffronDeep,
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                     )
                                                 }
@@ -538,10 +616,10 @@ fun SettingsScreen(
 
                                             if (isExpanded && answer.isNotBlank()) {
                                                 Spacer(modifier = Modifier.height(8.dp))
-                                                HorizontalDivider(color = Color(0xFFDCFCE7))
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                                 Spacer(modifier = Modifier.height(8.dp))
                                                 Text(
-                                                    text = "Sadhak का समाधान:",
+                                                    text = "साधक का समाधान:",
                                                     fontSize = 11.5.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = GreenPrimary
@@ -550,7 +628,7 @@ fun SettingsScreen(
                                                 Text(
                                                     text = answer,
                                                     fontSize = 12.5.sp,
-                                                    color = Color(0xFF166534),
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     lineHeight = 17.sp
                                                 )
                                             }
@@ -570,8 +648,8 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .testTag("saved_mantras_card"),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFFAF6EA)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -585,14 +663,14 @@ fun SettingsScreen(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFFFAF6EA)),
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.MenuBook,
                                         contentDescription = null,
                                         modifier = Modifier.size(20.dp),
-                                        tint = PrimaryPeacock
+                                        tint = MaterialTheme.colorScheme.tertiary
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(10.dp))
@@ -601,19 +679,19 @@ fun SettingsScreen(
                                         text = "संग्रहीत मंत्र एवं नित्य पाठ (Saved Mantras)",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = TextDark
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "नित्य जाप व साधना हेतु पावन वैदिक मंत्र",
                                         fontSize = 11.5.sp,
-                                        color = TextMuted
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = Color(0xFFF8FAFC))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -623,10 +701,10 @@ fun SettingsScreen(
 
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
-                                    color = if (isSaved) Color(0xFFFFFDF8) else Color(0xFFFAFAFA),
+                                    color = if (isSaved) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isSaved) Color(0xFFFAF6EA) else Color(0xFFE2E8F0)
+                                        MaterialTheme.colorScheme.outlineVariant
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -646,7 +724,7 @@ fun SettingsScreen(
                                                     imageVector = Icons.Outlined.AutoAwesome,
                                                     contentDescription = null,
                                                     modifier = Modifier.size(20.dp),
-                                                    tint = SaffronDeep
+                                                    tint = MaterialTheme.colorScheme.primary
                                                 )
                                                 Spacer(modifier = Modifier.width(10.dp))
                                                 Column {
@@ -654,12 +732,12 @@ fun SettingsScreen(
                                                         text = mantra.titleHi,
                                                         fontSize = 13.5.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = if (isSaved) SaffronDeep else TextDark
+                                                        color = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                                     )
                                                     Text(
                                                         text = mantra.deityHi,
                                                         fontSize = 11.sp,
-                                                        color = Color(0xFF64748B)
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
                                             }
@@ -678,12 +756,12 @@ fun SettingsScreen(
                                                         Toast.LENGTH_SHORT
                                                     ).show()
                                                 },
-                                                modifier = Modifier.size(32.dp)
+                                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                                                     contentDescription = "Save Mantra",
-                                                    tint = if (isSaved) SaffronPrimary else Color(0xFF94A3B8),
+                                                    tint = if (isSaved) SaffronPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                             }
@@ -699,14 +777,14 @@ fun SettingsScreen(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .clip(RoundedCornerShape(8.dp))
-                                                        .background(Color(0xFFFAF6EA))
+                                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                                         .padding(10.dp)
                                                 ) {
                                                     Text(
                                                         text = mantra.shloka,
                                                         fontSize = 12.5.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = SaffronDeep,
+                                                        color = MaterialTheme.colorScheme.primary,
                                                         lineHeight = 18.sp,
                                                         textAlign = TextAlign.Center,
                                                         modifier = Modifier.fillMaxWidth()
@@ -717,7 +795,7 @@ fun SettingsScreen(
                                                 Text(
                                                     text = "सरल अर्थ: ${mantra.meaningHi}",
                                                     fontSize = 11.5.sp,
-                                                    color = Color(0xFF475569),
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     lineHeight = 16.sp
                                                 )
                                                 Spacer(modifier = Modifier.height(4.dp))
@@ -730,10 +808,14 @@ fun SettingsScreen(
                                                         text = "साधना लाभ: ${mantra.benefitHi}",
                                                         fontSize = 11.sp,
                                                         fontWeight = FontWeight.SemiBold,
-                                                        color = GreenPrimary,
+                                                        color = if (isDarkTheme) MaterialTheme.colorScheme.tertiary else GreenPrimary,
                                                         modifier = Modifier.weight(1f)
                                                     )
-                                                    DevWatermarkLogo()
+                                                    DevLogoIcon(
+                                                        size = 22.dp,
+                                                        elevation = 0.dp,
+                                                        showGlow = false
+                                                    )
                                                 }
                                             }
                                         }
@@ -752,8 +834,8 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .testTag("settings_support_card"),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFFAF6EA)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -769,24 +851,25 @@ fun SettingsScreen(
                                     text = "सेटिंग्स एवं सहायता (Settings & Support)",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = TextDark
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "ऐप प्राथमिकताएं, गोपनीयता एवं संपर्क",
                                     fontSize = 11.5.sp,
-                                    color = TextMuted
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = Color(0xFFF8FAFC))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(modifier = Modifier.height(6.dp))
 
                         // Theme Mode
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -807,12 +890,12 @@ fun SettingsScreen(
                                         text = "डार्क मोड / लाइट मोड (Theme Mode)",
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = TextDark
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = if (isDarkTheme) "वर्तमान में डार्क मोड सक्रिय है" else "वर्तमान में लाइट मोड सक्रिय है",
                                         fontSize = 11.sp,
-                                        color = TextMuted
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -833,12 +916,13 @@ fun SettingsScreen(
                             )
                         }
 
-                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         // Daily Notifications
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -859,12 +943,12 @@ fun SettingsScreen(
                                         text = "दैनिक पंचांग व शुभ मुहूर्त सूचनाएं",
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = TextDark
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "प्रातःकाल शुभ चौघड़िया व राहुकाल अलर्ट",
                                         fontSize = 11.sp,
-                                        color = TextMuted
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -885,20 +969,19 @@ fun SettingsScreen(
                             )
                         }
 
-
-
-                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         // Help Support
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable { showSupportDialog = true }
                                 .padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                                     contentDescription = null,
@@ -908,38 +991,39 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "Sadhak सहायता एवं समाधान केंद्र",
+                                        text = "साधक सहायता एवं समाधान केंद्र",
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = TextDark
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "कॉल / चैट सहायता एवं प्रश्न निवारण",
                                         fontSize = 11.sp,
-                                        color = TextMuted
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                             Icon(
                                 imageVector = Icons.Filled.ChevronRight,
                                 contentDescription = null,
-                                tint = Color(0xFF94A3B8),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
 
-                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         // Terms & Privacy
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable { showTermsDialog = true }
                                 .padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                 Icon(
                                     imageVector = Icons.Outlined.Security,
                                     contentDescription = null,
@@ -952,35 +1036,36 @@ fun SettingsScreen(
                                         text = "नियम, शर्तें एवं गोपनीयता नीति",
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = TextDark
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "Sadhak गोपनीयता एवं सात्विक सेवा नियम",
+                                        text = "साधक गोपनीयता एवं सात्विक सेवा नियम",
                                         fontSize = 11.sp,
-                                        color = TextMuted
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                             Icon(
                                 imageVector = Icons.Filled.ChevronRight,
                                 contentDescription = null,
-                                tint = Color(0xFF94A3B8),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
 
-                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         // Help FAQ
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable { onOpenHelpSupport?.invoke() }
                                 .padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                 Icon(
                                     imageVector = Icons.Default.Help,
                                     contentDescription = null,
@@ -993,19 +1078,19 @@ fun SettingsScreen(
                                         text = "सहायता, समर्थन और डेटा FAQ",
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = TextDark
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "support@devbhasha.com और सुरक्षा FAQ",
                                         fontSize = 11.sp,
-                                        color = TextMuted
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                             Icon(
                                 imageVector = Icons.Filled.ChevronRight,
                                 contentDescription = null,
-                                tint = Color(0xFF94A3B8),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -1020,8 +1105,8 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .testTag("dpdp_privacy_card"),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFFAF6EA)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -1038,24 +1123,25 @@ fun SettingsScreen(
                                     text = "डेटा अधिकार एवं गोपनीयता (DPDP Act)",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = TextDark
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "आपकी सहमति, संग्रहीत डेटा व गोपनीयता अधिकार",
                                     fontSize = 11.5.sp,
-                                    color = TextMuted
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(modifier = Modifier.height(4.dp))
 
                         // Privacy Policy
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable { showPrivacyPolicyDialog = true }
                                 .padding(vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1068,18 +1154,19 @@ fun SettingsScreen(
                                     text = "गोपनीयता नीति (Privacy Policy)",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = TextDark
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         }
 
-                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         // Disclaimer / अस्वीकरण
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable { showDisclaimerDialog = true }
                                 .padding(vertical = 10.dp)
                                 .testTag("settings_disclaimer_row"),
@@ -1093,18 +1180,19 @@ fun SettingsScreen(
                                     text = "Disclaimer / अस्वीकरण",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = TextDark
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         }
 
-                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         // Mera Data
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable { showMeraDataDialog = true }
                                 .padding(vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1117,118 +1205,135 @@ fun SettingsScreen(
                                     text = "मेरा डेटा (My Personal Data)",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = TextDark
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         }
 
-                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         // Withdraw Consent
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable { showWithdrawConsentDialog = true }
                                 .padding(vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Undo, contentDescription = null, tint = Color(0xFFB3261E), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Undo, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = "सहमति वापस लें (Withdraw Consent)",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFFB3261E)
+                                    color = MaterialTheme.colorScheme.error
                                 )
                             }
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         }
 
-                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         // Account Delete
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable { showDeleteAccountConfirm1Dialog = true }
                                 .padding(vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = "खाता हटाएं (Delete Account)",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFDC2626)
+                                    color = MaterialTheme.colorScheme.error
                                 )
                             }
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
             }
 
-            // Legal Section (from app_config/settings)
-            if (privacyUrl.isNotBlank() || termsUrl.isNotBlank() || refundUrl.isNotBlank() || grievanceUrl.isNotBlank()) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, Color(0xFFF1F5F9))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Legal (कानूनी नीतियां)",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextDark
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
+            // Legal Section (always visible with fallback URLs + in-app legal fallback)
+            item {
+                val resolvedPrivacyUrl = privacyUrl.ifBlank { "https://devbhasha.com/privacy/" }
+                val resolvedTermsUrl = termsUrl.ifBlank { "https://devbhasha.com/terms/" }
+                val resolvedRefundUrl = refundUrl.ifBlank { "https://devbhasha.com/refund-policy/" }
+                val resolvedGrievanceUrl = grievanceUrl.ifBlank { "https://devbhasha.com/grievance/" }
 
-                            val legalItems = listOf(
-                                "Privacy Policy" to privacyUrl,
-                                "Terms of Use" to termsUrl,
-                                "Refund Policy" to refundUrl,
-                                "Grievance Officer" to grievanceUrl
-                            ).filter { it.second.isNotBlank() }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("legal_section_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Legal (कानूनी नीतियां)",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                            legalItems.forEachIndexed { index, (label, url) ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            try {
-                                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
-                                                context.startActivity(intent)
-                                            } catch (_: Exception) {}
+                        val legalItems = listOf(
+                            "Privacy Policy" to resolvedPrivacyUrl,
+                            "Terms of Use" to resolvedTermsUrl,
+                            "Refund Policy" to resolvedRefundUrl,
+                            "Grievance Officer" to resolvedGrievanceUrl
+                        )
+
+                        legalItems.forEachIndexed { index, (label, url) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable {
+                                        try {
+                                            val intent = android.content.Intent(
+                                                android.content.Intent.ACTION_VIEW,
+                                                android.net.Uri.parse(url)
+                                            )
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {
+                                            if (onNavigateToLegal != null) {
+                                                onNavigateToLegal()
+                                            } else {
+                                                showPrivacyPolicyDialog = true
+                                            }
                                         }
-                                        .padding(vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = TextDark
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Filled.ChevronRight,
-                                        contentDescription = null,
-                                        tint = Color(0xFF94A3B8),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                if (index < legalItems.size - 1) {
-                                    HorizontalDivider(color = Color(0xFFF8FAFC))
-                                }
+                                    }
+                                    .padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            if (index < legalItems.size - 1) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                         }
                     }
@@ -1282,6 +1387,540 @@ fun SettingsScreen(
                     }
                 )
             }
+        }
+
+        // 1. Delete Account Confirmation Step 1
+        if (showDeleteAccountConfirm1Dialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteAccountConfirm1Dialog = false },
+                title = {
+                    Text(
+                        text = "खाता हटाने की पुष्टि करें (Delete Account)",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "क्या आप वाकई अपना Devbhasha खाता हटाना चाहते हैं? आपकी प्रोफ़ाइल, जन्म विवरण और सक्रिय प्राथमिकताएं हटा दी जाएंगी। कृपया जारी रखने से पहले सुनिश्चित करें कि आपका कोई सक्रिय सत्र शेष नहीं है।"
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showDeleteAccountConfirm1Dialog = false
+                            deleteErrorMessage = null
+                            showDeleteAccountConfirm2Dialog = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                        modifier = Modifier.testTag("delete_confirm1_continue_button")
+                    ) {
+                        Text("आगे बढ़ें (Continue)", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showDeleteAccountConfirm1Dialog = false },
+                        modifier = Modifier.testTag("delete_confirm1_cancel_button")
+                    ) {
+                        Text("रद्द करें (Cancel)")
+                    }
+                }
+            )
+        }
+
+        // 2. Delete Account Confirmation Step 2 (Final Irreversible Action)
+        if (showDeleteAccountConfirm2Dialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!isDeletingAccount) showDeleteAccountConfirm2Dialog = false
+                },
+                title = {
+                    Text(
+                        text = "अंतिम चेतावनी — खाता स्थायी रूप से हटाएं",
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFDC2626)
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "यह कार्रवाई पूर्ववत नहीं की जा सकती (Permanent & Irreversible)। आपका खाता, व्यक्तिगत डेटा और सहेजी गई जानकारी स्थायी रूप से हटा दी जाएगी।"
+                        )
+                        if (isDeletingAccount) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(top = 6.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color(0xFFDC2626),
+                                    strokeWidth = 2.dp
+                                )
+                                Text("खाता हटाने का अनुरोध भेजा जा रहा है...", fontSize = 13.sp)
+                            }
+                        }
+                        deleteErrorMessage?.let { errMsg ->
+                            Text(
+                                text = errMsg,
+                                color = Color(0xFFDC2626),
+                                fontSize = 12.5.sp
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !isDeletingAccount,
+                        onClick = {
+                            isDeletingAccount = true
+                            deleteErrorMessage = null
+                            UserManager.deleteAccountAndData(effectiveUserId) { success, errorMsg, requiresReauth ->
+                                isDeletingAccount = false
+                                if (success) {
+                                    showDeleteAccountConfirm2Dialog = false
+                                    userSession.clearSession()
+                                    Toast.makeText(
+                                        context,
+                                        "आपका खाता स्थायी रूप से हटाने हेतु दर्ज हो गया है।",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    onLogoutClick?.invoke()
+                                } else if (requiresReauth) {
+                                    showDeleteAccountConfirm2Dialog = false
+                                    showReauthRequiredDialog = true
+                                } else {
+                                    deleteErrorMessage = errorMsg ?: "खाता हटाने में समस्या आई। कृपया पुनः प्रयास करें।"
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                        modifier = Modifier.testTag("delete_confirm2_button")
+                    ) {
+                        Text("स्थायी रूप से हटाएं (Delete)", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !isDeletingAccount,
+                        onClick = { showDeleteAccountConfirm2Dialog = false },
+                        modifier = Modifier.testTag("delete_confirm2_cancel_button")
+                    ) {
+                        Text("रद्द करें (Cancel)")
+                    }
+                }
+            )
+        }
+
+        // 3. Re-authentication Required Dialog (when auth_time > 5 minutes)
+        if (showReauthRequiredDialog) {
+            AlertDialog(
+                onDismissRequest = { showReauthRequiredDialog = false },
+                title = {
+                    Text(
+                        text = "पुनः सत्यापन आवश्यक (Re-authentication Required)",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "सुरक्षा कारणों से खाता हटाने के लिए पिछले 5 मिनट के भीतर लॉगिन सत्यापन आवश्यक है। कृपया साइन आउट करके पुनः लॉगिन करें और फिर खाता हटाने का प्रयास करें।"
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showReauthRequiredDialog = false
+                            FirebaseAuth.getInstance().signOut()
+                            userSession.clearSession()
+                            Toast.makeText(
+                                context,
+                                "कृपया पुनः लॉगिन करके खाता हटाने की पुष्टि करें।",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            onLogoutClick?.invoke()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                        modifier = Modifier.testTag("reauth_signout_button")
+                    ) {
+                        Text("पुनः लॉगिन करें (Re-verify)", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showReauthRequiredDialog = false
+                            showDeleteAccountConfirm2Dialog = true
+                        },
+                        modifier = Modifier.testTag("reauth_retry_button")
+                    ) {
+                        Text("पुनः प्रयास करें (Retry)")
+                    }
+                }
+            )
+        }
+
+        // 4. Withdraw DPDP Consent Dialog
+        if (showWithdrawConsentDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!isWithdrawingConsent) showWithdrawConsentDialog = false
+                },
+                title = {
+                    Text(
+                        text = "सहमति वापस लें (Withdraw Consent)",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "DPDP अधिनियम के अंतर्गत आप अपनी डेटा प्रसंस्करण सहमति वापस ले सकते हैं। सहमति वापस लेने पर परामर्श और वैयक्तिकृत सेवाएं सीमित हो सकती हैं।"
+                        )
+                        if (isWithdrawingConsent) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = SaffronPrimary,
+                                strokeWidth = 2.dp
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !isWithdrawingConsent,
+                        onClick = {
+                            isWithdrawingConsent = true
+                            UserManager.withdrawConsent(effectiveUserId) { ok ->
+                                isWithdrawingConsent = false
+                                showWithdrawConsentDialog = false
+                                if (ok) {
+                                    userSession.setGivenConsent(effectiveUserId, false)
+                                    Toast.makeText(
+                                        context,
+                                        "आपकी डेटा सहमति सफलतापूर्वक वापस ले ली गई है।",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "सहमति अपडेट करने में त्रुटि हुई।",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E)),
+                        modifier = Modifier.testTag("withdraw_consent_confirm_button")
+                    ) {
+                        Text("सहमति वापस लें", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !isWithdrawingConsent,
+                        onClick = { showWithdrawConsentDialog = false },
+                        modifier = Modifier.testTag("withdraw_consent_cancel_button")
+                    ) {
+                        Text("रद्द करें")
+                    }
+                }
+            )
+        }
+
+        // 5. My Personal Data (Mera Data) Dialog
+        if (showMeraDataDialog) {
+            AlertDialog(
+                onDismissRequest = { showMeraDataDialog = false },
+                title = {
+                    Text(
+                        text = "मेरा व्यक्तिगत डेटा (My Personal Data)",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    ) {
+                        val notSet = "उपलब्ध नहीं (Not set)"
+                        Text("नाम: ${userName.ifBlank { notSet }}", fontSize = 13.sp)
+                        Text("फ़ोन: ${phone.ifBlank { notSet }}", fontSize = 13.sp)
+                        Text("ईमेल: ${email.ifBlank { notSet }}", fontSize = 13.sp)
+                        Text("जन्म तिथि: ${dob.ifBlank { notSet }}", fontSize = 13.sp)
+                        Text("जन्म समय: ${birthTime.ifBlank { notSet }}", fontSize = 13.sp)
+                        Text("जन्म स्थान: ${birthPlace.ifBlank { notSet }}", fontSize = 13.sp)
+                        Text("गोत्र: ${gotra.ifBlank { notSet }}", fontSize = 13.sp)
+                        Text("लिंग: ${gender.ifBlank { notSet }}", fontSize = 13.sp)
+                        Text("उपयोगकर्ता ID: ${effectiveUserId.ifBlank { notSet }}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { showMeraDataDialog = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                        modifier = Modifier.testTag("mera_data_close_button")
+                    ) {
+                        Text("ठीक है (OK)", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showMeraDataDialog = false
+                            showEditProfileDialog = true
+                        },
+                        modifier = Modifier.testTag("mera_data_edit_button")
+                    ) {
+                        Text("संपादित करें (Edit)")
+                    }
+                }
+            )
+        }
+
+        // 6. Support Dialog
+        if (showSupportDialog) {
+            AlertDialog(
+                onDismissRequest = { showSupportDialog = false },
+                title = {
+                    Text(
+                        text = "साधक सहायता केंद्र",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "किसी भी तकनीकी सहायता, भुगतान पूछताछ या परामर्श शिकायत के लिए support@devbhasha.com पर संपर्क करें या सहायता एवं FAQ अनुभाग खोलें।"
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showSupportDialog = false
+                            if (onOpenHelpSupport != null) {
+                                onOpenHelpSupport()
+                            } else {
+                                try {
+                                    val emailIntent = android.content.Intent(
+                                        android.content.Intent.ACTION_SENDTO,
+                                        android.net.Uri.parse("mailto:support@devbhasha.com")
+                                    )
+                                    context.startActivity(emailIntent)
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "support@devbhasha.com", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                        modifier = Modifier.testTag("support_dialog_open_button")
+                    ) {
+                        Text("सहायता खोलें (Open Support)", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showSupportDialog = false },
+                        modifier = Modifier.testTag("support_dialog_close_button")
+                    ) {
+                        Text("बंद करें (Close)")
+                    }
+                }
+            )
+        }
+
+        // 7. Terms & Privacy Dialog
+        if (showTermsDialog) {
+            AlertDialog(
+                onDismissRequest = { showTermsDialog = false },
+                title = {
+                    Text(
+                        text = "नियम, शर्तें एवं गोपनीयता नीति",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Devbhasha पर सभी वैदिक एवं स्वप्न परामर्श आध्यात्मिक मार्गदर्शन के लिए हैं। हमारी संपूर्ण सेवा शर्तें, गोपनीयता नीति और DPDP अनुपालन विवरण देखें।"
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showTermsDialog = false
+                            if (onNavigateToLegal != null) {
+                                onNavigateToLegal()
+                            } else {
+                                showPrivacyPolicyDialog = true
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                        modifier = Modifier.testTag("terms_dialog_view_button")
+                    ) {
+                        Text("नीतियां देखें (View Legal)", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showTermsDialog = false },
+                        modifier = Modifier.testTag("terms_dialog_close_button")
+                    ) {
+                        Text("बंद करें (Close)")
+                    }
+                }
+            )
+        }
+
+        // 8. Logout Confirmation Dialog
+        if (showLogoutConfirmDialog) {
+            AlertDialog(
+                onDismissRequest = { showLogoutConfirmDialog = false },
+                title = {
+                    Text(
+                        text = "लॉगआउट करें (Logout)",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(text = "क्या आप वाकई अपने खाते से लॉगआउट करना चाहते हैं?")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showLogoutConfirmDialog = false
+                            onLogoutClick?.invoke()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                        modifier = Modifier.testTag("logout_confirm_button")
+                    ) {
+                        Text("लॉगआउट (Logout)", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showLogoutConfirmDialog = false },
+                        modifier = Modifier.testTag("logout_cancel_button")
+                    ) {
+                        Text("रद्द करें (Cancel)")
+                    }
+                }
+            )
+        }
+
+        // Edit Profile Quick Dialog (triggered from profile incomplete banner or Mera Data)
+        if (showEditProfileDialog) {
+            var draftName by remember(showEditProfileDialog) { mutableStateOf(userName) }
+            var draftPhone by remember(showEditProfileDialog) { mutableStateOf(phone) }
+            var draftDob by remember(showEditProfileDialog) { mutableStateOf(dob) }
+            var draftBirthTime by remember(showEditProfileDialog) { mutableStateOf(birthTime) }
+            var draftBirthPlace by remember(showEditProfileDialog) { mutableStateOf(birthPlace) }
+            var draftGotra by remember(showEditProfileDialog) { mutableStateOf(gotra) }
+
+            AlertDialog(
+                onDismissRequest = { if (!isSavingProfile) showEditProfileDialog = false },
+                title = { Text("प्रोफ़ाइल विवरण अपडेट करें", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    ) {
+                        OutlinedTextField(
+                            value = draftName,
+                            onValueChange = { draftName = it },
+                            label = { Text("नाम (Name)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = draftPhone,
+                            onValueChange = { draftPhone = it },
+                            label = { Text("फ़ोन नंबर (Phone)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = draftDob,
+                            onValueChange = { draftDob = it },
+                            label = { Text("जन्म तिथि (Birth Date)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = draftBirthTime,
+                            onValueChange = { draftBirthTime = it },
+                            label = { Text("जन्म समय (Birth Time)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = draftBirthPlace,
+                            onValueChange = { draftBirthPlace = it },
+                            label = { Text("जन्म स्थान (Birth Place)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = draftGotra,
+                            onValueChange = { draftGotra = it },
+                            label = { Text("गोत्र (Gotra)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !isSavingProfile && draftName.isNotBlank(),
+                        onClick = {
+                            isSavingProfile = true
+                            val cleanName = draftName.trim()
+                            val cleanPhone = draftPhone.trim()
+                            val cleanDob = draftDob.trim()
+                            val cleanTime = draftBirthTime.trim()
+                            val cleanPlace = draftBirthPlace.trim()
+                            val cleanGotra = draftGotra.trim()
+                            val updates = buildMap<String, Any> {
+                                put("userName", cleanName)
+                                if (cleanPhone.isNotBlank()) put("phoneNumber", cleanPhone)
+                                if (cleanDob.isNotBlank()) put("birthDate", cleanDob)
+                                if (cleanTime.isNotBlank()) put("birthTime", cleanTime)
+                                if (cleanPlace.isNotBlank()) put("birthPlace", cleanPlace)
+                                if (cleanGotra.isNotBlank()) put("gotra", cleanGotra)
+                            }
+                            UserManager.updateFullProfile(effectiveUserId, updates) { ok ->
+                                isSavingProfile = false
+                                if (ok) {
+                                    userName = cleanName
+                                    phone = cleanPhone
+                                    dob = cleanDob
+                                    birthTime = cleanTime
+                                    birthPlace = cleanPlace
+                                    gotra = cleanGotra
+                                    userSession.setBirthDate(cleanDob)
+                                    userSession.setBirthTime(cleanTime)
+                                    userSession.setBirthPlace(cleanPlace)
+                                    userSession.setGotra(cleanGotra)
+                                    showEditProfileDialog = false
+                                    Toast.makeText(context, "प्रोफ़ाइल सहेजी गई", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "प्रोफ़ाइल सहेजने में त्रुटि", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary)
+                    ) {
+                        Text("सहेजें (Save)", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !isSavingProfile,
+                        onClick = { showEditProfileDialog = false }
+                    ) {
+                        Text("रद्द करें")
+                    }
+                }
+            )
         }
     }
 }

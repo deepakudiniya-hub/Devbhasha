@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<defaultsMap>
+    <!-- Feature Flags -->
+    <entry>
+        <key>feature_poochho_quick_card_enabled</key>
+        <value>true</value>
+    </entry>
+    <entry>
+        <key>feature_dream_feed_enabled</key>
+        <value>true</value>
+    </entry>
+    <entry>
+        <key>feature_remedy_store_enabled</key>
+        <value>true</value>
+    </entry>
+    <entry>
+        <key>feature_banners_carousel_enabled</key>
+        <value>true</value>
+    </entry>
+    <entry>
+        <key>feature_maintenance_mode</key>
+        <value>false</value>
+    </entry>
+    <entry>
+        <key>min_version_code_seeker</key>
+        <value>0</value>
+    </entry>
+
+    <!-- Dynamic UI Strings -->
+    <entry>
+        <key>ui_home_search_hint</key>
+        <value>Search sadhaks or topics...</value>
+    </entry>
+    <entry>
+        <key>ui_poochho_card_badge</key>
+        <value>Quick Spiritual Guidance</value>
+    </entry>
+    <entry>
+        <key>ui_poochho_card_title</key>
+        <value>Have a question on your mind?</value>
+    </entry>
+    <entry>
+        <key>ui_poochho_card_subtitle</key>
+        <value>Describe your concern and receive personalized Vedic guidance</value>
+    </entry>
+    <entry>
+        <key>ui_poochho_card_input_hint</key>
+        <value>Ask your question here...</value>
+    </entry>
+    <entry>
+        <key>ui_sadhak_screen_title</key>
+        <value>Verified Vedic Sadhaks</value>
+    </entry>
+    <entry>
+        <key>ui_sadhak_screen_subtitle</key>
+        <value>1-on-1 Vedic consultation &amp; spiritual guidance</value>
+    </entry>
+    <entry>
+        <key>ui_remedy_screen_title</key>
+        <value>Remedy &amp; Vedic Wisdom</value>
+    </entry>
+    <entry>
+        <key>ui_remedy_screen_subtitle</key>
+        <value>Sacred daily practices, Sadhak guidance &amp; energized items</value>
+    </entry>
+    <entry>
+        <key>ui_announcement_banner_text</key>
+        <value></value>
+    </entry>
+    <entry>
+        <key>ui_maintenance_message</key>
+        <value>We are upgrading our systems. Please check back shortly.</value>
+    </entry>
+</defaultsMap>

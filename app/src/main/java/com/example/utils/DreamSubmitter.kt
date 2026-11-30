@@ -41,6 +41,9 @@ object DreamSubmitter {
         val db = FirestoreProvider.get()
         if (!targetProviderId.isNullOrBlank()) {
             val direct = runCatching { db.collection("sadhaks").document(targetProviderId).get().await() }.getOrNull()
+                ?.takeIf { it.exists() }
+                ?: runCatching { db.collection("providers").document(targetProviderId).get().await() }.getOrNull()
+                    ?.takeIf { it.exists() }
             if (direct != null && direct.exists()) {
                 val name = direct.getString("name")
                     ?: direct.getString("displayName")
@@ -49,22 +52,29 @@ object DreamSubmitter {
                 return VerifiedSadhakInfo(id = direct.id, name = name)
             }
         }
-        var snap = db.collection("sadhaks")
-            .whereEqualTo("status", "APPROVED")
-            .whereEqualTo("isVerified", true)
-            .limit(20)
-            .get()
-            .await()
-        if (snap.isEmpty) {
-            snap = db.collection("providers")
-                .whereEqualTo("status", "APPROVED")
-                .whereEqualTo("isVerified", true)
-                .limit(20)
-                .get()
-                .await()
+        val docs = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
+        runCatching { db.collection("sadhaks").limit(50).get().await() }.getOrNull()?.documents?.let { docs.addAll(it) }
+        if (docs.isEmpty()) {
+            runCatching { db.collection("providers").limit(50).get().await() }.getOrNull()?.documents?.let { docs.addAll(it) }
         }
-        val available = snap.documents.filter { it.getBoolean("availability") != false }
-        val doc = (available.ifEmpty { snap.documents }).randomOrNull() ?: return null
+        val approvedDocs = docs.distinctBy { it.id }.filter {
+            it.getBoolean("blocked") != true &&
+                it.getBoolean("disabled") != true &&
+                it.getBoolean("deletionPending") != true &&
+                !it.getString("status").equals("REJECTED", ignoreCase = true) &&
+                (it.getString("status").equals("APPROVED", ignoreCase = true) ||
+                    it.getBoolean("isVerified") == true ||
+                    it.getBoolean("approved") == true ||
+                    it.getBoolean("isApproved") == true ||
+                    it.reference.parent.id == "sadhaks")
+        }
+        val eligibleOnline = approvedDocs.filter {
+            it.getBoolean("isOnline") == true && it.getBoolean("isAvailable") != false
+        }
+        val available = eligibleOnline.ifEmpty {
+            approvedDocs.filter { it.getBoolean("isAvailable") != false }
+        }
+        val doc = (available.ifEmpty { approvedDocs }).randomOrNull() ?: return null
         return VerifiedSadhakInfo(
             id = doc.getString("sadhakId")?.takeIf { it.isNotBlank() }
                 ?: doc.getString("providerId")?.takeIf { it.isNotBlank() }
@@ -86,15 +96,21 @@ object DreamSubmitter {
 
         return try {
             val sadhak = pickVerifiedSadhak(targetProviderId) ?: return DreamSubmitResult.NoVerifiedSadhak()
-            val db = FirestoreProvider.get()
 
             val started = SessionBilling.startSession(type, sadhak.id, questionText = cleanText).getOrElse { e ->
                 if ((e as? SessionBillingException)?.isInsufficientBalance == true) return DreamSubmitResult.InsufficientBalance()
                 return DreamSubmitResult.Error(e.localizedMessage ?: "Unable to start consultation. Please retry.")
             }
             val sessionId = started.sessionId
+            SessionBilling.confirmConnection(sessionId)
             val isFreeTrial = started.isFreeTrial
             val amountPaise = started.amountPaise
+
+            AnalyticsHelper.logDreamRecorded(
+                source = "sadhak_dream_submission",
+                isAnonymous = false,
+                categoryTag = type.wire
+            )
 
             DreamSubmitResult.Success(
                 sadhakName = sadhak.name,

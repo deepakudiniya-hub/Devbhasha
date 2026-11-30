@@ -243,7 +243,7 @@ fun ChatScreen(onBackClick: () -> Unit) {
                         placeholder = { Text("अपना प्रश्न यहाँ लिखें...") },
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp),
+                            .heightIn(min = 52.dp),
                         shape = RoundedCornerShape(24.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = SaffronPrimary,

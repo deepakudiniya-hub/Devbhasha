@@ -1,6 +1,6 @@
 const {test,beforeEach,after}=require('node:test');const assert=require('node:assert/strict');
 if(!process.env.FIRESTORE_EMULATOR_HOST)throw Error('Emulator required');
-const sdk=require('firebase-admin');const app=sdk.initializeApp({projectId:'demo-deletion'},'deletion-test');const db=app.firestore();
+const sdk=require('firebase-admin');const {getFirestore}=require('firebase-admin/firestore');const app=sdk.initializeApp({projectId:'demo-deletion'},'deletion-test');const db=getFirestore(app,require('./backend-config').database);
 class E extends Error{constructor(code,message){super(message);this.code=code;}}
 let deletedAuth=0;
 const admin={auth:()=>({updateUser:async()=>{},revokeRefreshTokens:async()=>{},deleteUser:async()=>{deletedAuth++;}}),storage:()=>({bucket:()=>({deleteFiles:async()=>{}})})};
@@ -22,4 +22,18 @@ test('durable deletion archives financial records, scrubs PII and is retry safe'
  const archived=(await db.doc('deleted_providers/p/transactions/t').get()).data();assert.deepEqual(archived,{amountPaise:9000});
  assert.equal((await db.doc('deleted_providers/p/wallet/summary').get()).get('totalEarnings'),9000);
  assert.equal((await db.doc('accountDeletionJobs/p').get()).get('status'),'completed');
+});
+test('seeker account deletion purges users doc, dreams and scrubs session PII',async()=>{
+ await db.doc('users/u1').set({name:'Seeker',phone:'+919999999999',walletBalance:500,reservedBalance:0});
+ await db.doc('users/u1/dreams/d1').set({text:'private dream'});
+ await db.doc('public_dreams/pd1').set({userId:'u1',dreamText:'public dream'});
+ await db.doc('sessions/s1').set({seekerId:'u1',providerId:'p',userName:'Seeker',phone:'+919999999999',status:'ended'});
+ const req={auth:{uid:'u1',token:{auth_time:Date.now()/1000}},data:{confirm:'DELETE'}};
+ const res=await service.request(req);assert.equal(res.status,'queued');
+ await service.process({params:{uid:'u1'}});
+ assert.equal((await db.doc('users/u1').get()).exists,false);
+ assert.equal((await db.doc('users/u1/dreams/d1').get()).exists,false);
+ assert.equal((await db.doc('public_dreams/pd1').get()).exists,false);
+ assert.equal((await db.doc('sessions/s1').get()).get('userName'),'Deleted account');
+ assert.equal((await db.doc('sessions/s1').get()).get('phone'),undefined);
 });

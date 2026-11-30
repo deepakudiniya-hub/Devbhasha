@@ -1,50 +1,87 @@
 package com.example.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.res.Configuration
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.outlined.Face
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.security.SecureScreenEffect
-import com.example.ui.theme.*
-import com.example.utils.HapticFeedbackHelper
+import com.example.ui.models.getAvatarById
+import com.example.ui.theme.DevbhashaTheme
+import com.example.ui.theme.MainText
+import com.example.ui.theme.ProfileDivider
+import com.example.ui.theme.ProfileSaffron
+import com.example.ui.theme.SurfaceWhite
+import com.example.utils.FirestoreProvider
+import com.example.utils.LocalFeedbackHandler
 import com.example.utils.UserSession
-import com.example.utils.WalletRepository
+import com.example.utils.UserSessionViewModel
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageMetadata
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserProfileScreen(
     userId: String,
-    userNameInitial: String = "Deepak",
+    userNameInitial: String = "",
     onBackClick: (() -> Unit)? = null,
     onLogoutClick: (() -> Unit)? = null,
+    onOpenWallet: (() -> Unit)? = null,
     onOpenHelpSupport: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onOpenConsultationHistory: (() -> Unit)? = null,
@@ -52,725 +89,545 @@ fun UserProfileScreen(
     onThemeToggle: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    // Screen Protector: Prevent screenshots & recent apps thumbnail leaks of user PII
+    // Preserve unused navigation parameters cleanly for caller compatibility
+    @Suppress("UNUSED_EXPRESSION")
+    onLogoutClick
+    @Suppress("UNUSED_EXPRESSION")
+    onOpenWallet
+    @Suppress("UNUSED_EXPRESSION")
+    onOpenHelpSupport
+    @Suppress("UNUSED_EXPRESSION")
+    onOpenConsultationHistory
+    @Suppress("UNUSED_EXPRESSION")
+    isDarkTheme
+    @Suppress("UNUSED_EXPRESSION")
+    onThemeToggle
+
+    BackHandler(enabled = onBackClick != null) {
+        onBackClick?.invoke()
+    }
+
+    // Prevent screenshots and recent-apps thumbnail leaks of personal details
     SecureScreenEffect(enabled = true)
 
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val feedbackHandler = LocalFeedbackHandler.current
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
     val userSession = remember { UserSession(context) }
-    val effectiveUserId = userId.ifBlank { userSession.getUserId().ifBlank { "user_live" } }
+    val isHindiLanguage = remember(userSession) { userSession.isHindi() }
+    val localizedResources = remember(context, isHindiLanguage) {
+        val config = Configuration(context.resources.configuration)
+        config.setLocale(if (isHindiLanguage) Locale("hi") else Locale.ENGLISH)
+        context.createConfigurationContext(config).resources
+    }
+    fun tr(@StringRes id: Int): String = localizedResources.getString(id)
 
-    val rawName = userNameInitial.ifBlank { userSession.getUserName() }
-    val sanitizedName = if (rawName.isBlank() || rawName.contains("दीपक") || rawName.contains("Sadhak") || rawName.contains("प्रिय")) "Deepak" else rawName
-    var userName by remember { mutableStateOf(sanitizedName) }
-    var phone by remember { mutableStateOf(userSession.getPhoneNumber().ifBlank { "+91 98XXX XX210" }) }
-    var dob by remember { mutableStateOf(userSession.getBirthDate().ifBlank { "14 Aug 1996" }) }
-    var birthTime by remember { mutableStateOf(userSession.getBirthTime().ifBlank { "06:42 AM" }) }
-    var birthPlace by remember { mutableStateOf(userSession.getBirthPlace().ifBlank { "Varanasi" }) }
-    var gender by remember { mutableStateOf("Male") }
-    var walletBalance by remember { mutableStateOf<Double?>(userSession.getCachedWalletBalance()) }
+    val authUser = FirebaseAuth.getInstance().currentUser
+    val effectiveUserId = userId.ifBlank { authUser?.uid ?: userSession.getUserId() }
+    val isAuthenticatedProfile = authUser != null &&
+        effectiveUserId.isNotBlank() &&
+        effectiveUserId != "guest_explorer" &&
+        authUser.uid == effectiveUserId
 
+    val initialName = remember(effectiveUserId, userNameInitial) {
+        val raw = userNameInitial.ifBlank { userSession.getUserName() }.trim()
+        if (raw.equals("Devotee", ignoreCase = true) || raw.equals("Guest", ignoreCase = true)) {
+            ""
+        } else {
+            raw
+        }
+    }
+
+    val initialForm = remember(effectiveUserId, initialName) {
+        EditProfileFormState(
+            name = initialName,
+            dateOfBirth = userSession.getBirthDate(),
+            timeOfBirth = userSession.getBirthTime(),
+            placeOfBirth = userSession.getBirthPlace()
+        )
+    }
+
+    var savedForm by remember(effectiveUserId) { mutableStateOf(initialForm) }
+    var draftForm by remember(effectiveUserId) { mutableStateOf(initialForm) }
+    var hasLocalEdits by remember(effectiveUserId) { mutableStateOf(false) }
+    var nameTouched by remember(effectiveUserId) { mutableStateOf(false) }
+
+    var phone by remember(effectiveUserId) {
+        mutableStateOf(
+            userSession.getPhoneNumber().ifBlank { authUser?.phoneNumber.orEmpty() }
+        )
+    }
+    var avatarUrl by remember(effectiveUserId) { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
+    var isUploadingAvatar by remember { mutableStateOf(false) }
+    var showAvatarOptionsSheet by remember { mutableStateOf(false) }
+    var showAvatarPickerSheet by remember { mutableStateOf(false) }
+
+    val currentAvatarId by UserSessionViewModel.globalAvatarIdFlow.collectAsState()
+    val hasSelectedPresetAvatar = userSession.isAuthenticatedUser() && currentAvatarId.startsWith("avatar_")
+    val currentPresetAvatar = remember(currentAvatarId) { getAvatarById(currentAvatarId) }
+
+    fun showMessage(message: String) {
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Short
+            )
+        }
+    }
+
+    // Observe Firestore users/{uid} document
     DisposableEffect(effectiveUserId) {
-        val reg = WalletRepository.observeBalance(effectiveUserId) {
-            walletBalance = it
-            userSession.setCachedWalletBalance(it)
+        val currentAuth = FirebaseAuth.getInstance().currentUser
+        if (currentAuth == null || effectiveUserId.isBlank() || effectiveUserId == "guest_explorer" || currentAuth.uid != effectiveUserId) {
+            return@DisposableEffect onDispose {}
         }
-        onDispose { reg.remove() }
-    }
 
-    var showEditProfileDialog by remember { mutableStateOf(false) }
-    val haptic = LocalHapticFeedback.current
-
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = Color.White,
-        topBar = {
-            Surface(
-                color = Color.White,
-                shadowElevation = 0.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    if (onBackClick != null) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.White,
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clickable { onBackClick() }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back",
-                                    tint = Color(0xFF1E293B),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.size(38.dp))
+        val db = FirestoreProvider.get(context)
+        val userReg = db.collection("users").document(effectiveUserId)
+            .addSnapshotListener { snap, _ ->
+                if (snap != null && snap.exists()) {
+                    val remotePhone = snap.getString("phone")?.trim().orEmpty()
+                    if (remotePhone.isNotBlank()) {
+                        phone = remotePhone
                     }
+                    val remoteAvatarUrl = (
+                        snap.getString("avatarUrl")?.trim()?.takeIf { it.isNotBlank() }
+                            ?: snap.getString("photoUrl")?.trim().orEmpty()
+                        ).takeIf { it.startsWith("https://", ignoreCase = true) }.orEmpty()
+                    avatarUrl = remoteAvatarUrl
 
-                    Text(
-                        text = "My Profile",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1E293B)
+                    val hasRemoteBirthDate = snap.contains("birthDate")
+                    val hasRemoteBirthTime = snap.contains("birthTime")
+                    val hasRemoteBirthPlace = snap.contains("birthPlace")
+                    val remoteBirthDate = snap.getString("birthDate")?.trim().orEmpty()
+                    val remoteBirthTime = snap.getString("birthTime")?.trim().orEmpty()
+                    val remoteBirthPlace = snap.getString("birthPlace")?.trim().orEmpty()
+                    if (hasRemoteBirthDate) userSession.setBirthDate(remoteBirthDate)
+                    if (hasRemoteBirthTime) userSession.setBirthTime(remoteBirthTime)
+                    if (hasRemoteBirthPlace) userSession.setBirthPlace(remoteBirthPlace)
+
+                    val remoteForm = EditProfileFormState(
+                        name = snap.getString("userName")?.trim().orEmpty().ifBlank { savedForm.name },
+                        gender = GenderOption.normalize(snap.getString("gender").orEmpty()),
+                        dateOfBirth = if (hasRemoteBirthDate) remoteBirthDate else savedForm.dateOfBirth,
+                        timeOfBirth = if (hasRemoteBirthTime) remoteBirthTime else savedForm.timeOfBirth,
+                        placeOfBirth = if (hasRemoteBirthPlace) remoteBirthPlace else savedForm.placeOfBirth,
+                        currentAddress = snap.getString("currentAddress")?.trim().orEmpty(),
+                        cityStateCountry = snap.getString("cityStateCountry")?.trim().orEmpty(),
+                        pincode = snap.getString("pincode")?.trim().orEmpty().filter { it.isDigit() }.take(6)
                     )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            modifier = Modifier.clickable {
-                                HapticFeedbackHelper.playClick(haptic)
-                                Toast.makeText(context, "English Mode Active", Toast.LENGTH_SHORT).show()
-                            }
-                        ) {
-                            Text(
-                                text = "EN",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SaffronPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.White,
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clickable {
-                                    HapticFeedbackHelper.playClick(haptic)
-                                    showEditProfileDialog = true
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Edit,
-                                    contentDescription = "Edit Profile",
-                                    tint = Color(0xFF1E293B),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
+                    savedForm = remoteForm
+                    if (!hasLocalEdits) {
+                        draftForm = remoteForm
                     }
                 }
             }
+
+        onDispose {
+            userReg.remove()
         }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.White)
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)
-        ) {
-            // 1. Profile Card with Avatar, Verified Badge, Name & Phone
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // Circular Avatar with letter 'D'
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(CircleShape)
-                                .background(SaffronContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = userName.take(1).uppercase(),
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SaffronPrimary
-                            )
-                        }
+    }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+    // Zero-permission Android Photo Picker for Firebase Storage avatar upload
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { selectedUri: Uri? ->
+        if (selectedUri == null) return@rememberLauncherForActivityResult
+        val currentAuth = FirebaseAuth.getInstance().currentUser
+        if (currentAuth == null || !isAuthenticatedProfile) {
+            showMessage(tr(R.string.profile_avatar_sign_in_required))
+            return@rememberLauncherForActivityResult
+        }
 
-                        // Verified Badge
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = Color(0xFFE6F4EA),
-                            border = BorderStroke(0.8.dp, Color(0xFFA8DAB5))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = VerifiedGreen,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = "Verified",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = VerifiedGreen
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Name
-                        Text(
-                            text = userName,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1E293B)
-                        )
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        // Phone with icon
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Phone,
-                                contentDescription = null,
-                                tint = Color(0xFF64748B),
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = phone,
-                                fontSize = 13.sp,
-                                color = Color(0xFF64748B),
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
+        isUploadingAvatar = true
+        coroutineScope.launch {
+            try {
+                val jpegBytes = withContext(Dispatchers.IO) {
+                    compressUriToJpegBytes(context, selectedUri)
                 }
-            }
-
-            // 2. Stats Row (Remedies, Wallet, Sessions)
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Remedies Stat Card
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(76.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = "15",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Remedies",
-                                fontSize = 11.sp,
-                                color = Color(0xFF64748B),
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
-                    // Wallet Stat Card
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(76.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = walletBalance?.let { "₹${it.toInt()}" } ?: "—",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Wallet",
-                                fontSize = 11.sp,
-                                color = Color(0xFF64748B),
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
-                    // Sessions Stat Card
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(76.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = "3",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Sessions",
-                                fontSize = 11.sp,
-                                color = Color(0xFF64748B),
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
+                if (jpegBytes == null || jpegBytes.isEmpty() || jpegBytes.size >= MAX_AVATAR_UPLOAD_BYTES) {
+                    throw IllegalStateException("Image unavailable or exceeds upload limit")
                 }
-            }
 
-            // 3. Birth Details Card
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                    ) {
-                        Text(
-                            text = "Birth details",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1E293B)
-                        )
+                val storageRef = FirebaseStorage.getInstance()
+                    .reference
+                    .child("users/$effectiveUserId/avatar.jpg")
+                val metadata = StorageMetadata.Builder()
+                    .setContentType("image/jpeg")
+                    .build()
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                storageRef.putBytes(jpegBytes, metadata).await()
+                val downloadUrl = storageRef.downloadUrl.await().toString()
 
-                        ProfileDetailRow(
-                            icon = Icons.Outlined.Cake,
-                            label = "Date of birth",
-                            value = dob
-                        )
-                        HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
+                val db = FirestoreProvider.get(context)
+                db.collection("users").document(effectiveUserId)
+                    .set(
+                        mapOf(
+                            "avatarUrl" to downloadUrl,
+                            "photoUrl" to downloadUrl,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        ),
+                        SetOptions.merge()
+                    )
+                    .await()
 
-                        ProfileDetailRow(
-                            icon = Icons.Outlined.AccessTime,
-                            label = "Time of birth",
-                            value = birthTime
-                        )
-                        HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-
-                        ProfileDetailRow(
-                            icon = Icons.Outlined.LocationOn,
-                            label = "Place of birth",
-                            value = birthPlace
-                        )
-                        HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-
-                        ProfileDetailRow(
-                            icon = Icons.Outlined.Person,
-                            label = "Gender",
-                            value = gender
-                        )
-                        HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-
-                        // More details row
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    HapticFeedbackHelper.playClick(haptic)
-                                    showEditProfileDialog = true
-                                }
-                                .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = SaffronContainer,
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Add,
-                                            contentDescription = null,
-                                            tint = SaffronPrimary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "More details",
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF1E293B)
-                                )
-                            }
-                            Text(
-                                text = "+ Add",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SaffronPrimary
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 4. Wallet & Transactions Card
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            HapticFeedbackHelper.playClick(haptic)
-                            Toast.makeText(context, "Wallet & Transactions", Toast.LENGTH_SHORT).show()
-                        },
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = SaffronContainer,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.AccountBalanceWallet,
-                                        contentDescription = null,
-                                        tint = SaffronPrimary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Wallet & transactions",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Open",
-                            tint = Color(0xFF94A3B8),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-
-            // 5. Consultation History & Reviews Card
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            HapticFeedbackHelper.playClick(haptic)
-                            if (onOpenConsultationHistory != null) {
-                                onOpenConsultationHistory()
-                            } else {
-                                Toast.makeText(context, "Consultation History & Reviews", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFFFEF3C7),
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Star,
-                                        contentDescription = null,
-                                        tint = Color(0xFFD97706),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            Column {
-                                Text(
-                                    text = "Consultation History & Reviews",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1E293B)
-                                )
-                                Text(
-                                    text = "परामर्श इतिहास, रेटिंग्स व समीक्षाएं",
-                                    fontSize = 11.5.sp,
-                                    color = Color(0xFF64748B)
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Open",
-                            tint = Color(0xFF94A3B8),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                avatarUrl = downloadUrl
+                feedbackHandler.performSuccess()
+                showMessage(tr(R.string.profile_avatar_updated))
+            } catch (_: Exception) {
+                feedbackHandler.performError()
+                showMessage(tr(R.string.profile_avatar_upload_failed))
+            } finally {
+                isUploadingAvatar = false
             }
         }
     }
 
-    // Edit Profile Dialog
-    if (showEditProfileDialog) {
-        var editName by remember { mutableStateOf(userName) }
-        var editPhone by remember { mutableStateOf(phone) }
-        var editDob by remember { mutableStateOf(dob) }
-        var editBirthTime by remember { mutableStateOf(birthTime) }
-        var editBirthPlace by remember { mutableStateOf(birthPlace) }
-        var isSaving by remember { mutableStateOf(false) }
+    fun openDatePicker() {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        val calendar = parseDateToCalendar(draftForm.dateOfBirth)
+        val dialog = DatePickerDialog(
+            context,
+            { _, year, month, dayOfMonth ->
+                val selected = Calendar.getInstance().apply {
+                    set(Calendar.YEAR, year)
+                    set(Calendar.MONTH, month)
+                    set(Calendar.DAY_OF_MONTH, dayOfMonth)
+                }
+                val formatted = SimpleDateFormat("dd-MMMM-yyyy", Locale.ENGLISH).format(selected.time)
+                val updated = draftForm.copy(dateOfBirth = formatted)
+                draftForm = updated
+                hasLocalEdits = updated.normalized() != savedForm.normalized()
+            },
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH),
+            calendar.get(Calendar.DAY_OF_MONTH)
+        )
+        dialog.datePicker.maxDate = System.currentTimeMillis()
+        dialog.show()
+    }
 
-        AlertDialog(
-            onDismissRequest = { if (!isSaving) showEditProfileDialog = false },
-            title = {
-                Text(
-                    text = "Edit Profile",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = Color(0xFF1E293B)
+    fun openTimePicker() {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        val (initialHour, initialMinute) = parseTimeToHourMinute(draftForm.timeOfBirth)
+        TimePickerDialog(
+            context,
+            { _, hourOfDay, minute ->
+                val selected = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, hourOfDay)
+                    set(Calendar.MINUTE, minute)
+                }
+                val formatted = SimpleDateFormat("hh:mm a", Locale.ENGLISH).format(selected.time)
+                val updated = draftForm.copy(timeOfBirth = formatted)
+                draftForm = updated
+                hasLocalEdits = updated.normalized() != savedForm.normalized()
+            },
+            initialHour,
+            initialMinute,
+            false
+        ).show()
+    }
+
+    fun submitProfile() {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        nameTouched = true
+
+        val normalized = draftForm.normalized()
+        if (normalized.name.isBlank()) {
+            feedbackHandler.performError()
+            return
+        }
+        if (normalized.pincode.isNotEmpty() && !normalized.pincode.matches(PINCODE_REGEX)) {
+            feedbackHandler.performError()
+            return
+        }
+
+        val currentAuth = FirebaseAuth.getInstance().currentUser
+        if (currentAuth == null || !isAuthenticatedProfile) {
+            userSession.setBirthDate(normalized.dateOfBirth)
+            userSession.setBirthTime(normalized.timeOfBirth)
+            userSession.setBirthPlace(normalized.placeOfBirth)
+            savedForm = normalized
+            draftForm = normalized
+            hasLocalEdits = false
+            feedbackHandler.performSuccess()
+            showMessage(tr(R.string.profile_saved_local_only))
+            return
+        }
+
+        isSaving = true
+
+        val db = FirestoreProvider.get(context)
+        val payload = hashMapOf<String, Any>(
+            "userName" to normalized.name,
+            "gender" to normalized.gender,
+            "birthDate" to normalized.dateOfBirth,
+            "birthTime" to normalized.timeOfBirth,
+            "birthPlace" to normalized.placeOfBirth,
+            "currentAddress" to normalized.currentAddress,
+            "cityStateCountry" to normalized.cityStateCountry,
+            "pincode" to normalized.pincode,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        db.collection("users").document(effectiveUserId)
+            .set(payload, SetOptions.merge())
+            .addOnSuccessListener {
+                userSession.saveUserSession(
+                    userName = normalized.name,
+                    isLoggedIn = true,
+                    userId = effectiveUserId,
+                    phoneNumber = phone
                 )
-            },
-            text = {
-                Column(
+                userSession.setBirthDate(normalized.dateOfBirth)
+                userSession.setBirthTime(normalized.timeOfBirth)
+                userSession.setBirthPlace(normalized.placeOfBirth)
+                isSaving = false
+                savedForm = normalized
+                draftForm = normalized
+                hasLocalEdits = false
+                feedbackHandler.performSuccess()
+                showMessage(tr(R.string.profile_saved_success))
+            }
+            .addOnFailureListener {
+                isSaving = false
+                feedbackHandler.performError()
+                showMessage(tr(R.string.profile_save_failed))
+            }
+    }
+
+    EditProfileScaffold(
+        form = draftForm,
+        savedForm = savedForm,
+        nameTouched = nameTouched,
+        maskedPhone = formatMaskedPhone(phone),
+        avatarUrl = avatarUrl,
+        presetAvatarRes = if (hasSelectedPresetAvatar) currentPresetAvatar.drawableRes else null,
+        isSaving = isSaving,
+        isUploadingAvatar = isUploadingAvatar,
+        snackbarHostState = snackbarHostState,
+        localizedResources = localizedResources,
+        onBackClick = onBackClick,
+        onOpenSettings = onOpenSettings,
+        onAvatarUploadClick = {
+            feedbackHandler.performTap()
+            if (isAuthenticatedProfile) {
+                showAvatarOptionsSheet = true
+            } else {
+                showMessage(tr(R.string.profile_avatar_sign_in_required))
+            }
+        },
+        onFormChange = { updated, touchedName ->
+            if (touchedName) nameTouched = true
+            draftForm = updated
+            hasLocalEdits = updated.normalized() != savedForm.normalized()
+        },
+        onDobClick = {
+            feedbackHandler.performTap()
+            openDatePicker()
+        },
+        onTobClick = {
+            feedbackHandler.performTap()
+            openTimePicker()
+        },
+        onSubmitClick = {
+            feedbackHandler.performTap()
+            submitProfile()
+        },
+        modifier = modifier
+    )
+
+    if (showAvatarOptionsSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showAvatarOptionsSheet = false },
+            sheetState = sheetState,
+            containerColor = SurfaceWhite,
+            contentColor = MainText
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = tr(R.string.profile_avatar_sheet_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MainText
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                HorizontalDivider(color = ProfileDivider, thickness = 1.dp)
+
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .heightIn(min = 52.dp)
+                        .clickable {
+                            showAvatarOptionsSheet = false
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                        .padding(vertical = 12.dp)
+                        .testTag("profile_avatar_gallery_option"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    OutlinedTextField(
-                        value = editName,
-                        onValueChange = { editName = it },
-                        label = { Text("Name") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
+                    Icon(
+                        imageVector = Icons.Outlined.PhotoLibrary,
+                        contentDescription = null,
+                        tint = ProfileSaffron,
+                        modifier = Modifier.size(22.dp)
                     )
-
-                    OutlinedTextField(
-                        value = editPhone,
-                        onValueChange = { editPhone = it },
-                        label = { Text("Phone Number") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-
-                    OutlinedTextField(
-                        value = editDob,
-                        onValueChange = { editDob = it },
-                        label = { Text("Date of Birth") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-
-                    OutlinedTextField(
-                        value = editBirthTime,
-                        onValueChange = { editBirthTime = it },
-                        label = { Text("Time of Birth") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-
-                    OutlinedTextField(
-                        value = editBirthPlace,
-                        onValueChange = { editBirthPlace = it },
-                        label = { Text("Place of Birth") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
+                    Text(
+                        text = tr(R.string.profile_avatar_option_gallery),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MainText
                     )
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        isSaving = true
-                        userName = editName.ifBlank { "Deepak" }
-                        phone = editPhone
-                        dob = editDob
-                        birthTime = editBirthTime
-                        birthPlace = editBirthPlace
 
-                        userSession.saveUserSession(
-                            userName = userName,
-                            isLoggedIn = true,
-                            userId = effectiveUserId,
-                            phoneNumber = phone
-                        )
-                        userSession.setBirthDate(dob)
-                        userSession.setBirthTime(birthTime)
-                        userSession.setBirthPlace(birthPlace)
+                HorizontalDivider(color = ProfileDivider, thickness = 1.dp)
 
-                        val db = com.example.utils.FirestoreProvider.get(context)
-                        val userData = mapOf(
-                            "userName" to userName,
-                            "phone" to phone,
-                            "birthDate" to dob,
-                            "birthTime" to birthTime,
-                            "birthPlace" to birthPlace,
-                            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                        )
-                        db.collection("users").document(effectiveUserId).set(userData, com.google.firebase.firestore.SetOptions.merge())
-                            .addOnCompleteListener {
-                                isSaving = false
-                                showEditProfileDialog = false
-                                Toast.makeText(context, "Profile updated successfully!", Toast.LENGTH_SHORT).show()
-                            }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
-                    shape = RoundedCornerShape(10.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clickable {
+                            showAvatarOptionsSheet = false
+                            showAvatarPickerSheet = true
+                        }
+                        .padding(vertical = 12.dp)
+                        .testTag("profile_avatar_preset_option"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(16.dp))
-                    } else {
-                        Text("Save")
+                    Icon(
+                        imageVector = Icons.Outlined.Face,
+                        contentDescription = null,
+                        tint = ProfileSaffron,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = tr(R.string.profile_avatar_option_preset),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MainText
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+    }
+
+    if (showAvatarPickerSheet) {
+        DevbhashaAvatarPickerSheet(
+            currentAvatarId = if (hasSelectedPresetAvatar) currentPresetAvatar.id else "",
+            onDismiss = { showAvatarPickerSheet = false },
+            onAvatarSelected = { newAvatarId ->
+                showAvatarPickerSheet = false
+                if (userSession.setAvatarId(newAvatarId)) {
+                    avatarUrl = ""
+                    if (isAuthenticatedProfile) {
+                        val db = FirestoreProvider.get(context)
+                        db.collection("users").document(effectiveUserId)
+                            .set(
+                                mapOf(
+                                    "avatarUrl" to "",
+                                    "photoUrl" to "",
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                ),
+                                SetOptions.merge()
+                            )
                     }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditProfileDialog = false }) {
-                    Text("Cancel", color = Color(0xFF64748B))
+                    feedbackHandler.performSuccess()
+                    showMessage(tr(R.string.profile_avatar_updated))
+                } else {
+                    showMessage(tr(R.string.profile_avatar_sign_in_required))
                 }
             }
         )
     }
 }
 
+@Preview(name = "Edit Profile - English", showSystemUi = true)
 @Composable
-fun ProfileDetailRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    value: String
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = SaffronContainer,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = SaffronPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-            Text(
-                text = label,
-                fontSize = 13.5.sp,
-                color = Color(0xFF64748B),
-                fontWeight = FontWeight.Medium
-            )
-        }
-        Text(
-            text = value,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF1E293B)
+private fun EditProfileEnglishPreview() {
+    DevbhashaTheme(darkTheme = false) {
+        val sample = EditProfileFormState(
+            name = "Aarav Sharma",
+            gender = "Male",
+            dateOfBirth = "14-August-1995",
+            timeOfBirth = "07:30 AM",
+            placeOfBirth = "Varanasi",
+            currentAddress = "402, Shanti Residency",
+            cityStateCountry = "Jaipur, Rajasthan, India",
+            pincode = "302001"
+        )
+        EditProfileScaffold(
+            form = sample,
+            savedForm = sample.copy(placeOfBirth = ""),
+            nameTouched = false,
+            maskedPhone = "+91-999xxxx171",
+            avatarUrl = "",
+            presetAvatarRes = null,
+            isSaving = false,
+            isUploadingAvatar = false,
+            snackbarHostState = remember { SnackbarHostState() },
+            localizedResources = null,
+            onBackClick = {},
+            onOpenSettings = {},
+            onAvatarUploadClick = {},
+            onFormChange = { _, _ -> },
+            onDobClick = {},
+            onTobClick = {},
+            onSubmitClick = {}
+        )
+    }
+}
+
+@Preview(name = "Edit Profile - Hindi", showSystemUi = true, locale = "hi")
+@Composable
+private fun EditProfileHindiPreview() {
+    DevbhashaTheme(darkTheme = false) {
+        val sample = EditProfileFormState(
+            name = "आरव शर्मा",
+            gender = "Male",
+            dateOfBirth = "14-August-1995",
+            timeOfBirth = "07:30 AM",
+            placeOfBirth = "वाराणसी",
+            currentAddress = "",
+            cityStateCountry = "",
+            pincode = ""
+        )
+        EditProfileScaffold(
+            form = sample,
+            savedForm = sample,
+            nameTouched = false,
+            maskedPhone = "+91-999xxxx171",
+            avatarUrl = "",
+            presetAvatarRes = null,
+            isSaving = false,
+            isUploadingAvatar = false,
+            snackbarHostState = remember { SnackbarHostState() },
+            localizedResources = null,
+            onBackClick = {},
+            onOpenSettings = {},
+            onAvatarUploadClick = {},
+            onFormChange = { _, _ -> },
+            onDobClick = {},
+            onTobClick = {},
+            onSubmitClick = {}
         )
     }
 }

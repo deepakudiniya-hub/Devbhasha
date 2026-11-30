@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
  * Home topic card screen (परिवार / धन / नकारात्मकता / पितृदोष / स्वास्थ्य).
  * Shows ONLY that topic: 10 local FAQ (accordion) + approved anonymous user
  * questions (faq_public) + "आपका सवाल यहाँ नहीं है?" ask box.
- * No remedies, no astrology, no sadhak list on the main screen.
+ * No remedies, no spiritual guidance, no sadhak list on the main screen.
  *
  * After submit: bottom sheet -> optional "साधक चुनें" list -> existing chat flow
  * (via [onChatWithSadhak]) with the question pre-filled, not auto-sent.
@@ -626,20 +626,17 @@ private fun TopicFaqSadhakCard(
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Box {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(SaffronContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = sadhak.initialHi.ifBlank { sadhak.nameHi.take(1) },
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
-                            color = SaffronDeep
-                        )
-                    }
+                    com.example.ui.components.SadhakAvatar(
+                        sadhak = sadhak,
+                        isHindi = true,
+                        size = 48.dp,
+                        borderColor = null,
+                        borderWidth = 0.dp,
+                        backgroundColor = SaffronContainer,
+                        initialTextColor = SaffronDeep,
+                        initialFontSize = 17.sp,
+                        showOnlineBadge = false
+                    )
                     Box(
                         modifier = Modifier
                             .size(12.dp)

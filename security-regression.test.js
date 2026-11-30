@@ -37,3 +37,18 @@ test('admin can read operating queues and financial summaries, never raw payout 
  await assertSucceeds(admin.doc('users/u').get());await assertSucceeds(admin.doc('providers/p/wallet/summary').get());
  await assertSucceeds(admin.collection('verification_requests').get());await assertFails(admin.doc('payout_destinations/p/bank/current').get());
 });
+
+test('unauthenticated provider scraping, waitlist hijacking and consultation reassignment blocked',async()=>{
+ const anon=env.unauthenticatedContext().firestore(),u1=auth('u1'),u2=auth('u2');
+ await env.withSecurityRulesDisabled(async c=>{
+  const db=c.firestore();
+  await db.doc('providers/p1').set({name:'P1',status:'APPROVED',isVerified:true});
+  await db.doc('waitlist/w1').set({userId:'u1',sadhakId:'p1'});
+  await db.doc('consultation_requests/cr1').set({userId:'u1',providerId:'p1',status:'PENDING'});
+ });
+ await assertFails(anon.doc('providers/p1').get());
+ await assertSucceeds(u1.doc('providers/p1').get());
+ await assertFails(u2.doc('waitlist/w1').set({userId:'u2',sadhakId:'p1'}));
+ await assertSucceeds(u1.doc('waitlist/w1').update({sadhakId:'p2'}));
+ await assertFails(u1.doc('consultation_requests/cr1').update({providerId:'p2'}));
+});

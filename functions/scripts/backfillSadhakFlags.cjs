@@ -5,26 +5,13 @@
  */
 
 const admin = require("firebase-admin");
-const fs = require("fs");
-const path = require("path");
-
-// Load DB ID from .env
-let dbId = "(default)";
-try {
-  const envPath = path.join(__dirname, "..", ".env");
-  if (fs.existsSync(envPath)) {
-    const env = fs.readFileSync(envPath, "utf8");
-    const match = env.match(/FIRESTORE_DB_ID=(.+)/);
-    if (match) dbId = match[1].trim();
-  }
-} catch (e) {
-  console.warn("Could not read .env, using (default)");
-}
+const { getFirestore } = require("firebase-admin/firestore");
+const dbId = require("../backend-config").database;
 
 console.log(`Using database: ${dbId}`);
 
-admin.initializeApp();
-const db = dbId === "(default)" ? admin.firestore() : admin.firestore(dbId);
+if (!admin.apps.length) admin.initializeApp();
+const db = getFirestore(dbId);
 
 const args = process.argv.slice(2);
 const isDryRun = args.includes("--dry-run");

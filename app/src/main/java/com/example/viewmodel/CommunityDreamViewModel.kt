@@ -96,6 +96,10 @@ class CommunityDreamViewModel(
             )
 
             result.onSuccess {
+                com.example.utils.AnalyticsHelper.logDreamRecorded(
+                    source = "community_dream_feed",
+                    isAnonymous = isAnonymous
+                )
                 _uiState.update {
                     it.copy(
                         isPostingDream = false,

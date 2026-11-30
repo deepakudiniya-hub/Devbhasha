@@ -37,11 +37,15 @@ object BiometricSecurityManager {
 
     /**
      * Programmatically verifies that hardware key alias 'devbhasha_master_key_v1'
-     * exists and is properly initialized within the AndroidKeyStore provider.
+     * exists and initializes EncryptedSessionStorage if needed when context is provided.
      */
-    fun verifyMasterKeyExists(): Boolean {
+    fun verifyMasterKeyExists(context: Context? = null): Boolean {
         return try {
             val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+            if (!keyStore.containsAlias(KEY_ALIAS) && context != null) {
+                EncryptedSessionStorage.getInstance(context)
+                keyStore.load(null)
+            }
             keyStore.containsAlias(KEY_ALIAS)
         } catch (e: Exception) {
             Log.e(TAG, "Error verifying master key alias in KeyStore", e)
@@ -53,7 +57,7 @@ object BiometricSecurityManager {
      * Checks device biometric capability and KeyStore key presence.
      */
     fun checkBiometricAvailability(context: Context): BiometricStatus {
-        if (!verifyMasterKeyExists()) {
+        if (!verifyMasterKeyExists(context)) {
             Log.w(TAG, "Security Warning: Master key alias '$KEY_ALIAS' not found in AndroidKeyStore!")
             return BiometricStatus.KEYSTORE_MISSING
         }
@@ -82,8 +86,8 @@ object BiometricSecurityManager {
         encryptedTokenToDecrypt: String? = null,
         onResult: (AuthResult) -> Unit
     ) {
-        // Pre-flight check: verify hardware key alias exists in AndroidKeyStore
-        if (!verifyMasterKeyExists()) {
+        // Pre-flight check: initialize EncryptedSessionStorage and verify hardware key alias exists
+        if (!verifyMasterKeyExists(activity)) {
             Log.e(TAG, "Authentication rejected: AndroidKeyStore master key '$KEY_ALIAS' is missing or uninitialized.")
             onResult(AuthResult.Error(-1, "Hardware Security Error: Master Key Missing in KeyStore"))
             return

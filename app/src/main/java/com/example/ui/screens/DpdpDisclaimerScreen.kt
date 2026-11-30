@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +38,7 @@ import com.example.utils.UserSession
 /**
  * Unified DPDP (Data Protection & Privacy) Policy and Disclaimer Screen.
  * Combines Indian Digital Personal Data Protection Act 2023 compliance details,
- * user privacy rights, data storage details, and astrological/platform disclaimers
+ * user privacy rights, data storage details, and spiritual platform disclaimers
  * into a modern tabbed/scrollable UI with bilingual support.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,9 +58,12 @@ fun DpdpDisclaimerScreen(
 
     val scrollState = rememberScrollState()
 
+    val isDark = LocalDarkTheme.current
     val saffronDark = SaffronDark
     val goldPrimary = Color(0xFFD4AF37)
     val goldLight = Color(0xFFFFF8E7)
+    val sectionAccent = if (isDark) MaterialTheme.colorScheme.primary else saffronDark
+    val bannerContainer = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else goldLight
 
     Surface(
         modifier = modifier
@@ -88,12 +92,15 @@ fun DpdpDisclaimerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             if (onBackClick != null) {
                                 IconButton(
                                     onClick = onBackClick,
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("dpdp_back_button")
                                 ) {
                                     Icon(
@@ -138,7 +145,7 @@ fun DpdpDisclaimerScreen(
 
                         // Language Switcher Pill
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(24.dp),
                             color = Color.White.copy(alpha = 0.15f),
                             border = BorderStroke(1.dp, goldPrimary.copy(alpha = 0.5f))
                         ) {
@@ -147,81 +154,93 @@ fun DpdpDisclaimerScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(20.dp),
                                     color = if (isHindi) goldPrimary else Color.Transparent,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clip(RoundedCornerShape(20.dp))
                                         .clickable { isHindi = true }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .testTag("dpdp_lang_hi")
                                 ) {
-                                    Text(
-                                        text = "हिंदी",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isHindi) saffronDark else Color.White
-                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "हिंदी",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isHindi) saffronDark else Color.White
+                                        )
+                                    }
                                 }
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(20.dp),
                                     color = if (!isHindi) goldPrimary else Color.Transparent,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clip(RoundedCornerShape(20.dp))
                                         .clickable { isHindi = false }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .testTag("dpdp_lang_en")
                                 ) {
-                                    Text(
-                                        text = "EN",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (!isHindi) saffronDark else Color.White
-                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "EN",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (!isHindi) saffronDark else Color.White
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Tab Selector Pills
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    val tabs = listOf(
+                        if (isHindi) "सभी नियम" else "All Terms",
+                        if (isHindi) "DPDP डेटा अधिकार" else "DPDP Rights",
+                        if (isHindi) "सेवा अस्वीकरण" else "Disclaimer",
+                        if (isHindi) "शिकायत अधिकारी" else "Grievance"
+                    )
+                    ScrollableTabRow(
+                        selectedTabIndex = selectedTab,
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                        edgePadding = 0.dp,
+                        divider = {},
+                        indicator = { tabPositions ->
+                            if (selectedTab < tabPositions.size) {
+                                TabRowDefaults.SecondaryIndicator(
+                                    modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                                    color = goldPrimary,
+                                    height = 2.5.dp
+                                )
+                            }
+                        }
                     ) {
-                        val tabs = listOf(
-                            if (isHindi) "सभी नियम" else "All Terms",
-                            if (isHindi) "DPDP डेटा अधिकार" else "DPDP Rights",
-                            if (isHindi) "सेवा अस्वीकरण" else "Disclaimer",
-                            if (isHindi) "शिकायत अधिकारी" else "Grievance"
-                        )
                         tabs.forEachIndexed { index, title ->
                             val isSelected = selectedTab == index
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = if (isSelected) goldPrimary else Color.White.copy(alpha = 0.12f),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) goldPrimary else Color.White.copy(alpha = 0.25f)
-                                ),
+                            Tab(
+                                selected = isSelected,
+                                onClick = { selectedTab = index },
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .clickable { selectedTab = index }
-                                    .testTag("dpdp_tab_$index")
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(vertical = 6.dp)
-                                ) {
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("dpdp_tab_$index"),
+                                text = {
                                     Text(
                                         text = title,
-                                        fontSize = 10.5.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) saffronDark else Color.White,
-                                        textAlign = TextAlign.Center,
+                                        color = if (isSelected) goldPrimary else Color.White.copy(alpha = 0.85f),
                                         maxLines = 1
                                     )
                                 }
-                            }
+                            )
                         }
                     }
                 }
@@ -239,7 +258,7 @@ fun DpdpDisclaimerScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = goldLight),
+                    colors = CardDefaults.cardColors(containerColor = bannerContainer),
                     border = BorderStroke(1.dp, goldPrimary.copy(alpha = 0.4f))
                 ) {
                     Row(
@@ -255,7 +274,7 @@ fun DpdpDisclaimerScreen(
                                 Icon(
                                     imageVector = Icons.Default.PrivacyTip,
                                     contentDescription = null,
-                                    tint = saffronDark,
+                                    tint = sectionAccent,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -266,16 +285,16 @@ fun DpdpDisclaimerScreen(
                                 text = if (isHindi) "डिजिटल व्यक्तिगत डेटा संरक्षण अधिनियम 2023" else "Digital Personal Data Protection Act, 2023",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = saffronDark
+                                color = sectionAccent
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = if (isHindi)
-                                    "देवभाषा आपकी गोपनीयता, कुण्डली/साधना डेटा एवं व्यक्तिगत अधिकारों की पूर्ण सुरक्षा हेतु प्रतिबद्ध है।"
+                                    "देवभाषा आपकी गोपनीयता, मार्गदर्शन/साधना डेटा एवं व्यक्तिगत अधिकारों की पूर्ण सुरक्षा हेतु प्रतिबद्ध है।"
                                 else
-                                    "Devbhasha is fully committed to protecting your privacy, Kundli/Sadhana data, and user rights.",
+                                    "Devbhasha is fully committed to protecting your privacy, guidance/Sadhana data, and user rights.",
                                 fontSize = 11.5.sp,
-                                color = Color(0xFF4A5568),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 lineHeight = 16.sp
                             )
                         }
@@ -286,13 +305,13 @@ fun DpdpDisclaimerScreen(
 
                 // SECTION 1: DPDP Act 2023 & User Data Rights
                 if (selectedTab == 0 || selectedTab == 1) {
-                    DpdpPrivacyRightsSection(isHindi = isHindi, saffronDark = saffronDark, goldPrimary = goldPrimary)
+                    DpdpPrivacyRightsSection(isHindi = isHindi, accentColor = sectionAccent, goldPrimary = goldPrimary)
                     Spacer(modifier = Modifier.height(16.dp))
                 }
 
-                // SECTION 2: Astrological & Platform Service Disclaimer
+                // SECTION 2: spiritual & Platform Service Disclaimer
                 if (selectedTab == 0 || selectedTab == 2) {
-                    AstrologicalDisclaimerSection(isHindi = isHindi, saffronDark = saffronDark, goldPrimary = goldPrimary)
+                    spiritualDisclaimerSection(isHindi = isHindi, accentColor = sectionAccent, goldPrimary = goldPrimary)
                     Spacer(modifier = Modifier.height(16.dp))
                 }
 
@@ -302,7 +321,7 @@ fun DpdpDisclaimerScreen(
                         isHindi = isHindi,
                         context = context,
                         userId = userId,
-                        saffronDark = saffronDark,
+                        accentColor = sectionAccent,
                         goldPrimary = goldPrimary
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -324,7 +343,7 @@ fun DpdpDisclaimerScreen(
                         // Checkbox agreement requirement for onboarding / mandatory consent
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = goldLight,
+                            color = bannerContainer,
                             border = BorderStroke(1.dp, goldPrimary.copy(alpha = 0.3f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -332,14 +351,16 @@ fun DpdpDisclaimerScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable { isAcknowledgedChecked = !isAcknowledgedChecked }
                                     .padding(horizontal = 8.dp, vertical = 6.dp)
                             ) {
                                 Checkbox(
                                     checked = isAcknowledgedChecked,
                                     onCheckedChange = { isAcknowledgedChecked = it },
                                     colors = CheckboxDefaults.colors(
-                                        checkedColor = saffronDark,
-                                        checkmarkColor = goldPrimary
+                                        checkedColor = sectionAccent,
+                                        checkmarkColor = MaterialTheme.colorScheme.onPrimary
                                     ),
                                     modifier = Modifier.testTag("dpdp_age_checkbox")
                                 )
@@ -352,7 +373,7 @@ fun DpdpDisclaimerScreen(
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     lineHeight = 16.sp,
-                                    color = saffronDark,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -374,12 +395,12 @@ fun DpdpDisclaimerScreen(
                             enabled = isAcknowledgedChecked && !isSubmitting,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("dpdp_agree_button"),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = saffronDark,
-                                disabledContainerColor = Color(0xFFCBD5E1)
+                                disabledContainerColor = MaterialTheme.colorScheme.outlineVariant
                             )
                         ) {
                             if (isSubmitting) {
@@ -411,7 +432,7 @@ fun DpdpDisclaimerScreen(
                             onClick = onBackClick,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("dpdp_close_button"),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = saffronDark)
@@ -433,7 +454,7 @@ fun DpdpDisclaimerScreen(
                             Icon(
                                 imageVector = Icons.Default.Verified,
                                 contentDescription = null,
-                                tint = saffronDark,
+                                tint = sectionAccent,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -441,7 +462,7 @@ fun DpdpDisclaimerScreen(
                                 text = if (isHindi) "DPDP Act 2023 अनुपालन प्रमाणीकृत" else "DPDP Act 2023 Compliant Platform",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = saffronDark
+                                color = sectionAccent
                             )
                         }
                     }
@@ -454,7 +475,7 @@ fun DpdpDisclaimerScreen(
 @Composable
 private fun DpdpPrivacyRightsSection(
     isHindi: Boolean,
-    saffronDark: Color,
+    accentColor: Color,
     goldPrimary: Color
 ) {
     Card(
@@ -462,22 +483,22 @@ private fun DpdpPrivacyRightsSection(
             .fillMaxWidth()
             .testTag("dpdp_privacy_section_card"),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = CircleShape,
-                    color = saffronDark.copy(alpha = 0.1f),
+                    color = accentColor.copy(alpha = 0.12f),
                     modifier = Modifier.size(32.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
-                            tint = saffronDark,
+                            tint = accentColor,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -488,28 +509,28 @@ private fun DpdpPrivacyRightsSection(
                         text = if (isHindi) "1. DPDP अधिनियम 2023 - उपयोगकर्ता अधिकार" else "1. DPDP Act 2023 - Your Privacy Rights",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = saffronDark
+                        color = accentColor
                     )
                     Text(
                         text = if (isHindi) "डिजिटल व्यक्तिगत डेटा सुरक्षा कानून के तहत आपके अधिकार" else "Legal data protection standards & user guarantees",
                         fontSize = 11.sp,
-                        color = Color(0xFF64748B)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = Color(0xFFF1F5F9))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(modifier = Modifier.height(12.dp))
 
             val rights = if (isHindi) listOf(
-                "सहमति आधारित प्रसंस्करण (Consent-Based Processing): आपका डेटा केवल आपकी स्पष्ट सहमति के बाद ही कुण्डली, दैनिक राशिफल एवं ज्योतिषीय परामर्श हेतु उपयोग किया जाता है।",
+                "सहमति आधारित प्रसंस्करण (Consent-Based Processing): आपका डेटा केवल आपकी स्पष्ट सहमति के बाद ही आध्यात्मिक एवं साधना परामर्श हेतु उपयोग किया जाता है।",
                 "डेटा एक्सेस एवं देखने का अधिकार (Right to Access): आप अपने प्रोफाइल में संग्रहीत अपना नाम, जन्म तिथि, जन्म स्थान एवं साधना रिकॉर्ड किसी भी समय देख सकते हैं।",
                 "डेटा सुधार एवं अद्यतन का अधिकार (Right to Correction): अपने प्रोफाइल विवरण में त्रुटि होने पर आप उसे अपडेट कर सकते हैं।",
                 "डेटा मिटाने एवं सहमति वापसी का अधिकार (Right to Erasure / Right to Forget): आप 'सेटिंग्स > खाता हटाएं' में जाकर अपना संपूर्ण डेटा प्लेटफ़ॉर्म से स्थायी रूप से हटा सकते हैं।",
                 "सुरक्षित क्लाउड इन्फ्रास्ट्रक्चर (AES-256 Encryption): आपका डेटा Firebase Cloud Server पर एंड-टू-एंड एन्क्रिप्शन के साथ पूर्णतः सुरक्षित रहता है।"
             ) else listOf(
-                "Consent-Based Processing: Your personal & astrological data is processed only upon your explicit consent for generating Horoscopes and Sadhana services.",
+                "Consent-Based Processing: Your personal & spiritual data is processed only upon your explicit consent for Sadhana guidance services.",
                 "Right to Access: You have full access to view your stored name, birth date, time, coordinates, and consultation history directly in app settings.",
                 "Right to Correction: You can modify or correct any inaccurate personal information at any time.",
                 "Right to Erasure (Right to be Forgotten): You can permanently purge your entire account and stored records via Settings > Delete Account.",
@@ -525,7 +546,7 @@ private fun DpdpPrivacyRightsSection(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = saffronDark.copy(alpha = 0.12f),
+                        color = accentColor.copy(alpha = 0.14f),
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .size(20.dp)
@@ -535,7 +556,7 @@ private fun DpdpPrivacyRightsSection(
                                 text = "${index + 1}",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = saffronDark
+                                color = accentColor
                             )
                         }
                     }
@@ -544,7 +565,7 @@ private fun DpdpPrivacyRightsSection(
                         text = right,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
-                        color = Color(0xFF334155)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -553,9 +574,9 @@ private fun DpdpPrivacyRightsSection(
 }
 
 @Composable
-private fun AstrologicalDisclaimerSection(
+private fun spiritualDisclaimerSection(
     isHindi: Boolean,
-    saffronDark: Color,
+    accentColor: Color,
     goldPrimary: Color
 ) {
     Card(
@@ -563,8 +584,8 @@ private fun AstrologicalDisclaimerSection(
             .fillMaxWidth()
             .testTag("dpdp_disclaimer_section_card"),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -578,7 +599,7 @@ private fun AstrologicalDisclaimerSection(
                         Icon(
                             imageVector = Icons.Default.Gavel,
                             contentDescription = null,
-                            tint = saffronDark,
+                            tint = accentColor,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -586,21 +607,21 @@ private fun AstrologicalDisclaimerSection(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = if (isHindi) "2. मंच एवं ज्योतिषीय सेवा अस्वीकरण" else "2. Platform & Consultation Disclaimer",
+                        text = if (isHindi) "2. मंच एवं आध्यात्मिक सेवा अस्वीकरण" else "2. Platform & Consultation Disclaimer",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = saffronDark
+                        color = accentColor
                     )
                     Text(
-                        text = if (isHindi) "आध्यात्मिक एवं ज्योतिषीय सेवाओं की महत्वपूर्ण जानकारी" else "Spiritual faith-based guidance guidelines",
+                        text = if (isHindi) "आध्यात्मिक एवं साधना मार्गदर्शन सेवाओं की महत्वपूर्ण जानकारी" else "Spiritual faith-based guidance guidelines",
                         fontSize = 11.sp,
-                        color = Color(0xFF64748B)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = Color(0xFFF1F5F9))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
@@ -608,13 +629,13 @@ private fun AstrologicalDisclaimerSection(
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 lineHeight = 18.sp,
-                color = Color(0xFF1E293B)
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             Spacer(modifier = Modifier.height(10.dp))
 
             val points = if (isHindi) DisclaimerContent.HINDI_POINTS else DisclaimerContent.ENGLISH_POINTS
-            points.forEachIndexed { index, point ->
+            points.forEach { point ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -631,7 +652,7 @@ private fun AstrologicalDisclaimerSection(
                         text = point,
                         fontSize = 12.sp,
                         lineHeight = 17.5.sp,
-                        color = Color(0xFF475569)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -644,30 +665,31 @@ private fun GrievanceOfficerSection(
     isHindi: Boolean,
     context: android.content.Context,
     userId: String,
-    saffronDark: Color,
+    accentColor: Color,
     goldPrimary: Color
 ) {
+    val isDark = LocalDarkTheme.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("dpdp_grievance_section_card"),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = CircleShape,
-                    color = saffronDark.copy(alpha = 0.1f),
+                    color = accentColor.copy(alpha = 0.12f),
                     modifier = Modifier.size(32.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Email,
                             contentDescription = null,
-                            tint = saffronDark,
+                            tint = accentColor,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -678,24 +700,24 @@ private fun GrievanceOfficerSection(
                         text = if (isHindi) "3. शिकायत अधिकारी एवं डेटा सुरक्षा नोडल" else "3. Grievance Redressal & Nodal Officer",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = saffronDark
+                        color = accentColor
                     )
                     Text(
                         text = if (isHindi) "DPDP कानून के तहत शिकायत निवारण अधिकारी" else "Contact designated Grievance Officer under DPDP Act",
                         fontSize = 11.sp,
-                        color = Color(0xFF64748B)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = Color(0xFFF1F5F9))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(modifier = Modifier.height(12.dp))
 
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xFFF8FAFC),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -703,26 +725,26 @@ private fun GrievanceOfficerSection(
                         text = "Designated Grievance Officer (DPDP Act, 2023):",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF64748B)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "Name: ${DisclaimerContent.GRIEVANCE_OFFICER_NAME}",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = saffronDark
+                        color = accentColor
                     )
                     Text(
                         text = "Email: ${DisclaimerContent.GRIEVANCE_EMAIL}",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color(0xFF2563EB)
+                        color = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = if (isHindi) "प्रतिक्रिया समय: 24 से 48 घंटे" else "Response SLA: Within 24-48 business hours",
                         fontSize = 11.sp,
-                        color = Color(0xFF64748B)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -746,10 +768,10 @@ private fun GrievanceOfficerSection(
                             }
                         },
                         shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = saffronDark),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronDark),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(42.dp)
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("send_grievance_email_button")
                     ) {
                         Icon(
