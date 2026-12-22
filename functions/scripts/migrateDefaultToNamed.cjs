@@ -14,7 +14,7 @@ const { getFirestore } = require("firebase-admin/firestore");
 admin.initializeApp();
 
 const defaultDb = getFirestore();
-const namedDb = getFirestore("ai-studio-android-devbhash-c2b59e88-80f5-4209-81ce-859c3cb917d9");
+const namedDb = getFirestore(require("../backend-config").database);
 
 const collections = ["providers", "sadhaks", "questions", "active_calls", "chats", "remedies"];
 const copyCollections = ["providers", "sadhaks", "remedies"];
@@ -52,4 +52,4 @@ async function migrate() {
     }
 }
 
-migrate().catch(console.error);
+migrate().catch((err) => { console.error(err); process.exit(1); });

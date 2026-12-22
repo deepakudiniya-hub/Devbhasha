@@ -104,13 +104,13 @@ object RazorpayPaymentManager {
     )
 
     // Session states for an ongoing checkout (backed by EncryptedSessionStorage per orderId)
-    var pendingAmount: Double = 0.0
-    var pendingExpectedBonus: Double = 0.0
-    var pendingUserId: String = ""
-    var pendingUserName: String = ""
-    var pendingUserPhone: String = ""
-    var pendingPurpose: String = "wallet_recharge"
-    var pendingDreamText: String = ""
+    @Volatile var pendingAmount: Double = 0.0
+    @Volatile var pendingExpectedBonus: Double = 0.0
+    @Volatile var pendingUserId: String = ""
+    @Volatile var pendingUserName: String = ""
+    @Volatile var pendingUserPhone: String = ""
+    @Volatile var pendingPurpose: String = "wallet_recharge"
+    @Volatile var pendingDreamText: String = ""
 
     private val isPreloaded = AtomicBoolean(false)
     private val isCreatingOrder = AtomicBoolean(false)

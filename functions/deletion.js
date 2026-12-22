@@ -12,11 +12,14 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
       if(lock.exists)throw new E('failed-precondition','Finish your pending or active session first.');
       const hasProviderWalletBalance = p.exists && Number(p.get('walletBalance')||0)!==0;
       const hasSeekerWalletBalance = user.exists && (Number(user.get('walletBalance')||0)!==0 || Number(user.get('reservedBalance')||0)!==0);
-      const hasProviderSummaryBalance = ['balance','pendingPayout','pendingBalance','heldBalancePaise'].some(k=>Number(w.get(k)||0)!==0);
+      const hasProviderSummaryBalance = ['balance','pendingPayout','pendingBalance','heldBalancePaise','arrearsPaise'].some(k=>Number(w.get(k)||0)!==0);
       if(hasProviderSummaryBalance || hasProviderWalletBalance || hasSeekerWalletBalance)throw new E('failed-precondition','Settle wallet balances and payouts first.');
       const pending=p.exists?await tx.get(provider.collection('payout_requests').where('status','==','pending').limit(1)):{empty:true};
-      const legacy=p.exists?await tx.get(db.collection('sessions').where('providerId','==',uid).where('status','in',['pending','active','accepted']).limit(1)):await tx.get(db.collection('sessions').where('seekerId','==',uid).where('status','in',['pending','active','accepted']).limit(1));
-      if(!pending.empty || !legacy.empty)throw new E('failed-precondition','Finish pending sessions and payouts.');
+      const [providerSessions, seekerSessions]=await Promise.all([
+        p.exists?tx.get(db.collection('sessions').where('providerId','==',uid).where('status','in',['pending','active','accepted']).limit(1)):Promise.resolve({empty:true}),
+        tx.get(db.collection('sessions').where('seekerId','==',uid).where('status','in',['pending','active','accepted']).limit(1)),
+      ]);
+      if(!pending.empty || !providerSessions.empty || !seekerSessions.empty)throw new E('failed-precondition','Finish pending sessions and payouts.');
       if(p.exists)tx.set(provider,{deletionPending:true,isOnline:false,isAvailable:false},{merge:true});
       if(s.exists)tx.set(s.ref,{deletionPending:true,isOnline:false,isAvailable:false},{merge:true});
       if(user.exists)tx.set(user.ref,{deletionPending:true},{merge:true});
@@ -27,7 +30,7 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
   async process(event) {
     const uid=event.params.uid,job=db.doc(`accountDeletionJobs/${uid}`);
     const jobSnap=await job.get();
-    if(jobSnap.get('status')==='completed')return;
+    if(!jobSnap.exists || jobSnap.get('status')==='completed')return;
     await job.set({status:'processing',updatedAt:F.serverTimestamp()},{merge:true});
     try {await admin.auth().updateUser(uid,{disabled:true});await admin.auth().revokeRefreshTokens(uid);}catch(e){if(e.code!=='auth/user-not-found')throw e;}
     const provider=db.doc(`providers/${uid}`),archive=db.doc(`deleted_providers/${uid}`);
@@ -43,7 +46,7 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
           const page=await q.get();if(page.empty)break;
           const batch=db.batch();
           for(const doc of page.docs){
-            const {name,phone,email,photo,upiId,accountNumber,ifsc,accountHolder,destination,...financial}=doc.data();
+            const {name,phone,phoneNumber,email,photo,upiId,accountNumber,ifsc,accountHolder,destination,panNumber,bankDetails,...financial}=doc.data();
             batch.set(archive.collection(collection).doc(doc.id),financial);
           }
           await batch.commit();cursor=page.docs.at(-1);
@@ -59,7 +62,7 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
           for(const doc of page.docs){
             if(['verification_requests','admin_alerts','waitlist'].includes(coll)){batch.delete(doc.ref);continue;}
             const changes={providerName:'Deleted account'};
-            for(const k of ['providerPhone','providerEmail','phone','email'])changes[k]=F.delete();
+            for(const k of ['providerPhone','providerEmail','phone','phoneNumber','email'])changes[k]=F.delete();
             if(coll==='questions' && ['pending','assigned'].includes(doc.get('status')))Object.assign(changes,{status:'rejected',rejectReason:'provider_deleted'});
             if(coll==='scheduled_slots' && ['booked','confirmed','scheduled'].includes(doc.get('status')))Object.assign(changes,{status:'cancelled',cancelReason:'provider_deleted'});
             batch.update(doc.ref,changes);
@@ -95,14 +98,17 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
         for(const doc of page.docs){
           if(coll==='waitlist'){batch.delete(doc.ref);continue;}
           if(coll==='reviews'){
-            batch.update(doc.ref,{userName:'Deleted account',seekerName:'Deleted account',authorName:'Deleted account',phone:F.delete(),email:F.delete()});
+            batch.update(doc.ref,{userName:'Deleted account',seekerName:'Deleted account',authorName:'Deleted account',phone:F.delete(),phoneNumber:F.delete(),email:F.delete()});
             continue;
           }
           if(coll==='remedies'){
-            batch.update(doc.ref,{devoteeName:'Deleted account',userName:'Deleted account',phone:F.delete(),email:F.delete()});
+            batch.update(doc.ref,{devoteeName:'Deleted account',userName:'Deleted account',phone:F.delete(),phoneNumber:F.delete(),email:F.delete()});
             continue;
           }
-          const changes={userName:'Deleted account',phone:F.delete(),email:F.delete()};
+          const changes={userName:'Deleted account',phone:F.delete(),phoneNumber:F.delete(),email:F.delete()};
+          if(coll==='sessions'){
+            changes.seekerName='Deleted account';
+          }
           if(coll==='scheduled_slots'){
             changes.seekerName='Deleted account';
             if(['booked','confirmed','scheduled'].includes(doc.get('status')))Object.assign(changes,{status:'cancelled',cancelReason:'seeker_deleted'});

@@ -31,14 +31,15 @@ class SessionEndWorker(
         }
 
         val endResult = SessionBilling.endSession(sessionId)
-        val bestEffortCallCleanup = runCatching {
+        try {
             FirestoreProvider.get(applicationContext)
                 .collection("active_calls")
                 .document(sessionId)
                 .update("status", "ENDED")
                 .await()
-        }
-        bestEffortCallCleanup.onFailure { err ->
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (err: Exception) {
             Log.w(TAG, "Best-effort active_calls ENDED update failed for $sessionId: ${err.message}")
         }
 

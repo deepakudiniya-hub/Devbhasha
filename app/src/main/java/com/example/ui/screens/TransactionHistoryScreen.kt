@@ -122,11 +122,27 @@ fun TransactionHistoryScreen(
                 icon = Icons.Outlined.ReceiptLong
             )
         } else {
+            val sortedTransactions = androidx.compose.runtime.remember(transactions) {
+                transactions
+                    .sortedByDescending { it.timestamp }
+                    .distinctBy { tx -> tx.id.ifBlank { "${tx.timestamp}_${tx.amount}_${tx.title}" } }
+            }
+            val dateFormat = androidx.compose.runtime.remember {
+                SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(transactions.sortedByDescending { it.timestamp }) { tx ->
+                items(
+                    items = sortedTransactions,
+                    key = { tx -> tx.id.ifBlank { "${tx.timestamp}_${tx.amount}_${tx.title}" } }
+                ) { tx ->
+                    val amountText = if (tx.amount % 1.0 == 0.0) {
+                        tx.amount.toInt().toString()
+                    } else {
+                        String.format(Locale.getDefault(), "%.2f", tx.amount)
+                    }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = PaperCard,
@@ -157,7 +173,7 @@ fun TransactionHistoryScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(text = tx.title, fontWeight = FontWeight.Bold, color = Ink, fontSize = 14.sp)
                                 Text(
-                                    text = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(tx.timestamp)),
+                                    text = dateFormat.format(Date(tx.timestamp)),
                                     fontSize = 11.sp,
                                     color = InkSoft
                                 )
@@ -165,12 +181,12 @@ fun TransactionHistoryScreen(
                             
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = "${if (tx.isCredit) "+" else "−"}₹${tx.amount.toInt()}",
+                                    text = "${if (tx.isCredit) "+" else "−"}₹$amountText",
                                     fontWeight = FontWeight.Bold,
                                     color = if (tx.status == "success") (if (tx.isCredit) Sage else Terra) else InkSoft
                                 )
                                 Text(
-                                    text = tx.status.uppercase(),
+                                    text = tx.status.uppercase(Locale.getDefault()),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (tx.status == "success") Sage else Terra

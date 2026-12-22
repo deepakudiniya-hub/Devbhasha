@@ -318,7 +318,7 @@ fun EditorialHomeHeader(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = balanceAmount?.let { "+ ₹${it.toInt()}" } ?: "—",
+                                text = balanceAmount?.let { "₹${it.toInt()}" } ?: "—",
                                 fontFamily = ManropeHindFontFamily,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -858,7 +858,7 @@ fun EditorialOnlineSadhaksSection(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = inkPrimary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
@@ -866,7 +866,7 @@ fun EditorialOnlineSadhaksSection(
                                 fontFamily = ManropeHindFontFamily,
                                 fontSize = 12.sp,
                                 color = inkMuted,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }

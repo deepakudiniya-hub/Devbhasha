@@ -37,6 +37,9 @@ object SecureNetworkClient {
     @Volatile
     private var cachedAuthToken: String? = null
 
+    @Volatile
+    private var cachedAuthUid: String? = null
+
     private val ALLOWED_FIRST_PARTY_HOSTS = setOf(
         "devbhasha.com",
         "api.devbhasha.com",
@@ -45,15 +48,19 @@ object SecureNetworkClient {
         "us-central1-devbhasha-d9e22.cloudfunctions.net"
     )
 
+    private val CLOUD_FUNCTIONS_HOST_REGEX =
+        Regex("^[a-z0-9-]+-devbhasha-d9e22\\.cloudfunctions\\.net$")
+
     private fun isFirstPartyHost(host: String): Boolean {
-        val normalized = host.lowercase()
+        val normalized = host.lowercase(java.util.Locale.ROOT)
         return normalized in ALLOWED_FIRST_PARTY_HOSTS ||
             normalized.endsWith(".devbhasha.com") ||
-            normalized.endsWith("-devbhasha-d9e22.cloudfunctions.net")
+            CLOUD_FUNCTIONS_HOST_REGEX.matches(normalized)
     }
 
     fun clearAuthToken() {
         cachedAuthToken = null
+        cachedAuthUid = null
     }
 
     /**
@@ -67,18 +74,23 @@ object SecureNetworkClient {
     suspend fun fetchAuthToken(forceRefresh: Boolean = false): String? = withContext(Dispatchers.IO) {
         val currentUser = FirebaseAuth.getInstance().currentUser
         if (currentUser == null || currentUser.isAnonymous) {
-            cachedAuthToken = null
+            clearAuthToken()
             return@withContext null
+        }
+        val uid = currentUser.uid
+        if (cachedAuthUid != uid) {
+            clearAuthToken()
         }
         try {
             val token = currentUser.getIdToken(forceRefresh).await()?.token
             if (!token.isNullOrBlank()) {
+                cachedAuthUid = uid
                 cachedAuthToken = token
             }
             token
         } catch (e: Exception) {
             CrashlyticsUtils.logNonFatal(e)
-            cachedAuthToken
+            if (cachedAuthUid == uid) cachedAuthToken else null
         }
     }
 
@@ -102,7 +114,7 @@ object SecureNetworkClient {
 
         // Rule 2: Intercept outbound requests and verify HTTPS protocol scheme
         if (!original.url.isHttps) {
-            throw SecurityException("Insecure cleartext HTTP connections are strictly blocked by military-grade security policy: ${original.url}")
+            throw SecurityException("Insecure cleartext HTTP connections are strictly blocked by security policy: ${original.url.scheme}://${original.url.host}")
         }
 
         // Rule 3: Inject global defensive security headers
@@ -118,7 +130,11 @@ object SecureNetworkClient {
         if (original.header("Authorization") == null && isFirstPartyHost(original.url.host)) {
             val currentUser = FirebaseAuth.getInstance().currentUser
             if (currentUser != null && !currentUser.isAnonymous) {
-                var tokenResult = cachedAuthToken
+                val uid = currentUser.uid
+                if (cachedAuthUid != uid) {
+                    clearAuthToken()
+                }
+                var tokenResult = if (cachedAuthUid == uid) cachedAuthToken else null
                 if (tokenResult.isNullOrBlank()) {
                     tokenResult = runCatching {
                         com.google.android.gms.tasks.Tasks.await(
@@ -128,6 +144,7 @@ object SecureNetworkClient {
                         ).token
                     }.onFailure { CrashlyticsUtils.logNonFatal(it) }.getOrNull()
                     if (!tokenResult.isNullOrBlank()) {
+                        cachedAuthUid = uid
                         cachedAuthToken = tokenResult
                     }
                 } else {
@@ -137,7 +154,7 @@ object SecureNetworkClient {
                     requestBuilder.header("Authorization", "Bearer $tokenResult")
                 }
             } else {
-                cachedAuthToken = null
+                clearAuthToken()
             }
         }
 

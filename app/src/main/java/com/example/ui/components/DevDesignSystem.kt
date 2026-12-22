@@ -103,10 +103,11 @@ fun DevShimmerBox(
 
 @Composable
 fun DevDreamCardSkeleton(modifier: Modifier = Modifier) {
+    val colorScheme = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(DevRadius.cardLarge),
-        color = PaperCard,
-        border = BorderStroke(1.dp, EditorialLine),
+        color = colorScheme.surface,
+        border = BorderStroke(1.dp, colorScheme.outlineVariant),
         shadowElevation = 1.dp,
         modifier = modifier.fillMaxWidth()
     ) {

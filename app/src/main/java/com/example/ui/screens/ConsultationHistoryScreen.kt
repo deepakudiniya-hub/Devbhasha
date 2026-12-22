@@ -77,11 +77,23 @@ fun ConsultationHistoryScreen(
     var disputeReason by remember { mutableStateOf("Session did not start") }
     var disputeNote by remember { mutableStateOf("") }
     var disputeStatusMessage by remember { mutableStateOf<String?>(null) }
+    var isSubmittingDispute by remember { mutableStateOf(false) }
     val disputeReasons = listOf("Session did not start", "Poor quality", "Wrong charge", "Other")
+    val resolvedAuthUid = remember(userId) {
+        runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
+            ?.takeIf { it.isNotBlank() && it != "guest_explorer" }
+            ?: userId.takeIf { it.isNotBlank() && it != "guest_explorer" }
+    }
 
     fun refreshHistory() {
-        val authUid = FirebaseAuth.getInstance().currentUser?.uid
-        val effectiveUid = authUid ?: userId.ifBlank { "devotee_user" }
+        val effectiveUid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
+            ?.takeIf { it.isNotBlank() && it != "guest_explorer" }
+            ?: userId.takeIf { it.isNotBlank() && it != "guest_explorer" }
+        if (effectiveUid.isNullOrBlank()) {
+            historyList = emptyList()
+            isLoading = false
+            return
+        }
 
         isLoading = true
         // Fetch from consultation_history (which contains submitted ratings)
@@ -98,8 +110,7 @@ fun ConsultationHistoryScreen(
                     val status = doc.getString("status") ?: "COMPLETED"
                     val rating = doc.getLong("rating")?.toInt() ?: 0
                     val feedback = doc.getString("feedback") ?: ""
-                    @Suppress("UNCHECKED_CAST")
-                    val tags = (doc.get("tags") as? List<String>) ?: emptyList()
+                    val tags = (doc.get("tags") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
                     val duration = doc.getLong("durationSeconds")?.toInt() ?: 0
                     val createdAt = doc.getTimestamp("createdAt")
                     ConsultationRecord(id, providerId, sadhakName, sadhakTitle, type, status, rating, feedback, tags, duration, createdAt)
@@ -123,19 +134,22 @@ fun ConsultationHistoryScreen(
                             val status = doc.getString("status") ?: "COMPLETED"
                             val rating = doc.getLong("rating")?.toInt() ?: 0
                             val feedback = doc.getString("feedback") ?: ""
-                            @Suppress("UNCHECKED_CAST")
-                            val tags = (doc.get("tags") as? List<String>) ?: emptyList()
+                            val tags = (doc.get("tags") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
                             val duration = doc.getLong("durationSeconds")?.toInt() ?: 0
                             val createdAt = doc.getTimestamp("createdAt")
                             ConsultationRecord(id, providerId, sadhakName, sadhakTitle, type, status, rating, feedback, tags, duration, createdAt)
                         }
 
-                        val merged = (historyDocs + reqDocs).sortedByDescending { it.createdAt?.seconds ?: 0L }
+                        val merged = (historyDocs + reqDocs)
+                            .distinctBy { it.id }
+                            .sortedByDescending { it.createdAt?.seconds ?: 0L }
                         historyList = merged
                         isLoading = false
                     }
                     .addOnFailureListener {
-                        historyList = historyDocs.sortedByDescending { it.createdAt?.seconds ?: 0L }
+                        historyList = historyDocs
+                            .distinctBy { it.id }
+                            .sortedByDescending { it.createdAt?.seconds ?: 0L }
                         isLoading = false
                     }
             }
@@ -150,8 +164,8 @@ fun ConsultationHistoryScreen(
 
     val filteredList = remember(historyList, selectedTabFilter) {
         when (selectedTabFilter) {
-            "calls" -> historyList.filter { it.type.lowercase() == "call" }
-            "chats" -> historyList.filter { it.type.lowercase() == "chat" }
+            "calls" -> historyList.filter { it.type.lowercase(Locale.getDefault()) == "call" }
+            "chats" -> historyList.filter { it.type.lowercase(Locale.getDefault()) == "chat" }
             "unrated" -> historyList.filter { it.rating == 0 }
             "rated" -> historyList.filter { it.rating > 0 }
             else -> historyList
@@ -162,7 +176,8 @@ fun ConsultationHistoryScreen(
     val ratedCount = historyList.count { it.rating > 0 }
     val avgRating = if (ratedCount > 0) {
         String.format(Locale.US, "%.1f", historyList.filter { it.rating > 0 }.map { it.rating }.average())
-    } else "5.0"
+    } else "—"
+    val dateFormatter = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
 
     val colorScheme = MaterialTheme.colorScheme
     Scaffold(

@@ -39,15 +39,18 @@ fun DynamicPromoBanner(
     onButtonClick: (PromoBannerData) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (dataList.isEmpty()) return
+
     val colorScheme = MaterialTheme.colorScheme
     val pagerState = rememberPagerState(pageCount = { dataList.size })
 
     // Auto-rotation logic
     LaunchedEffect(dataList.size) {
+        if (dataList.size <= 1) return@LaunchedEffect
         while (true) {
             delay(5000)
-            if (dataList.isNotEmpty()) {
-                pagerState.animateScrollToPage((pagerState.currentPage + 1) % dataList.size)
+            if (pagerState.pageCount > 1) {
+                pagerState.animateScrollToPage((pagerState.currentPage + 1) % pagerState.pageCount)
             }
         }
     }
@@ -56,7 +59,7 @@ fun DynamicPromoBanner(
         state = pagerState,
         modifier = modifier.fillMaxWidth()
     ) { page ->
-        val data = dataList[page]
+        val data = dataList.getOrNull(page) ?: return@HorizontalPager
         val resolvedGradient = data.gradientColors.takeIf { it.size >= 2 }
             ?: listOf(colorScheme.primary, colorScheme.secondary)
 

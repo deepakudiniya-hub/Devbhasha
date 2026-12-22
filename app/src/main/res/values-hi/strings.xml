@@ -168,7 +168,7 @@
     <string name="profile_clock_cd">समय चुनें</string>
 
     <!-- साधक सूची स्क्रीन -->
-    <string name="sadhaks_offer_title">आपके पहले परामर्श पर 100% कैशबैक</string>
+    <string name="sadhaks_offer_title" formatted="false">आपके पहले परामर्श पर 100% कैशबैक</string>
     <string name="sadhaks_offer_subtitle">नियम एवं शर्तें लागू</string>
     <string name="sadhaks_offer_dismiss_cd">ऑफ़र बंद करें</string>
 

@@ -16,7 +16,7 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
     const sessionId = require('crypto').createHash('sha256').update(`${seekerId}:${key}`).digest('hex');
     const ref = db.doc(`sessions/${sessionId}`), userRef = db.doc(`users/${seekerId}`);
     const phone = request.auth.token.phone_number;
-    const trial = typeof phone === 'string' && phone ? db.doc(`freeTrialClaims/${phone}`) : null;
+    const trial = typeof phone === 'string' && phone && !phone.includes('/') ? db.doc(`freeTrialClaims/${phone}`) : null;
     const c = await config();
     return db.runTransaction(async tx => {
       const [existing, user, provider, a, b, trialSnap] = await Promise.all([
@@ -169,10 +169,12 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       const status=s.providerAccepted?'ended':'cancelled_noshow';
       const sadhakShare = r.payout;
       const platformFee = r.charged - r.payout;
-      tx.update(ref,{status,settled:true,settledAt:stamp(),endedAt:stamp(),endedBy:endedBy||'system',endsAt:T.now(),
+      const nowMs = Date.now();
+      const settledEndsAt = ms(s.endsAt) > nowMs ? T.fromMillis(nowMs) : s.endsAt;
+      tx.update(ref,{status,settled:true,settledAt:stamp(),endedAt:stamp(),endedBy:endedBy||'system',endsAt:settledEndsAt,
         settleAfter:F.delete(),amountPaise:r.charged,refundedPaise:r.refund,sadhakPayoutPaise:sadhakShare,sadhakShare,platformSharePaise:platformFee,platformFee,
-        durationMinutes:r.minutes,expireAt:T.fromMillis(Date.now()+365*86400000)});
-      tx.set(db.doc(`chats/${sessionId}`),{status,expireAt:T.fromMillis(Date.now()+365*86400000)},{merge:true});
+        durationMinutes:r.minutes,expireAt:T.fromMillis(nowMs+365*86400000)});
+      tx.set(db.doc(`chats/${sessionId}`),{status,expireAt:T.fromMillis(nowMs+365*86400000)},{merge:true});
       if(question.exists)tx.update(question.ref,{settled:true,settlementStatus:'paid_via_session',...(s.providerAccepted?{}:{status:'rejected',rejectReason:'no_show'})});
       if(call.exists)tx.update(call.ref,{status:'ENDED',endedAt:stamp()});
       return {settled:true,amountPaise:r.charged,sadhakPayoutPaise:sadhakShare,sadhakShare,platformFee,refundedPaise:r.refund};
@@ -181,8 +183,10 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
   async function confirm(request) {
     const participant=uid(request),sessionId=id(request.data?.sessionId,'sessionId'),ref=db.doc(`sessions/${sessionId}`);
     return db.runTransaction(async tx=>{
-      const snap=await tx.get(ref),s=snap.data();
-      if(!s || !s.participants.includes(participant))throw new E('permission-denied','Not a participant.');
+      const snap=await tx.get(ref);
+      if(!snap.exists)throw new E('not-found','Session not found.');
+      const s=snap.data();
+      if(!s || !Array.isArray(s.participants) || !s.participants.includes(participant))throw new E('permission-denied','Not a participant.');
       if(s.settled || !['pending','accepted','active'].includes(s.status) || ms(s.endsAt)<=Date.now())throw new E('failed-precondition','Session is closed.');
       const field=participant===s.providerId?'providerJoined':'seekerJoined';
       const changes={[field]:true};

@@ -89,7 +89,10 @@ android {
           lower.endsWith("assemblerelease") ||
             lower.endsWith("bundlerelease") ||
             lower.endsWith("packagerelease") ||
-            lower.endsWith("validatesigningrelease")
+            lower.endsWith("validatesigningrelease") ||
+            lower.endsWith("installrelease") ||
+            lower.endsWith("publishrelease") ||
+            lower.endsWith("signreleasebundle")
         }
         if (isReleaseSigningRequested) {
           throw GradleException(
@@ -108,6 +111,7 @@ android {
 
   buildTypes {
     release {
+      manifestPlaceholders["crashlyticsCollectionEnabled"] = "true"
       isMinifyEnabled = true
       isShrinkResources = true
       isCrunchPngs = false
@@ -125,6 +129,7 @@ android {
       }
     }
     debug {
+      manifestPlaceholders["crashlyticsCollectionEnabled"] = "false"
       signingConfig = signingConfigs.getByName("debugConfig")
       configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
         mappingFileUploadEnabled = false

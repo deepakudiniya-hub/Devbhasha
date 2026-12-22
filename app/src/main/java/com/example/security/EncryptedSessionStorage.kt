@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
  * Implements strict cryptographic try-catch fallback: if KeyStore initialization or decryption fails,
  * drops back to an ephemeral, memory-only secure token map rather than falling back to unencrypted disk cache.
  */
-class EncryptedSessionStorage(private val context: Context) {
+class EncryptedSessionStorage(context: Context) {
 
     companion object {
         private const val TAG = "EncryptedSessionStorage"
@@ -39,13 +39,14 @@ class EncryptedSessionStorage(private val context: Context) {
 
         fun getInstance(context: Context): EncryptedSessionStorage {
             return instance ?: synchronized(this) {
-                instance ?: EncryptedSessionStorage(context.applicationContext).also { instance = it }
+                instance ?: EncryptedSessionStorage(context.applicationContext ?: context).also { instance = it }
             }
         }
     }
 
+    private val appContext: Context = context.applicationContext ?: context
     private val prefs: SharedPreferences =
-        context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
 
     // Ephemeral memory-only secure fallback map when KeyStore corruption or runtime exception occurs
     private val memoryFallbackMap = ConcurrentHashMap<String, String>()
@@ -172,16 +173,12 @@ class EncryptedSessionStorage(private val context: Context) {
         return String(plainBytes, Charsets.UTF_8)
     }
 
-    /**
-     * Encrypts plaintext using AES-256-GCM with a random 12-byte IV.
-     * Returns Base64-encoded string: [12 bytes IV] + [Ciphertext + Auth Tag]
-     */
-    fun encrypt(plainText: String): String {
-        if (plainText.isEmpty()) return ""
+    private fun encryptInternal(plainText: String): Pair<String, Boolean> {
+        if (plainText.isEmpty()) return "" to isKeyStoreHealthy.get()
         val secretKey = getSecretKey()
         if (secretKey != null) {
             try {
-                return encryptWithKey(plainText, secretKey)
+                return encryptWithKey(plainText, secretKey) to true
             } catch (e: Exception) {
                 Log.e(TAG, "KeyStore encryption exception encountered. Using ephemeral in-memory AES-256-GCM key.", e)
                 cachedMasterKey = null
@@ -189,12 +186,18 @@ class EncryptedSessionStorage(private val context: Context) {
             }
         }
         return try {
-            encryptWithKey(plainText, ephemeralFallbackKey)
+            encryptWithKey(plainText, ephemeralFallbackKey) to false
         } catch (e: Exception) {
             Log.e(TAG, "Ephemeral AES-256-GCM encryption failed", e)
-            ""
+            "" to false
         }
     }
+
+    /**
+     * Encrypts plaintext using AES-256-GCM with a random 12-byte IV.
+     * Returns Base64-encoded string: [12 bytes IV] + [Ciphertext + Auth Tag]
+     */
+    fun encrypt(plainText: String): String = encryptInternal(plainText).first
 
     /**
      * Decrypts Base64-encoded AES-256-GCM ciphertext using the extracted 12-byte IV.
@@ -224,10 +227,15 @@ class EncryptedSessionStorage(private val context: Context) {
     }
 
     fun putSecureString(key: String, value: String) {
-        val encrypted = encrypt(value)
+        if (value.isEmpty()) {
+            remove(key)
+            return
+        }
+        val (encrypted, usedHardwareKey) = encryptInternal(value)
         if (encrypted.isEmpty()) return
-        if (!isKeyStoreHealthy.get()) {
+        if (!usedHardwareKey) {
             memoryFallbackMap[key] = encrypted
+            prefs.edit().remove(key).apply()
         } else {
             memoryFallbackMap.remove(key)
             prefs.edit().putString(key, encrypted).apply()

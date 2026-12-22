@@ -26,7 +26,7 @@ enum class AppLanguage {
         }
 
     companion object {
-        fun fromCode(code: String): AppLanguage = when (code.lowercase()) {
+        fun fromCode(code: String): AppLanguage = when (code.lowercase(Locale.ROOT)) {
             "hi", "hindi" -> HINDI
             "hgl", "hinglish" -> HINGLISH
             "sa", "sanskrit" -> SANSKRIT
