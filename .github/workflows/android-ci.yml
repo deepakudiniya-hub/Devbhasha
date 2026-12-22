@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -50,7 +50,8 @@ jobs:
             echo "Add it (base64 of app/google-services.json) under Settings > Secrets."
             exit 1
           fi
-          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > app/google-services.json
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | tr -d ' \t\r\n' | base64 -d > app/google-services.json
+          python3 -m json.tool app/google-services.json > /dev/null
 
       # Real keys are never committed; they come from repository secrets.
       - name: Provide .env
@@ -58,6 +59,12 @@ jobs:
           AGORA_APP_ID: ${{ secrets.AGORA_APP_ID }}
           RAZORPAY_KEY: ${{ secrets.RAZORPAY_KEY }}
         run: |
+          if [ -z "$AGORA_APP_ID" ]; then
+            echo "::warning::Repository secret AGORA_APP_ID is empty."
+          fi
+          if [ -z "$RAZORPAY_KEY" ]; then
+            echo "::warning::Repository secret RAZORPAY_KEY is empty."
+          fi
           {
             echo "AGORA_APP_ID=${AGORA_APP_ID}"
             echo "RAZORPAY_KEY=${RAZORPAY_KEY}"
