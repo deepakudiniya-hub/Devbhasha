@@ -1701,7 +1701,11 @@ fun PoochhoProblemConsultSheet(
                         Spacer(modifier = Modifier.width(6.dp))
                         val activeForChat = selectedSadhak ?: sadhaks.firstOrNull()
                         val chatPrice = activeForChat?.chatPricePerMin ?: 0
-                        val chatLabel = if (chatPrice > 0) "चैट (₹$chatPrice/मि)" else "चैट"
+                        val chatLabel = if (isHindi) {
+                            if (chatPrice > 0) "चैट (₹$chatPrice/मि)" else "चैट"
+                        } else {
+                            if (chatPrice > 0) "Chat (₹$chatPrice/min)" else "Chat"
+                        }
                         Text(
                             text = chatLabel,
                             fontSize = 13.5.sp,
@@ -1746,7 +1750,11 @@ fun PoochhoProblemConsultSheet(
                         Spacer(modifier = Modifier.width(6.dp))
                         val active = selectedSadhak ?: sadhaks.firstOrNull()
                         val callPrice = active?.callPricePerMin ?: 0
-                        val callLabel = if (callPrice > 0) "कॉल (₹$callPrice/मि)" else "कॉल"
+                        val callLabel = if (isHindi) {
+                            if (callPrice > 0) "कॉल (₹$callPrice/मि)" else "कॉल"
+                        } else {
+                            if (callPrice > 0) "Call (₹$callPrice/min)" else "Call"
+                        }
                         Text(
                             text = callLabel,
                             fontSize = 13.5.sp,

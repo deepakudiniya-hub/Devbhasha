@@ -175,6 +175,7 @@ fun SadhakReviewsBottomSheet(
         }.onSuccess { items ->
             uiState = ReviewsUiState.Success(items)
         }.onFailure { err ->
+            if (err is kotlinx.coroutines.CancellationException) throw err
             Log.w("SadhakReviewsSheet", "Failed to load reviews for provider", err)
             uiState = ReviewsUiState.Error
         }

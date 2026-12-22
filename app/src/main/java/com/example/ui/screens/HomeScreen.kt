@@ -233,14 +233,19 @@ fun HomeScreen(
     var homeInlineTopicId by remember { mutableStateOf<String?>(null) }
     var openDreamComposerOnLaunch by remember { mutableStateOf(false) }
 
-    val appApplication = context.applicationContext as android.app.Application
-    val homeDreamViewModel: CommunityDreamViewModel = viewModel(
-        factory = CommunityDreamViewModel.Factory(appApplication)
-    )
-    val homeDreamState by homeDreamViewModel.uiState.collectAsStateWithLifecycle()
+    val appApplication = (context.applicationContext as? android.app.Application)
+        ?: (context as? android.app.Activity)?.application
+    val homeDreamViewModel: CommunityDreamViewModel? = appApplication?.let { app ->
+        viewModel(factory = CommunityDreamViewModel.Factory(app))
+    }
+    val homeDreamState = if (homeDreamViewModel != null) {
+        homeDreamViewModel.uiState.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
 
-    LaunchedEffect(targetUserDocId) {
-        homeDreamViewModel.syncUserSession(targetUserDocId)
+    LaunchedEffect(targetUserDocId, homeDreamViewModel) {
+        homeDreamViewModel?.syncUserSession(targetUserDocId)
     }
 
     LaunchedEffect(Unit) {
@@ -433,7 +438,7 @@ fun HomeScreen(
                 onStartCall = {
                     activeChatSadhak = null
                     chatPrefill = ""
-                    activeCallingSadhak = currentChatSadhak
+                    handleStartConsultation(currentChatSadhak, "call")
                 },
                 onLowBalance = {
                     showRechargeSheet = true
@@ -509,6 +514,15 @@ fun HomeScreen(
                 }
             }
 
+            LaunchedEffect(currentView, selectedCardId) {
+                if (currentView in setOf("remedy", "panchang", "pooja", "japa", "topic_faq", "firestore_card", "guidance", "family", "tarot", "health", "guidance_milan", "match", "negativity", "pitr")) {
+                    com.example.utils.AnalyticsHelper.logScriptureExploration(
+                        featureName = currentView,
+                        topicOrId = selectedCardId ?: currentView
+                    )
+                }
+            }
+
             // Main Scaffold in Warm Editorial Ivory & Deep Saffron design system
             Scaffold(
                 modifier = modifier.fillMaxSize(),
@@ -553,15 +567,6 @@ fun HomeScreen(
                                     }
                                 }
                                 val hasSearchMatches = matchedTopics.isNotEmpty() || matchedSadhaks.isNotEmpty()
-
-                                LaunchedEffect(currentView, selectedCardId) {
-                                    if (currentView in setOf("remedy", "panchang", "pooja", "japa", "topic_faq", "firestore_card", "guidance", "family", "tarot", "health", "guidance_milan", "match", "negativity", "pitr")) {
-                                        com.example.utils.AnalyticsHelper.logScriptureExploration(
-                                            featureName = currentView,
-                                            topicOrId = selectedCardId ?: currentView
-                                        )
-                                    }
-                                }
 
                                 Column(
                                     modifier = Modifier
@@ -814,7 +819,7 @@ fun HomeScreen(
                                         item(key = "home_bento_pillars") {
                                             Spacer(modifier = Modifier.height(22.dp))
                                             EditorialBentoPillars(
-                                                dreamCount = homeDreamState.dreams.size,
+                                                dreamCount = homeDreamState?.dreams?.size ?: 0,
                                                 remedyDoneCount = SaralUpayCatalog.items.count { it.id in completedRemedyIds },
                                                 remedyTotalCount = SaralUpayCatalog.items.size,
                                                 isHindi = isHindi,
@@ -942,7 +947,7 @@ fun HomeScreen(
                         )
                     }
 
-                    "guidance", "family", "tarot", "health", "health_issues", "guidance_milan", "guidance_match", "milan", "match", "money", "money_problem", "pooja", "japa", "panchang", "habits", "negativity", "timer", "pitr", "pitr_dosh" -> {
+                    "seekerDetails", "guidance", "family", "tarot", "health", "health_issues", "guidance_milan", "guidance_match", "milan", "match", "money", "money_problem", "pooja", "japa", "panchang", "habits", "negativity", "timer", "pitr", "pitr_dosh" -> {
                         BentoEditorialRemedyScreen(
                             isHindi = isHindi,
                             language = language,
@@ -1233,12 +1238,16 @@ fun HomeScreen(
                 isHindi = (normalizedLang == "hi")
                 userSession.setLanguage(normalizedLang)
                 UserManager.updateLanguagePreference(targetUserDocId, normalizedLang)
-                val langStr = if (normalizedLang == "hi") {
-                    context.getString(com.example.R.string.language_name_hi)
-                } else {
-                    context.getString(com.example.R.string.language_name_en)
+                val localizedConfig = android.content.res.Configuration(context.resources.configuration).apply {
+                    setLocale(java.util.Locale(normalizedLang))
                 }
-                showToast(context.getString(com.example.R.string.language_changed_toast, langStr))
+                val localizedContext = context.createConfigurationContext(localizedConfig)
+                val langStr = if (normalizedLang == "hi") {
+                    localizedContext.getString(com.example.R.string.language_name_hi)
+                } else {
+                    localizedContext.getString(com.example.R.string.language_name_en)
+                }
+                showToast(localizedContext.getString(com.example.R.string.language_changed_toast, langStr))
                 showProfileSheet = false
             },
             onHelpClick = {

@@ -285,6 +285,7 @@ service cloud.firestore {
       allow update: if isSignedIn()
                     && resource.data.providerId == request.auth.uid
                     && resource.data.userId != request.auth.uid
+                    && !('sessionId' in resource.data)
                     && resource.data.status in ['pending', 'assigned']
                     && changedKeys().hasOnly(['answer', 'status', 'answeredAt', 'rejectedAt', 'rejectReason'])
                     && request.resource.data.status in ['assigned', 'answered', 'rejected']
@@ -352,6 +353,12 @@ service cloud.firestore {
         && validRates()
         && validProviderProfileFields();
       allow update: if isSelf(providerId)
+        && resource.data.get('accountStatus', '') != 'suspended'
+        && resource.data.get('isSuspended', false) != true
+        && resource.data.get('suspended', false) != true
+        && resource.data.get('blocked', false) != true
+        && resource.data.get('disabled', false) != true
+        && resource.data.get('deletionPending', false) != true
         && !changedKeys().hasAny(providerProtectedKeys())
         && request.resource.data.get('isVerified', false) == resource.data.get('isVerified', false)
         && request.resource.data.get('status', '') == resource.data.get('status', '')
@@ -645,7 +652,7 @@ service cloud.firestore {
         && validOptionalString(request.resource.data, 'sadhakId', 128)
         && validOptionalString(request.resource.data, 'providerId', 128)
         && validOptionalString(request.resource.data, 'sadhakName', 120)
-        && (!('status' in request.resource.data) || request.resource.data.status in ['WAITING', 'waiting', 'PENDING', 'pending', 'NOTIFIED', 'notified', 'CANCELLED', 'cancelled'])
+        && (!('status' in request.resource.data) || request.resource.data.status in ['WAITING', 'waiting', 'PENDING', 'pending', 'CANCELLED', 'cancelled'] || (isAdmin() && request.resource.data.status in ['NOTIFIED', 'notified']))
         && (!('requestedAt' in request.resource.data) || request.resource.data.requestedAt is timestamp)
         && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp)
         && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp)
@@ -660,7 +667,7 @@ service cloud.firestore {
         && validOptionalString(request.resource.data, 'sadhakId', 128)
         && validOptionalString(request.resource.data, 'providerId', 128)
         && validOptionalString(request.resource.data, 'sadhakName', 120)
-        && (!('status' in request.resource.data) || request.resource.data.status in ['WAITING', 'waiting', 'PENDING', 'pending', 'NOTIFIED', 'notified', 'CANCELLED', 'cancelled'])
+        && (!('status' in request.resource.data) || request.resource.data.status in ['WAITING', 'waiting', 'PENDING', 'pending', 'CANCELLED', 'cancelled'] || (isAdmin() && request.resource.data.status in ['NOTIFIED', 'notified']))
         && (!('requestedAt' in request.resource.data) || request.resource.data.requestedAt is timestamp)
         && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp)
         && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp)

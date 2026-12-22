@@ -215,7 +215,7 @@ fun PostConsultationReviewDialog(
                                 color = colorScheme.onSurface
                             )
                             Text(
-                                text = if (isHindi) sadhak.titleHi.ifBlank { "वैदिक Sadhak" } else sadhak.titleEn.ifBlank { "Vedic Sadhak" },
+                                text = if (isHindi) sadhak.titleHi.ifBlank { "वैदिक साधक" } else sadhak.titleEn.ifBlank { "Vedic Sadhak" },
                                 fontSize = 12.sp,
                                 color = colorScheme.onSurfaceVariant
                             )

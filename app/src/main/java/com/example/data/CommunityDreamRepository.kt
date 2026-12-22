@@ -26,6 +26,8 @@ class CommunityDreamRepository(context: Context) {
 
     companion object {
         private const val TAG = "CommunityDreamRepo"
+        private const val MAX_AVATAR_ID_LEN = 32
+        private const val MAX_PHOTO_URL_LEN = 1024
 
         @Volatile
         private var instance: CommunityDreamRepository? = null
@@ -34,6 +36,16 @@ class CommunityDreamRepository(context: Context) {
             return instance ?: synchronized(this) {
                 instance ?: CommunityDreamRepository(context.applicationContext).also { instance = it }
             }
+        }
+
+        fun sanitizeAvatarId(raw: String?): String {
+            val trimmed = raw?.trim().orEmpty()
+            return if (trimmed.startsWith("avatar_") && trimmed.length <= MAX_AVATAR_ID_LEN) trimmed else ""
+        }
+
+        fun sanitizePhotoUrl(raw: String?): String {
+            val trimmed = raw?.trim().orEmpty()
+            return if (trimmed.startsWith("https://") && trimmed.length <= MAX_PHOTO_URL_LEN) trimmed else ""
         }
     }
 
@@ -66,6 +78,8 @@ class CommunityDreamRepository(context: Context) {
                             val userId = doc.getString("userId") ?: ""
                             val rawAuthorName = doc.getString("authorName")?.trim().orEmpty()
                             val authorCity = (doc.getString("authorCity") ?: doc.getString("city"))?.trim().orEmpty()
+                            val authorAvatarId = sanitizeAvatarId(doc.getString("authorAvatarId"))
+                            val authorPhotoUrl = sanitizePhotoUrl(doc.getString("authorPhotoUrl"))
                             var dreamText = doc.getString("dreamText") ?: ""
                             @Suppress("UNCHECKED_CAST")
                             var tags = (doc.get("tags") as? List<String>) ?: emptyList()
@@ -95,7 +109,9 @@ class CommunityDreamRepository(context: Context) {
                                     authorName = (it["authorName"] ?: it["sadhakName"])?.toString() ?: "Sadhak",
                                     text = it["text"]?.toString() ?: "",
                                     timestamp = tsValue,
-                                    authorRole = it["authorRole"]?.toString() ?: "sadhak"
+                                    authorRole = it["authorRole"]?.toString() ?: "sadhak",
+                                    authorAvatarId = sanitizeAvatarId(it["authorAvatarId"]?.toString()),
+                                    authorPhotoUrl = sanitizePhotoUrl(it["authorPhotoUrl"]?.toString())
                                 )
                             }
 
@@ -110,7 +126,9 @@ class CommunityDreamRepository(context: Context) {
                                 likeCount = likeCount,
                                 commentCount = commentCount,
                                 isAnonymous = false,
-                                topSadhakComment = topSadhakComment
+                                topSadhakComment = topSadhakComment,
+                                authorAvatarId = authorAvatarId,
+                                authorPhotoUrl = authorPhotoUrl
                             )
                         } catch (e: Exception) {
                             Log.w(TAG, "Failed to parse dream document ${doc.id}: ${e.message}")
@@ -161,7 +179,9 @@ class CommunityDreamRepository(context: Context) {
                             authorName = doc.getString("authorName") ?: "Seeker",
                             text = doc.getString("text") ?: "",
                             timestamp = resolvedTs,
-                            authorRole = doc.getString("authorRole") ?: "user"
+                            authorRole = doc.getString("authorRole") ?: "user",
+                            authorAvatarId = sanitizeAvatarId(doc.getString("authorAvatarId")),
+                            authorPhotoUrl = sanitizePhotoUrl(doc.getString("authorPhotoUrl"))
                         )
                     } catch (e: Exception) {
                         null
@@ -184,12 +204,16 @@ class CommunityDreamRepository(context: Context) {
         authorName: String,
         dreamText: String,
         authorCity: String = "",
-        customTags: List<String> = emptyList()
+        customTags: List<String> = emptyList(),
+        authorAvatarId: String = "",
+        authorPhotoUrl: String = ""
     ): Result<PublicDreamItem> {
         return try {
             val dreamId = UUID.randomUUID().toString()
             val finalAuthor = authorName.trim().takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) } ?: "Seeker"
             val finalCity = authorCity.trim()
+            val cleanAvatarId = sanitizeAvatarId(authorAvatarId)
+            val cleanPhotoUrl = sanitizePhotoUrl(authorPhotoUrl)
             val detectedTags = autoDetectVedicTags(dreamText)
             val extractedTags = if (customTags.isNotEmpty()) {
                 (customTags + detectedTags).distinct().take(4)
@@ -208,7 +232,9 @@ class CommunityDreamRepository(context: Context) {
                 timestamp = now,
                 likeCount = 0,
                 commentCount = 0,
-                isAnonymous = false
+                isAnonymous = false,
+                authorAvatarId = cleanAvatarId,
+                authorPhotoUrl = cleanPhotoUrl
             )
 
             val payload = hashMapOf<String, Any>(
@@ -220,7 +246,9 @@ class CommunityDreamRepository(context: Context) {
                 "timestamp" to now,
                 "likeCount" to 0,
                 "commentCount" to 0,
-                "isAnonymous" to false
+                "isAnonymous" to false,
+                "authorAvatarId" to cleanAvatarId,
+                "authorPhotoUrl" to cleanPhotoUrl
             )
             if (finalCity.isNotBlank()) {
                 payload["authorCity"] = finalCity
@@ -287,11 +315,15 @@ class CommunityDreamRepository(context: Context) {
         userId: String,
         authorName: String,
         text: String,
-        authorRole: String = "user"
+        authorRole: String = "user",
+        authorAvatarId: String = "",
+        authorPhotoUrl: String = ""
     ): Result<DreamCommentItem> {
         return try {
             val commentId = UUID.randomUUID().toString()
             val now = System.currentTimeMillis()
+            val cleanAvatarId = sanitizeAvatarId(authorAvatarId)
+            val cleanPhotoUrl = sanitizePhotoUrl(authorPhotoUrl)
             val commentDocRef = dreamsCollection.document(dreamId).collection("comments").document(commentId)
 
             val commentItem = DreamCommentItem(
@@ -300,7 +332,9 @@ class CommunityDreamRepository(context: Context) {
                 authorName = authorName.ifBlank { if (authorRole == "sadhak") "Sadhak" else "Seeker" },
                 text = text.trim(),
                 timestamp = now,
-                authorRole = authorRole
+                authorRole = authorRole,
+                authorAvatarId = cleanAvatarId,
+                authorPhotoUrl = cleanPhotoUrl
             )
 
             val commentPayload = hashMapOf<String, Any>(
@@ -308,7 +342,9 @@ class CommunityDreamRepository(context: Context) {
                 "authorName" to commentItem.authorName,
                 "text" to text.trim(),
                 "timestamp" to now,
-                "authorRole" to authorRole
+                "authorRole" to authorRole,
+                "authorAvatarId" to cleanAvatarId,
+                "authorPhotoUrl" to cleanPhotoUrl
             )
 
             commentDocRef.set(commentPayload).await()
@@ -318,6 +354,30 @@ class CommunityDreamRepository(context: Context) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error posting comment for dream $dreamId: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deletePublicDream(dreamId: String): Result<Unit> {
+        return try {
+            dreamsCollection.document(dreamId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Error deleting public dream $dreamId: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteComment(dreamId: String, commentId: String): Result<Unit> {
+        return try {
+            dreamsCollection.document(dreamId).collection("comments").document(commentId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Error deleting comment $commentId on dream $dreamId: ${e.message}", e)
             Result.failure(e)
         }
     }

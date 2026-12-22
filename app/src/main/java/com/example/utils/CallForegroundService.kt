@@ -179,7 +179,12 @@ class CallForegroundService : Service() {
             return try {
                 val info = ActivityManager.RunningAppProcessInfo()
                 ActivityManager.getMyMemoryState(info)
-                info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+                val maxAllowedImportance = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+                } else {
+                    ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+                }
+                info.importance <= maxAllowedImportance
             } catch (e: Exception) {
                 Log.w(TAG, "Could not inspect process importance: ${e.message}")
                 true
@@ -220,8 +225,16 @@ class CallForegroundService : Service() {
         fun stop(context: Context) {
             val appContext = context.applicationContext
             try {
-                appContext.stopService(Intent(appContext, CallForegroundService::class.java))
+                appContext.startService(
+                    Intent(appContext, CallForegroundService::class.java).apply {
+                        action = ACTION_STOP
+                    }
+                )
             } catch (e: Exception) {
+                try {
+                    appContext.stopService(Intent(appContext, CallForegroundService::class.java))
+                } catch (_: Exception) {
+                }
                 CrashlyticsUtils.logNonFatal(e)
             }
         }

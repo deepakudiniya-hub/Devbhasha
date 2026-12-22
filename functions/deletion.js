@@ -119,6 +119,26 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
       }
     }
     await admin.storage().bucket().deleteFiles({prefix:`users/${uid}/`});
+    {
+      let commentCursor = null;
+      for (;;) {
+        let cq = db.collectionGroup('comments').where('userId', '==', uid).limit(200);
+        if (commentCursor) cq = cq.startAfter(commentCursor);
+        const cPage = await cq.get();
+        if (cPage.empty) break;
+        const cBatch = db.batch();
+        for (const cDoc of cPage.docs) {
+          cBatch.update(cDoc.ref, {
+            authorName: 'Deleted account',
+            authorAvatarId: '',
+            authorPhotoUrl: '',
+            providerId: F.delete(),
+          });
+        }
+        await cBatch.commit();
+        commentCursor = cPage.docs.at(-1);
+      }
+    }
     const user=db.doc(`users/${uid}`);
     if(isProvider){
       for(const sub of ['dreams','favorites','history','blocked']){

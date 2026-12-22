@@ -218,7 +218,7 @@ fun PreConsultationDisclaimerBottomSheet(
                         .testTag("confirm_consultation_button")
                 ) {
                     Text(
-                        text = if (isHindi) "Samajh gaya, aage badhein" else "Understood, Proceed",
+                        text = if (isHindi) "समझ गया, आगे बढ़ें" else "Understood, Proceed",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimary

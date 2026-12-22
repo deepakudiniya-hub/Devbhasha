@@ -260,7 +260,7 @@ fun SessionStatusBar(
                     border = BorderStroke(1.dp, SaffronPrimary.copy(alpha = 0.28f))
                 ) {
                     Text(
-                        text = "On Hold • ₹0 if unconnected",
+                        text = if (isHindi) "होल्ड पर • कनेक्ट न होने पर ₹0" else "On Hold • ₹0 if unconnected",
                         color = SaffronDeep,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,

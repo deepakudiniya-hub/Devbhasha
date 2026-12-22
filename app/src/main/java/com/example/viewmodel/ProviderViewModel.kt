@@ -208,8 +208,12 @@ class ProviderViewModel(application: Application) : AndroidViewModel(application
         onStarted: (sessionId: String) -> Unit,
         onError: (String) -> Unit = {}
     ) {
-        val authUid = FirebaseAuth.getInstance().currentUser?.uid
-        val uid = authUid ?: userId.ifBlank { "user_${System.currentTimeMillis()}" }
+        val currentUser = FirebaseAuth.getInstance().currentUser
+        if (currentUser == null || currentUser.isAnonymous) {
+            onError("Please sign in to start a consultation.")
+            return
+        }
+        val uid = currentUser.uid
 
         if (type == "chat") {
             val sessionDoc = db.collection("sessions").document()

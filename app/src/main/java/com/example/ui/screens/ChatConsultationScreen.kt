@@ -394,7 +394,11 @@ fun LiveChatRoomScreen(
                 ) {
                     IconButton(onClick = {
                         sessionController.end()
-                        showChatReviewDialog = true
+                        if (sessionController.session != null) {
+                            showChatReviewDialog = true
+                        } else {
+                            onCloseChat()
+                        }
                     }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,

@@ -393,6 +393,17 @@ object WalletRepository {
         }
     }
 
+    @Volatile
+    private var txGeneration: Long = 0L
+
+    /** Clear in-memory wallet balance, optimistic overlays, and ledger state on logout. */
+    @Synchronized
+    fun clearOnLogout() {
+        txGeneration++
+        resetForUidChangeLocked("", null)
+        _balanceFlow.value = null
+    }
+
     /**
      * Observe the authenticated user's wallet ledger transactions in real time.
      * Document parsing and sorting run on [Dispatchers.IO] to keep the UI thread smooth.
@@ -404,6 +415,7 @@ object WalletRepository {
         val currentAuth = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
         if (currentAuth == null || uid.isBlank() || uid == "guest_explorer" || currentAuth.uid != uid) {
             synchronized(this) {
+                txGeneration++
                 if (uid.isBlank() || uid == "guest_explorer" || activeUid != currentAuth?.uid) {
                     resetForUidChangeLocked("", null)
                     _balanceFlow.value = null
@@ -416,10 +428,11 @@ object WalletRepository {
             onChange(emptyList())
             return ListenerRegistration { }
         }
-        synchronized(this) {
+        val listenerGen = synchronized(this) {
             if (activeUid != uid) {
                 resetForUidChangeLocked(uid, null)
             }
+            ++txGeneration
         }
         return db.collection("walletLedger")
             .whereEqualTo("uid", uid)
@@ -429,6 +442,7 @@ object WalletRepository {
                     return@addSnapshotListener
                 }
                 val docs = snap?.documents ?: emptyList()
+                val snapshotGen = synchronized(this) { ++txGeneration }
                 repoScope.launch {
                     val list = docs.mapNotNull { doc ->
                         val amountPaise = (doc.get("amountPaise") as? Number)?.toLong() ?: 0L
@@ -467,7 +481,7 @@ object WalletRepository {
                     }.sortedByDescending { it.timestamp }
 
                     val stillActive = synchronized(this@WalletRepository) {
-                        if (uid == activeUid) {
+                        if (uid == activeUid && snapshotGen == txGeneration && snapshotGen >= listenerGen) {
                             _transactionsFlow.value = list
                             hasLoadedTransactions = true
                             recomputeFirstRechargeEligibilityLocked()
@@ -478,7 +492,7 @@ object WalletRepository {
                     }
                     if (stillActive) {
                         withContext(Dispatchers.Main) {
-                            if (uid == activeUid) {
+                            if (uid == activeUid && snapshotGen == txGeneration) {
                                 onChange(list)
                             }
                         }

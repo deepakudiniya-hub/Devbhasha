@@ -658,7 +658,7 @@ exports.endSession = onCall(async (request) => {
   const snap = await ref.get();
   if (!snap.exists) throw new HttpsError("not-found", "Session not found.");
   const s = snap.data();
-  const isAdmin = request.auth.token.admin === true;
+  const isAdmin = isPrivilegedAdmin(request);
   if (s.seekerId !== uid && s.providerId !== uid && !isAdmin) {
     throw new HttpsError("permission-denied", "Not a participant of this session.");
   }
@@ -1208,7 +1208,7 @@ exports.requestPayout = onCall(async (request) => {
     }
 
     const currentProvider = await tx.get(db.doc(`providers/${uid}`));
-    if(currentProvider.get('deletionPending') || currentProvider.get('status')!=='APPROVED' || currentProvider.get('isVerified')!==true) throw new HttpsError('failed-precondition','Provider is unavailable.');
+    if(currentProvider.get('deletionPending') || currentProvider.get('status')!=='APPROVED' || currentProvider.get('isVerified')!==true || isProviderBlocked(currentProvider.data())) throw new HttpsError('failed-precondition','Provider is unavailable.');
     const walletSnap = await tx.get(walletRef);
     const walletData = walletSnap.exists ? walletSnap.data() || {} : {};
     const balance = walletData.balance || 0;
@@ -2262,73 +2262,93 @@ async function executeCleanupOldConversations() {
     }
   }
 
-  // 1. Process chats/{chatId}/messages & chats/{chatId} (bounded page)
-  const chatsSnap = await db.collection("chats").limit(BATCH_LIMIT).get();
-  for (const chatDoc of chatsSnap.docs) {
-    const chatData = chatDoc.data() || {};
-    const messagesSnap = await chatDoc.ref.collection("messages").limit(BATCH_LIMIT).get();
+  const MAX_PAGES = 5;
 
-    let allDeleted = true;
-    for (const msgDoc of messagesSnap.docs) {
-      const msgData = msgDoc.data() || {};
-      const msgTime = getRecordMillis(msgData.timestamp) || getRecordMillis(msgData.createdAt);
-      if (msgTime && msgTime <= cutoffMs) {
-        batch.delete(msgDoc.ref);
+  // 1. Process chats/{chatId}/messages & chats/{chatId} (paginated)
+  let chatCursor = null;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    let cq = db.collection("chats").orderBy("__name__").limit(BATCH_LIMIT);
+    if (chatCursor) cq = cq.startAfter(chatCursor);
+    const chatsSnap = await cq.get();
+    if (chatsSnap.empty) break;
+
+    for (const chatDoc of chatsSnap.docs) {
+      const chatData = chatDoc.data() || {};
+      const messagesSnap = await chatDoc.ref.collection("messages").limit(BATCH_LIMIT).get();
+
+      let allDeleted = true;
+      for (const msgDoc of messagesSnap.docs) {
+        const msgData = msgDoc.data() || {};
+        const msgTime = getRecordMillis(msgData.timestamp) || getRecordMillis(msgData.createdAt);
+        if (msgTime && msgTime <= cutoffMs) {
+          batch.delete(msgDoc.ref);
+          batchOps++;
+          deletedMessagesCount++;
+          if (batchOps >= BATCH_LIMIT) {
+            await flushBatch();
+          }
+        } else {
+          allDeleted = false;
+        }
+      }
+
+      // If chat has no messages remaining and chat itself was created > 365 days ago
+      const chatCreatedMs = getRecordMillis(chatData.createdAt);
+      if ((messagesSnap.empty || allDeleted) && chatCreatedMs && chatCreatedMs <= cutoffMs) {
+        batch.delete(chatDoc.ref);
         batchOps++;
-        deletedMessagesCount++;
+        deletedChatsCount++;
         if (batchOps >= BATCH_LIMIT) {
           await flushBatch();
         }
-      } else {
-        allDeleted = false;
       }
     }
-
-    // If chat has no messages remaining and chat itself was created > 365 days ago
-    const chatCreatedMs = getRecordMillis(chatData.createdAt);
-    if ((messagesSnap.empty || allDeleted) && chatCreatedMs && chatCreatedMs <= cutoffMs) {
-      batch.delete(chatDoc.ref);
-      batchOps++;
-      deletedChatsCount++;
-      if (batchOps >= BATCH_LIMIT) {
-        await flushBatch();
-      }
-    }
+    chatCursor = chatsSnap.docs[chatsSnap.docs.length - 1];
+    if (chatsSnap.size < BATCH_LIMIT) break;
   }
 
-  // 2. Process questions collection: answered or closed > 365 days old
+  // 2. Process questions collection: answered or closed > 365 days old (paginated)
   // Redact text & answer only; financial fields, settlement IDs, statuses and timestamps remain untouched.
-  const questionsSnap = await db.collection("questions").limit(BATCH_LIMIT).get();
-  for (const qDoc of questionsSnap.docs) {
-    const qData = qDoc.data() || {};
-    const status = (qData.status || "").toLowerCase();
+  let qCursor = null;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    let qq = db.collection("questions").orderBy("__name__").limit(BATCH_LIMIT);
+    if (qCursor) qq = qq.startAfter(qCursor);
+    const questionsSnap = await qq.get();
+    if (questionsSnap.empty) break;
 
-    if (status === "answered" || status === "closed") {
-      const qTime = getRecordMillis(qData.answeredAt) ||
-                    getRecordMillis(qData.closedAt) ||
-                    getRecordMillis(qData.settledAt) ||
-                    getRecordMillis(qData.createdAt) ||
-                    getRecordMillis(qData.updatedAt);
+    for (const qDoc of questionsSnap.docs) {
+      const qData = qDoc.data() || {};
+      const status = (qData.status || "").toLowerCase();
 
-      if (qTime && qTime <= cutoffMs) {
-        const redactionUpdates = {};
-        if (qData.questionText !== undefined) redactionUpdates.questionText = FieldValue.delete();
-        if (qData.text !== undefined) redactionUpdates.text = FieldValue.delete();
-        if (qData.question !== undefined) redactionUpdates.question = FieldValue.delete();
-        if (qData.providerAnswer !== undefined) redactionUpdates.providerAnswer = FieldValue.delete();
-        if (qData.answer !== undefined) redactionUpdates.answer = FieldValue.delete();
-        if (qData.answerText !== undefined) redactionUpdates.answerText = FieldValue.delete();
+      if (status === "answered" || status === "closed") {
+        const qTime = getRecordMillis(qData.answeredAt) ||
+                      getRecordMillis(qData.closedAt) ||
+                      getRecordMillis(qData.settledAt) ||
+                      getRecordMillis(qData.createdAt) ||
+                      getRecordMillis(qData.updatedAt);
 
-        if (Object.keys(redactionUpdates).length > 0) {
-          batch.update(qDoc.ref, redactionUpdates);
-          batchOps++;
-          redactedQuestionsCount++;
-          if (batchOps >= BATCH_LIMIT) {
-            await flushBatch();
+        if (qTime && qTime <= cutoffMs) {
+          const redactionUpdates = {};
+          if (qData.questionText !== undefined) redactionUpdates.questionText = FieldValue.delete();
+          if (qData.text !== undefined) redactionUpdates.text = FieldValue.delete();
+          if (qData.question !== undefined) redactionUpdates.question = FieldValue.delete();
+          if (qData.providerAnswer !== undefined) redactionUpdates.providerAnswer = FieldValue.delete();
+          if (qData.answer !== undefined) redactionUpdates.answer = FieldValue.delete();
+          if (qData.answerText !== undefined) redactionUpdates.answerText = FieldValue.delete();
+
+          if (Object.keys(redactionUpdates).length > 0) {
+            batch.update(qDoc.ref, redactionUpdates);
+            batchOps++;
+            redactedQuestionsCount++;
+            if (batchOps >= BATCH_LIMIT) {
+              await flushBatch();
+            }
           }
         }
       }
     }
+    qCursor = questionsSnap.docs[questionsSnap.docs.length - 1];
+    if (questionsSnap.size < BATCH_LIMIT) break;
   }
 
   await flushBatch();
@@ -4164,9 +4184,7 @@ exports.secureSubmitSessionReview = onCall(async (request) => {
     const now = FieldValue.serverTimestamp();
     const reviewDoc = {
       reviewId,
-      sessionId,
-      seekerId: uid,
-      userId: uid,
+      ...(isAnonymous ? {} : { sessionId, seekerId: uid, userId: uid }),
       providerId,
       sadhakId: providerId,
       rating,
@@ -4547,7 +4565,13 @@ exports.onPublicDreamCommentWritten = onDocumentWritten(
       const currentTop = dreamSnap.get("topSadhakComment");
       if (afterExists && isVerifiedSadhakAuthor && typeof afterData.text === "string" && afterData.text.trim()) {
         const isCreate = !beforeExists;
-        const isEditingCurrentTop = beforeExists && (!currentTop || currentTop.commentId === commentId);
+        const isEditingCurrentTop = beforeExists && (
+          !currentTop ||
+          currentTop.commentId === commentId ||
+          (!currentTop.commentId &&
+            currentTop.sadhakId === (beforeData?.userId || "") &&
+            currentTop.text === String(beforeData?.text || "").trim().slice(0, 500))
+        );
         if (isCreate || isEditingCurrentTop) {
           const topAvatar = sanitizeDreamAvatarFields({
             avatarId: afterData.authorAvatarId,
@@ -4592,6 +4616,7 @@ function sanitizeDreamAvatarFields(userData) {
   const rawPhotoUrl =
     (typeof data.avatarUrl === "string" && data.avatarUrl.trim()) ||
     (typeof data.photoUrl === "string" && data.photoUrl.trim()) ||
+    (typeof data.photo === "string" && data.photo.trim()) ||
     "";
   const authorPhotoUrl = rawPhotoUrl.startsWith("https://") && rawPhotoUrl.length <= 1024 ? rawPhotoUrl : "";
   return { authorAvatarId, authorPhotoUrl };

@@ -22,6 +22,7 @@ function sanitizeAvatarFields(userData) {
   const rawPhotoUrl =
     (typeof data.avatarUrl === "string" && data.avatarUrl.trim()) ||
     (typeof data.photoUrl === "string" && data.photoUrl.trim()) ||
+    (typeof data.photo === "string" && data.photo.trim()) ||
     "";
   const authorPhotoUrl = rawPhotoUrl.startsWith("https://") && rawPhotoUrl.length <= 1024 ? rawPhotoUrl : "";
   return { authorAvatarId, authorPhotoUrl };

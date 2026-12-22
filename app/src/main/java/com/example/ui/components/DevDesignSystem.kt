@@ -176,8 +176,8 @@ fun DevDreamCardSkeleton(modifier: Modifier = Modifier) {
 fun DevSadhakCardSkeleton(modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(DevRadius.card),
-        color = PaperCard,
-        border = BorderStroke(1.dp, EditorialLine),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 1.dp,
         modifier = modifier.fillMaxWidth()
     ) {
@@ -294,8 +294,8 @@ fun DevEmptyState(
 ) {
     Surface(
         shape = RoundedCornerShape(DevRadius.cardLarge),
-        color = PaperCard,
-        border = BorderStroke(1.dp, EditorialLine),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 1.dp,
         modifier = modifier
             .fillMaxWidth()
@@ -339,7 +339,7 @@ fun DevEmptyState(
                 fontFamily = ManropeHindFontFamily,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
-                color = Ink,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
 
@@ -348,7 +348,7 @@ fun DevEmptyState(
             Text(
                 text = description,
                 fontSize = 13.sp,
-                color = InkSoft,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 lineHeight = 20.sp
             )

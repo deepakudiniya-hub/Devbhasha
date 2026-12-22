@@ -226,6 +226,9 @@ class EncryptedSessionStorage(context: Context) {
         }
     }
 
+    fun hasStoredKey(key: String): Boolean =
+        memoryFallbackMap.containsKey(key) || prefs.contains(key)
+
     fun putSecureString(key: String, value: String) {
         if (value.isEmpty()) {
             remove(key)
@@ -235,7 +238,6 @@ class EncryptedSessionStorage(context: Context) {
         if (encrypted.isEmpty()) return
         if (!usedHardwareKey) {
             memoryFallbackMap[key] = encrypted
-            prefs.edit().remove(key).apply()
         } else {
             memoryFallbackMap.remove(key)
             prefs.edit().putString(key, encrypted).apply()

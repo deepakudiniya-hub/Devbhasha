@@ -36,7 +36,8 @@ object DeviceUtils {
                 board.contains("ranchu") ||
                 product.contains("sdk_gphone") ||
                 product.contains("google_sdk") ||
-                product.contains("sdk") ||
+                product.contains("sdk_x86") ||
+                product.contains("sdk_google") ||
                 product.contains("vbox") ||
                 product.contains("simulator") ||
                 manufacturer.contains("genymotion") ||

@@ -8,7 +8,7 @@ step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
 check() { if "$@"; then echo "  PASS"; else echo "  FAIL"; fail=1; fi; }
 
 step "Backend syntax (node --check)"
-for f in functions/index.js functions/sessions.js functions/deletion.js functions/session-policy.js functions/backend-config.js functions/setAdmin.js functions/probe.cjs functions/scripts/*.cjs; do
+for f in functions/index.js functions/sessions.js functions/deletion.js functions/session-policy.js functions/backend-config.js functions/setAdmin.js functions/probe.cjs functions/scripts/*.cjs functions/scripts/*.js; do
   printf '  %-40s' "$f"
   if node --check "$f" 2>/dev/null; then echo OK; else echo FAIL; fail=1; fi
 done
