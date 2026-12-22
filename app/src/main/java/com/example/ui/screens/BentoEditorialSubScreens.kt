@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -1855,7 +1856,7 @@ fun BentoEditorialWalletScreen(
                             "hgl" -> "Apne wallet mein balance add karein aur history dekhein."
                             else -> "Recharge your dev wallet to start consultations and track receipts."
                         },
-                        icon = Icons.Outlined.ReceiptLong,
+                        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
                         actionText = when (currentLangCode) {
                             "hi" -> "राशि जोड़ें (Add Money)"
                             "hgl" -> "Paise jodein (Add Money)"

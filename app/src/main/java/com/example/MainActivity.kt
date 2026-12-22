@@ -92,13 +92,6 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
             runCatching { com.example.security.AppCheckInitializer.configureAppCheck(this, intent) }
                 .onFailure { Log.e("MainActivity", "Failed to apply debug App Check intent config", it) }
         }
-        // Ensure notification channel exists on API 26+ and configure FCM auto-init on real devices only
-        runCatching { com.example.utils.MyFirebaseMessagingService.ensureNotificationChannel(this) }
-            .onFailure { Log.e("MainActivity", "Failed to ensure notification channel", it) }
-        val isEmulator = runCatching { DeviceUtils.isEmulator() }.getOrDefault(false)
-        runCatching {
-            com.google.firebase.messaging.FirebaseMessaging.getInstance().isAutoInitEnabled = !isEmulator
-        }.onFailure { Log.e("MainActivity", "Failed to configure FCM auto-init", it) }
         firebaseAnalytics = runCatching {
             FirebaseAnalytics.getInstance(this).apply {
                 setAnalyticsCollectionEnabled(true)

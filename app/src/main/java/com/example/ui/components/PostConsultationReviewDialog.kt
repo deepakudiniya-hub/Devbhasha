@@ -14,7 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.*
@@ -230,7 +230,7 @@ fun PostConsultationReviewDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = if (sessionType.lowercase() == "chat") Icons.Outlined.Chat else Icons.Outlined.Phone,
+                                    imageVector = if (sessionType.lowercase() == "chat") Icons.AutoMirrored.Outlined.Chat else Icons.Outlined.Phone,
                                     contentDescription = null,
                                     tint = colorScheme.primary,
                                     modifier = Modifier.size(13.dp)
@@ -488,12 +488,12 @@ fun PostConsultationReviewDialog(
                                     .set(updatePayload, SetOptions.merge())
                             }
 
-                            val callablePayload = hashMapOf<String, Any>(
-                                "sessionId" to consultationId,
-                                "rating" to selectedRating,
-                                "reviewText" to reviewFeedbackText.trim(),
-                                "tags" to selectedTags.toList(),
-                                "isAnonymous" to isAnonymous
+                            val callablePayload = buildReviewCallablePayload(
+                                sessionId = consultationId,
+                                rating = selectedRating,
+                                comment = reviewFeedbackText,
+                                tags = selectedTags.toList(),
+                                isAnonymous = isAnonymous
                             )
 
                             FirebaseFunctions.getInstance("us-central1")
@@ -511,11 +511,12 @@ fun PostConsultationReviewDialog(
                                     onSubmitSuccess()
                                 }
                                 .addOnFailureListener { err ->
+                                    android.util.Log.w("PostConsultationReview", "Failed to submit session review", err)
                                     isSubmitting = false
                                     Toast.makeText(
                                         context,
-                                        if (isHindi) "समीक्षा जमा करने में त्रुटि: ${err.localizedMessage}"
-                                        else "Failed to submit review: ${err.localizedMessage}",
+                                        if (isHindi) "समीक्षा जमा नहीं हो सकी। कृपया पुनः प्रयास करें।"
+                                        else "Could not submit your review. Please try again.",
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
@@ -548,3 +549,17 @@ fun PostConsultationReviewDialog(
         }
     }
 }
+
+internal fun buildReviewCallablePayload(
+    sessionId: String,
+    rating: Int,
+    comment: String,
+    tags: List<String>,
+    isAnonymous: Boolean
+): HashMap<String, Any> = hashMapOf(
+    "sessionId" to sessionId,
+    "rating" to rating,
+    "comment" to comment.trim(),
+    "tags" to tags,
+    "isAnonymous" to isAnonymous
+)

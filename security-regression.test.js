@@ -77,6 +77,15 @@ test('cross-user provider scraping, waitlist hijacking and consultation reassign
  await assertFails(anon.doc('public_dreams/dr2').set({dreamId:'dr2',userId:'anon',dreamText:'Blocked'}));
  await assertFails(u2.doc('public_dreams/dr3').set({dreamId:'dr3',userId:'u1',dreamText:'Spoofed owner'}));
  await assertFails(anon.doc('public_dreams/dr1/comments/c1').set({userId:'anon',text:'Blocked'}));
+ await assertSucceeds(u1.doc('public_dreams/dr1/comments/c_ok').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Peaceful',authorAvatarId:'avatar_03',authorPhotoUrl:'https://example.com/a.jpg'}));
+ await assertSucceeds(u1.doc('public_dreams/dr1/comments/c_ok').update({text:'Peaceful reply',authorAvatarId:'avatar_05',authorPhotoUrl:''}));
+ await assertFails(u1.doc('public_dreams/dr1/comments/c_bad_url').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Bad',authorAvatarId:'',authorPhotoUrl:'http://example.com/a.jpg'}));
+ await assertFails(u1.doc('public_dreams/dr1/comments/c_bad_id').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Bad',authorAvatarId:'avatar_'+'x'.repeat(30),authorPhotoUrl:''}));
+ await assertFails(u1.doc('public_dreams/dr1/comments/c_ok').update({text:'Bad update',authorPhotoUrl:'http://insecure.example/a.jpg'}));
+ await assertFails(u2.doc('public_dreams/dr1/comments/c_ok').delete());
+ await assertSucceeds(u1.doc('public_dreams/dr1/comments/c_ok').delete());
+ await assertFails(u2.doc('public_dreams/dr1').delete());
+ await assertSucceeds(u1.doc('public_dreams/dr1').delete());
 });
 
 test('scoped admin reads block restricted roles from KYC, ledger, payments, deletions and tickets',async()=>{

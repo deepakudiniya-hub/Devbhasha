@@ -121,6 +121,51 @@ object RazorpayPaymentManager {
     private fun secureStorage(context: Context): EncryptedSessionStorage =
         EncryptedSessionStorage.getInstance(context.applicationContext)
 
+    private fun isHindi(context: Context): Boolean =
+        runCatching { UserSession(context.applicationContext).isHindi() }.getOrDefault(false)
+
+    internal fun friendlyOrderErrorMessage(rawMessage: String?, isHindi: Boolean): String {
+        val raw = rawMessage.orEmpty()
+        return when {
+            raw.contains("UNAUTHENTICATED", ignoreCase = true) ||
+                raw.contains("Sign-in required", ignoreCase = true) ->
+                if (isHindi) "वॉलेट रिचार्ज करने के लिए कृपया फिर से लॉगिन करें।"
+                else "Please sign in again to recharge your wallet."
+            raw.contains("AppCheck", ignoreCase = true) ||
+                raw.contains("Too many attempts", ignoreCase = true) ->
+                if (isHindi) "सुरक्षा सत्यापन व्यस्त है। कृपया थोड़ी देर बाद फिर प्रयास करें।"
+                else "Security verification busy. Please wait a moment and try again."
+            else ->
+                if (isHindi) "अभी भुगतान शुरू नहीं हो सका। कृपया पुनः प्रयास करें।"
+                else "Could not start payment right now. Please try again."
+        }
+    }
+
+    internal fun friendlyPaymentErrorMessage(errorCode: Int, response: String?, isHindi: Boolean): String {
+        val rawResp = response.orEmpty()
+        return when {
+            errorCode == Checkout.PAYMENT_CANCELED ||
+                rawResp.contains("cancel", ignoreCase = true) ->
+                if (isHindi) "भुगतान रद्द किया गया। कोई राशि नहीं काटी गई।"
+                else "Payment was cancelled. No amount was deducted."
+            errorCode == Checkout.NETWORK_ERROR ||
+                rawResp.contains("network", ignoreCase = true) ->
+                if (isHindi) "नेटवर्क समस्या के कारण भुगतान बाधित हुआ। कृपया पुनः प्रयास करें।"
+                else "Network issue interrupted payment. Please try again."
+            else ->
+                if (isHindi) "भुगतान पूरा नहीं हो सका। यदि राशि कटी है, तो वह स्वतः वापस हो जाएगी।"
+                else "Payment could not be completed. If money was deducted, it will be refunded automatically."
+        }
+    }
+
+    internal fun friendlyVerificationFailureMessage(isHindi: Boolean): String =
+        if (isHindi) "भुगतान सत्यापित नहीं हो सका। यदि राशि कटी है, तो वह स्वतः वापस हो जाएगी।"
+        else "Payment could not be verified. If money was deducted, it will be refunded automatically."
+
+    internal fun friendlyGatewayOpenErrorMessage(isHindi: Boolean): String =
+        if (isHindi) "पेमेंट गेटवे शुरू नहीं हो सका। कृपया पुनः प्रयास करें।"
+        else "Could not open payment gateway. Please try again."
+
     private fun showToastOnMain(context: Context, message: String, duration: Int = Toast.LENGTH_LONG) {
         val appContext = context.applicationContext
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -369,13 +414,24 @@ object RazorpayPaymentManager {
         expectedBonusRupees: Double = 0.0,
         preferredMethod: PreferredPaymentMethod = PreferredPaymentMethod.AUTO
     ): Boolean {
+        val hindi = isHindi(activity)
         val currentUser = FirebaseAuth.getInstance().currentUser
         if (currentUser == null || currentUser.isAnonymous || userId.isBlank() || userId == "guest_explorer") {
-            Toast.makeText(activity, "Please sign in with your account to recharge your wallet.", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                activity,
+                if (hindi) "वॉलेट रिचार्ज करने के लिए कृपया अपने खाते से लॉगिन करें।"
+                else "Please sign in with your account to recharge your wallet.",
+                Toast.LENGTH_LONG
+            ).show()
             return false
         }
         if (amount <= 0) {
-            Toast.makeText(activity, "Please enter a valid recharge amount", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                activity,
+                if (hindi) "कृपया एक मान्य रिचार्ज राशि दर्ज करें।"
+                else "Please enter a valid recharge amount",
+                Toast.LENGTH_SHORT
+            ).show()
             return false
         }
         if (!isCreatingOrder.compareAndSet(false, true)) {
@@ -435,19 +491,12 @@ object RazorpayPaymentManager {
             }.onFailure { e ->
                 Log.e(TAG, "Failed to create Razorpay order", e)
                 val appContext = activity.applicationContext
-                val rawMsg = e.localizedMessage ?: "Order failed"
-                val friendlyMsg = when {
-                    rawMsg.contains("UNAUTHENTICATED", ignoreCase = true) || rawMsg.contains("Sign-in required", ignoreCase = true) ->
-                        "Please sign in again to recharge your wallet."
-                    rawMsg.contains("AppCheck", ignoreCase = true) || rawMsg.contains("Too many attempts", ignoreCase = true) ->
-                        "Security verification busy. Please wait a moment and try again."
-                    else -> rawMsg
-                }
+                val friendlyMsg = friendlyOrderErrorMessage(e.localizedMessage, isHindi(appContext))
                 val emitted = _paymentEvents.tryEmit(
                     PaymentResultEvent.Error(amount, -1, friendlyMsg)
                 )
                 if (!emitted) {
-                    showToastOnMain(appContext, "Could not start payment: $friendlyMsg")
+                    showToastOnMain(appContext, friendlyMsg)
                 }
             }
         }
@@ -490,7 +539,8 @@ object RazorpayPaymentManager {
                     } else {
                         Toast.makeText(
                             activity,
-                            "Google Pay is not installed. Opening other payment options.",
+                            if (isHindi(activity)) "Google Pay इंस्टॉल नहीं है। अन्य भुगतान विकल्प खोले जा रहे हैं।"
+                            else "Google Pay is not installed. Opening other payment options.",
                             Toast.LENGTH_SHORT
                         ).show()
                         PreferredPaymentMethod.OTHER
@@ -502,7 +552,8 @@ object RazorpayPaymentManager {
                     } else {
                         Toast.makeText(
                             activity,
-                            "PhonePe is not installed. Opening other payment options.",
+                            if (isHindi(activity)) "PhonePe इंस्टॉल नहीं है। अन्य भुगतान विकल्प खोले जा रहे हैं।"
+                            else "PhonePe is not installed. Opening other payment options.",
                             Toast.LENGTH_SHORT
                         ).show()
                         PreferredPaymentMethod.OTHER
@@ -585,7 +636,7 @@ object RazorpayPaymentManager {
             clearPendingOrder(activity, orderId)
             Toast.makeText(
                 activity,
-                "Error starting payment gateway: ${e.localizedMessage}",
+                friendlyGatewayOpenErrorMessage(isHindi(activity)),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -728,7 +779,8 @@ object RazorpayPaymentManager {
                 if (err != null && isExplicitServerRejection(err)) {
                     clearPendingOrder(appContext, orderId)
                     WalletRepository.rollbackOptimisticCredit(userId, orderId)
-                    val msg = "Payment verification failed: ${err.localizedMessage}"
+                    Log.e(TAG, "Explicit server rejection during payment verification", err)
+                    val msg = friendlyVerificationFailureMessage(isHindi(appContext))
                     showToastOnMain(appContext, msg, Toast.LENGTH_LONG)
                     _paymentEvents.tryEmit(PaymentResultEvent.Error(fallbackAmount, -3, msg))
                     return@launch
@@ -778,7 +830,7 @@ object RazorpayPaymentManager {
             // Never credit without a verifiable payment.
             Log.e(TAG, "Missing order/payment/signature — cannot verify")
             _paymentEvents.tryEmit(
-                PaymentResultEvent.Error(fallbackAmount, -2, "Payment could not be verified")
+                PaymentResultEvent.Error(fallbackAmount, -2, friendlyVerificationFailureMessage(isHindi(appContext)))
             )
             return
         }
@@ -896,8 +948,8 @@ object RazorpayPaymentManager {
             }
         }
 
-        val errorMsg = response ?: "Payment cancelled by user or network issue"
-        val userFriendlyMsg = "Payment Failed: $errorMsg"
+        Log.w(TAG, "Razorpay payment error code=$errorCode response=$response")
+        val userFriendlyMsg = friendlyPaymentErrorMessage(errorCode, response, isHindi(activity))
         showToastOnMain(activity, userFriendlyMsg, Toast.LENGTH_LONG)
         _paymentEvents.tryEmit(
             PaymentResultEvent.Error(amount, errorCode, userFriendlyMsg)

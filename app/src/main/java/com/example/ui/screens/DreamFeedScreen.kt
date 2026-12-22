@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,16 +105,6 @@ import com.example.utils.CommunityModerationManager
 import com.example.utils.UserSession
 import com.example.viewmodel.CommunityDreamViewModel
 import kotlinx.coroutines.launch
-import java.util.Locale
-
-private val DreamSymbolFilterChips = listOf(
-    "All",
-    "Temple",
-    "River",
-    "Ancestors",
-    "Sun & Sky",
-    "Sacred Cow"
-)
 
 private fun loadSavedDreamIds(context: Context, userId: String): Set<String> {
     val key = "saved_dreams_${userId.ifBlank { "guest" }}"
@@ -178,7 +167,6 @@ fun DreamFeedScreen(
     var blockedUserIds by remember { mutableStateOf(setOf<String>()) }
     var isVerifiedSadhak by remember(userId) { mutableStateOf(false) }
     var savedOnly by rememberSaveable { mutableStateOf(false) }
-    var selectedSymbol by rememberSaveable { mutableStateOf("All") }
     var savedDreamIds by remember(userId) { mutableStateOf(loadSavedDreamIds(context, userId)) }
     var showShareSheet by rememberSaveable { mutableStateOf(false) }
 
@@ -223,6 +211,9 @@ fun DreamFeedScreen(
 
     var reportTargetData by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var reportReason by remember { mutableStateOf("Spam") }
+    var deleteDreamId by remember { mutableStateOf<String?>(null) }
+    var deleteCommentTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val activeAuthUid = if (!isGuest) currentAuthUser?.uid.orEmpty() else ""
 
     LaunchedEffect(uiState.postSuccessMessage) {
         uiState.postSuccessMessage?.let {
@@ -292,7 +283,7 @@ fun DreamFeedScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = if (isHindi) "वापस" else "Back",
                                     tint = inkPrimary
                                 )
                             }
@@ -313,7 +304,11 @@ fun DreamFeedScreen(
                             ) {
                                 Icon(
                                     imageVector = if (savedOnly) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                                    contentDescription = if (savedOnly) "Showing saved dreams" else "Filter saved dreams",
+                                    contentDescription = if (savedOnly) {
+                                        if (isHindi) "सहेजे गए सपने दिखाए जा रहे हैं" else "Showing saved dreams"
+                                    } else {
+                                        if (isHindi) "सहेजे गए सपने फ़िल्टर करें" else "Filter saved dreams"
+                                    },
                                     tint = if (savedOnly) primaryColor else inkMuted
                                 )
                             }
@@ -324,11 +319,10 @@ fun DreamFeedScreen(
             }
         }
     ) { innerPadding ->
-        val visibleDreams = remember(uiState.dreams, blockedUserIds, savedOnly, savedDreamIds, selectedSymbol) {
+        val visibleDreams = remember(uiState.dreams, blockedUserIds, savedOnly, savedDreamIds) {
             uiState.dreams
                 .filter { it.userId !in blockedUserIds }
                 .filter { !savedOnly || it.dreamId in savedDreamIds }
-                .filter { matchesDreamSymbolFilter(it, selectedSymbol) }
         }
 
         LazyColumn(
@@ -381,51 +375,6 @@ fun DreamFeedScreen(
                                 tint = if (savedOnly) primaryColor else inkMuted,
                                 modifier = Modifier.size(22.dp)
                             )
-                        }
-                    }
-                }
-            }
-
-            // Symbol Filter Chips
-            item(key = "dreams_symbol_chips") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(DreamSymbolFilterChips, key = { it }) { chip ->
-                        val isSelected = selectedSymbol == chip
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (isSelected) primaryColor else cardBg,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) primaryColor else borderColor
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .heightIn(min = 40.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { selectedSymbol = chip }
-                                .testTag("dream_filter_${chip.lowercase().replace(" ", "_")}")
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
-                            ) {
-                                Text(
-                                    text = chip,
-                                    fontFamily = ManropeHindFontFamily,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) {
-                                        if (isDark) colorScheme.onPrimary else Color.White
-                                    } else {
-                                        inkPrimary
-                                    },
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
                         }
                     }
                 }
@@ -511,7 +460,7 @@ fun DreamFeedScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("dream_feed_inline_retry_button")
                             ) {
-                                Text("Retry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(if (isHindi) "पुनः प्रयास" else "Retry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -560,7 +509,6 @@ fun DreamFeedScreen(
                                 Text(
                                     text = when {
                                         savedOnly -> if (isHindi) "कोई सहेजा हुआ सपना नहीं" else "No saved dreams yet"
-                                        selectedSymbol != "All" -> if (isHindi) "इस प्रतीक से कोई सपना नहीं मिला" else "No dreams match $selectedSymbol"
                                         uiState.feedLoadError != null -> if (isHindi) "सपने लोड नहीं हो सके" else "Could not load dreams"
                                         else -> if (isHindi) "अभी कोई सपना साझा नहीं किया गया" else "No dream reflections yet"
                                     },
@@ -572,7 +520,7 @@ fun DreamFeedScreen(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = if (savedOnly || selectedSymbol != "All") {
+                                    text = if (savedOnly) {
                                         if (isHindi) "सभी सपने देखने के लिए फ़िल्टर हटाएं।" else "Clear the filter to browse all shared dreams."
                                     } else {
                                         if (isHindi) "सत्यापित साधक दृष्टि पाने के लिए 'सपना लिखें' दबाएं।" else "Tap Share Dream below to receive Verified Sadhak Drishti."
@@ -585,9 +533,8 @@ fun DreamFeedScreen(
                                 Spacer(modifier = Modifier.height(14.dp))
                                 OutlinedButton(
                                     onClick = {
-                                        if (savedOnly || selectedSymbol != "All") {
+                                        if (savedOnly) {
                                             savedOnly = false
-                                            selectedSymbol = "All"
                                         } else {
                                             viewModel.retryLoadDreams()
                                         }
@@ -600,7 +547,7 @@ fun DreamFeedScreen(
                                         .testTag("dream_feed_retry_button")
                                 ) {
                                     Text(
-                                        text = if (savedOnly || selectedSymbol != "All") {
+                                        text = if (savedOnly) {
                                             if (isHindi) "फ़िल्टर हटाएं" else "Reset filters"
                                         } else {
                                             if (isHindi) "पुनः प्रयास करें" else "Retry"
@@ -622,6 +569,8 @@ fun DreamFeedScreen(
                         DreamConsultationCard(
                             dream = dream,
                             isSaved = dream.dreamId in savedDreamIds,
+                            isOwner = activeAuthUid.isNotBlank() && dream.userId == activeAuthUid,
+                            isHindi = isHindi,
                             onCardClick = { viewModel.openCommentsSheet(dream) },
                             onPranamClick = {
                                 if (isGuest) {
@@ -641,6 +590,7 @@ fun DreamFeedScreen(
                                 savedDreamIds = toggleSavedDreamId(context, userId, dream.dreamId)
                             },
                             onConsultClick = { onAskSadhakPrivate(dream.dreamText) },
+                            onDeleteClick = { deleteDreamId = dream.dreamId },
                             onReportClick = {
                                 reportReason = "Spam"
                                 reportTargetData = Triple("dream", dream.dreamId, dream.userId)
@@ -682,7 +632,7 @@ fun DreamFeedScreen(
                 seekerName = userName,
                 isPosting = uiState.isPostingDream,
                 isHindi = isHindi,
-                onShareDream = { text, category, onClear ->
+                onShareDream = { text, onClear ->
                     if (isGuest) {
                         showShareSheet = false
                         scope.launch {
@@ -695,7 +645,6 @@ fun DreamFeedScreen(
                     } else {
                         viewModel.postDream(
                             dreamText = text,
-                            selectedCategory = category,
                             onSuccess = {
                                 onClear()
                                 showShareSheet = false
@@ -729,6 +678,7 @@ fun DreamFeedScreen(
                 isPosting = uiState.isPostingComment,
                 isVerifiedSadhak = isVerifiedSadhak,
                 isHindi = isHindi,
+                currentUserId = activeAuthUid,
                 onClose = {
                     scope.launch {
                         detailSheetState.hide()
@@ -757,6 +707,9 @@ fun DreamFeedScreen(
                         )
                     }
                 },
+                onDeleteComment = { comment ->
+                    deleteCommentTarget = activeDream.dreamId to comment.commentId
+                },
                 onReportComment = { comment ->
                     reportReason = "Spam"
                     reportTargetData = Triple("comment", comment.commentId, comment.userId)
@@ -773,16 +726,36 @@ fun DreamFeedScreen(
             onDismissRequest = { reportTargetData = null },
             containerColor = cardBg,
             title = {
+                val localizedType = when (targetType) {
+                    "dream" -> if (isHindi) "सपना रिपोर्ट करें" else "Report Dream"
+                    "comment" -> if (isHindi) "उत्तर रिपोर्ट करें" else "Report Comment"
+                    else -> if (isHindi) "रिपोर्ट करें" else "Report ${targetType.replaceFirstChar { it.uppercase() }}"
+                }
                 Text(
-                    text = "Report ${targetType.replaceFirstChar { it.uppercase() }}",
+                    text = localizedType,
                     fontWeight = FontWeight.Bold,
                     color = inkPrimary
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Select a reason for reporting:", fontSize = 13.sp, color = inkMuted)
+                    Text(
+                        text = if (isHindi) "रिपोर्ट करने का कारण चुनें:" else "Select a reason for reporting:",
+                        fontSize = 13.sp,
+                        color = inkMuted
+                    )
                     CommunityModerationManager.REPORT_REASONS.forEach { reason ->
+                        val reasonLabel = if (isHindi) {
+                            when (reason) {
+                                "Spam" -> "स्पैम"
+                                "Abusive" -> "अपमानजनक भाषा"
+                                "Self-harm" -> "स्वयं को नुकसान"
+                                "Other" -> "अन्य"
+                                else -> reason
+                            }
+                        } else {
+                            reason
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -795,7 +768,7 @@ fun DreamFeedScreen(
                                 onClick = { reportReason = reason }
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(reason, fontSize = 14.sp, color = inkPrimary)
+                            Text(reasonLabel, fontSize = 14.sp, color = inkPrimary)
                         }
                     }
                 }
@@ -824,6 +797,94 @@ fun DreamFeedScreen(
             }
         )
     }
+
+    deleteDreamId?.let { targetDreamId ->
+        AlertDialog(
+            onDismissRequest = { deleteDreamId = null },
+            containerColor = cardBg,
+            title = {
+                Text(
+                    text = if (isHindi) "सपना हटाएं?" else "Delete Dream?",
+                    fontWeight = FontWeight.Bold,
+                    color = inkPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = if (isHindi) {
+                        "यह सपना स्वप्न विचार से स्थायी रूप से हट जाएगा।"
+                    } else {
+                        "This dream will be permanently removed from Sapna Vichar."
+                    },
+                    fontSize = 13.5.sp,
+                    color = inkMuted
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        deleteDreamId = null
+                        viewModel.deleteDream(targetDreamId) {
+                            if (targetDreamId in savedDreamIds) {
+                                savedDreamIds = toggleSavedDreamId(context, userId, targetDreamId)
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("confirm_delete_dream_button")
+                ) {
+                    Text(if (isHindi) "हटाएं" else "Delete", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteDreamId = null }) {
+                    Text(if (isHindi) "रद्द करें" else "Cancel", color = inkMuted)
+                }
+            }
+        )
+    }
+
+    deleteCommentTarget?.let { (targetDreamId, targetCommentId) ->
+        AlertDialog(
+            onDismissRequest = { deleteCommentTarget = null },
+            containerColor = cardBg,
+            title = {
+                Text(
+                    text = if (isHindi) "उत्तर हटाएं?" else "Delete Reply?",
+                    fontWeight = FontWeight.Bold,
+                    color = inkPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = if (isHindi) {
+                        "यह उत्तर स्थायी रूप से हट जाएगा।"
+                    } else {
+                        "This reply will be permanently removed."
+                    },
+                    fontSize = 13.5.sp,
+                    color = inkMuted
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        deleteCommentTarget = null
+                        viewModel.deleteComment(targetDreamId, targetCommentId)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("confirm_delete_comment_button")
+                ) {
+                    Text(if (isHindi) "हटाएं" else "Delete", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteCommentTarget = null }) {
+                    Text(if (isHindi) "रद्द करें" else "Cancel", color = inkMuted)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -834,9 +895,11 @@ fun DreamCommentsSheetContent(
     isPosting: Boolean,
     isVerifiedSadhak: Boolean = false,
     isHindi: Boolean = false,
+    currentUserId: String = "",
     onClose: () -> Unit,
     onAskDeeper: () -> Unit = {},
     onPostComment: (text: String, role: String, onClear: () -> Unit) -> Unit,
+    onDeleteComment: (DreamCommentItem) -> Unit = {},
     onReportComment: (DreamCommentItem) -> Unit = {},
     onBlockUser: (String) -> Unit = {},
     modifier: Modifier = Modifier
@@ -854,7 +917,7 @@ fun DreamCommentsSheetContent(
 
     val seekerName = dream.authorName.trim()
         .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
-        ?: "Seeker"
+        ?: if (isHindi) "साधक" else "Seeker"
 
     Column(
         modifier = modifier
@@ -872,7 +935,7 @@ fun DreamCommentsSheetContent(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "$seekerName's Dream",
+                    text = if (isHindi) "$seekerName का सपना" else "$seekerName's Dream",
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontSize = 19.sp,
                         letterSpacing = 0.sp,
@@ -880,7 +943,7 @@ fun DreamCommentsSheetContent(
                     )
                 )
                 Text(
-                    text = formatDreamRelativeTime(dream.timestamp),
+                    text = formatDreamRelativeTime(dream.timestamp, isHindi = isHindi),
                     fontFamily = ManropeHindFontFamily,
                     fontSize = 12.sp,
                     color = inkMuted
@@ -890,7 +953,11 @@ fun DreamCommentsSheetContent(
                 onClick = onClose,
                 modifier = Modifier.testTag("close_comments_sheet_button")
             ) {
-                Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = inkMuted)
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = if (isHindi) "बंद करें" else "Close",
+                    tint = inkMuted
+                )
             }
         }
 
@@ -918,6 +985,7 @@ fun DreamCommentsSheetContent(
                     VerifiedSadhakDrishtiInset(
                         sadhakComment = drishti,
                         showDeepLink = true,
+                        isHindi = isHindi,
                         onDeepConsultClick = onAskDeeper
                     )
                 }
@@ -925,7 +993,7 @@ fun DreamCommentsSheetContent(
 
             item(key = "detail_replies_header") {
                 Text(
-                    text = "Community Replies (${comments.size})",
+                    text = if (isHindi) "सामुदायिक उत्तर (${comments.size})" else "Community Replies (${comments.size})",
                     fontFamily = ManropeHindFontFamily,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -956,6 +1024,8 @@ fun DreamCommentsSheetContent(
                     CommentItemCard(
                         comment = comment,
                         isHindi = isHindi,
+                        isOwner = currentUserId.isNotBlank() && comment.userId == currentUserId,
+                        onDeleteClick = { onDeleteComment(comment) },
                         onReportClick = { onReportComment(comment) },
                         onBlockClick = { onBlockUser(comment.userId) }
                     )
@@ -973,8 +1043,11 @@ fun DreamCommentsSheetContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Reply as:", fontSize = 12.sp, color = inkMuted)
-                listOf("user" to "Seeker", "sadhak" to "Verified Sadhak").forEach { (role, label) ->
+                Text(if (isHindi) "इस रूप में उत्तर दें:" else "Reply as:", fontSize = 12.sp, color = inkMuted)
+                listOf(
+                    "user" to if (isHindi) "साधक" else "Seeker",
+                    "sadhak" to if (isHindi) "सत्यापित साधक" else "Verified Sadhak"
+                ).forEach { (role, label) ->
                     val active = selectedRole == role
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -1016,7 +1089,11 @@ fun DreamCommentsSheetContent(
                     .testTag("comment_input_field"),
                 placeholder = {
                     Text(
-                        text = if (selectedRole == "sadhak") "Write Vedic Drishti..." else "Add a thoughtful reply...",
+                        text = if (selectedRole == "sadhak") {
+                            if (isHindi) "वैदिक दृष्टि लिखें..." else "Write Vedic Drishti..."
+                        } else {
+                            if (isHindi) "एक विचारशील उत्तर जोड़ें..." else "Add a thoughtful reply..."
+                        },
                         fontFamily = ManropeHindFontFamily,
                         fontSize = 13.5.sp,
                         color = inkMuted
@@ -1081,6 +1158,8 @@ fun DreamCommentsSheetContent(
 fun CommentItemCard(
     comment: DreamCommentItem,
     isHindi: Boolean = false,
+    isOwner: Boolean = false,
+    onDeleteClick: () -> Unit = {},
     onReportClick: () -> Unit = {},
     onBlockClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -1109,62 +1188,81 @@ fun CommentItemCard(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(if (isSadhak) StatusOnlineDot else SaffronTint),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isSadhak) {
+                if (isSadhak) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(StatusOnlineDot),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Verified,
-                            contentDescription = null,
+                            contentDescription = if (isHindi) "सत्यापित साधक" else "Verified Sadhak",
                             tint = Color.White,
                             modifier = Modifier.size(15.dp)
                         )
-                    } else {
-                        Text(
-                            text = comment.authorName.take(1).uppercase(Locale.getDefault()),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = DeepSaffron
-                        )
                     }
+                } else {
+                    CommunityAuthorAvatar(
+                        name = comment.authorName,
+                        avatarId = comment.authorAvatarId,
+                        photoUrl = comment.authorPhotoUrl,
+                        size = 28.dp
+                    )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = comment.authorName.ifBlank { if (isSadhak) "Verified Sadhak" else "Seeker" },
+                        text = comment.authorName.ifBlank {
+                            if (isSadhak) {
+                                if (isHindi) "सत्यापित साधक" else "Verified Sadhak"
+                            } else {
+                                if (isHindi) "साधक" else "Seeker"
+                            }
+                        },
                         fontFamily = ManropeHindFontFamily,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = inkPrimary
                     )
                     Text(
-                        text = formatDreamRelativeTime(comment.timestamp),
+                        text = formatDreamRelativeTime(comment.timestamp, isHindi = isHindi),
                         fontFamily = ManropeHindFontFamily,
                         fontSize = 11.sp,
                         color = inkMuted
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clickable(onClick = onReportClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(if (isHindi) "रिपोर्ट" else "Report", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
-                }
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clickable(onClick = onBlockClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(if (isHindi) "ब्लॉक" else "Block", fontSize = 11.sp, color = inkMuted)
+                if (isOwner) {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clickable(onClick = onDeleteClick)
+                            .testTag("comment_delete_button_${comment.commentId}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (isHindi) "हटाएं" else "Delete", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clickable(onClick = onReportClick),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (isHindi) "रिपोर्ट" else "Report", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clickable(onClick = onBlockClick),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (isHindi) "ब्लॉक" else "Block", fontSize = 11.sp, color = inkMuted)
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))

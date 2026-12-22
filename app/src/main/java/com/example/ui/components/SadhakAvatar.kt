@@ -51,7 +51,7 @@ private object SadhakPhotoUrlCache {
 }
 
 /**
- * Renders the Sadhak's real uploaded profile picture (supporting HTTPS/HTTP URLs,
+ * Renders the Sadhak's real uploaded profile picture (supporting HTTPS URLs,
  * Firebase Storage gs:// URIs or storage paths like `providers/{uid}/public/...`,
  * and Base64 data URIs), framed with a dual-ring Vedic border, inner gallery mat,
  * shimmer loading state, and live online indicator badge.
@@ -76,12 +76,13 @@ fun SadhakAvatar(
     val context = LocalContext.current
     val rawPhoto = sadhak.photoUrl.trim()
 
+    val isInsecureHttp = rawPhoto.startsWith("http://", ignoreCase = true)
+
     var resolvedImageModel by remember(rawPhoto) {
         mutableStateOf<Any?>(
             when {
-                rawPhoto.isBlank() -> null
-                rawPhoto.startsWith("http://", ignoreCase = true) ||
-                    rawPhoto.startsWith("https://", ignoreCase = true) -> rawPhoto
+                rawPhoto.isBlank() || isInsecureHttp -> null
+                rawPhoto.startsWith("https://", ignoreCase = true) -> rawPhoto
                 rawPhoto.startsWith("data:image", ignoreCase = true) -> {
                     runCatching {
                         val base64Part = rawPhoto.substringAfter("base64,", "")
@@ -95,7 +96,7 @@ fun SadhakAvatar(
 
     LaunchedEffect(rawPhoto) {
         if (rawPhoto.isNotBlank() &&
-            !rawPhoto.startsWith("http://", ignoreCase = true) &&
+            !isInsecureHttp &&
             !rawPhoto.startsWith("https://", ignoreCase = true) &&
             !rawPhoto.startsWith("data:image", ignoreCase = true) &&
             !rawPhoto.startsWith("avatar_", ignoreCase = true)

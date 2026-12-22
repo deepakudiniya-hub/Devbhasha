@@ -251,29 +251,6 @@
     <string name="history_dispute_status_title">शिकायत की स्थिति</string>
     <string name="history_dispute_ok">ठीक है</string>
 
-    <!-- ऑफ़र एवं सहभागिता -->
-    <string name="horoscope_daily_title">दैनिक राशिफल</string>
-    <string name="horoscope_today_badge">आज</string>
-    <string name="promo_badge">स्वागत ऑफ़र</string>
-    <string name="promo_headline">पहला परामर्श निःशुल्क</string>
-    <string name="promo_subtitle">कूपन कोड WELCOME100 या FIRSTFREE का उपयोग करें</string>
-    <string name="promo_claim_cd">ऑफ़र का लाभ उठाएं</string>
-    <string name="promo_dialog_title">प्रोमो कोड लागू करें</string>
-    <string name="promo_dialog_prompt">अपना कूपन कोड दर्ज करें (जैसे: WELCOME100, FIRSTFREE):</string>
-    <string name="promo_dialog_apply">लागू करें</string>
-    <string name="promo_dialog_cancel">रद्द करें</string>
-    <string name="promo_applied_toast">कूपन %1$s सफलतापूर्वक लागू हुआ</string>
-    <string name="promo_invalid_toast">कृपया वैध कूपन कोड दर्ज करें</string>
-    <string name="refer_earn_title">मित्रों को जोड़ें और ₹50 पाएं</string>
-    <string name="refer_earn_subtitle">मित्रों को ऐप पर आमंत्रित करें और प्रत्येक सफल पंजीकरण पर ₹50 वॉलेट बोनस प्राप्त करें।</string>
-    <string name="refer_code_copied">रेफ़रल कोड कॉपी हो गया: %1$s</string>
-    <string name="refer_copy_cd">रेफ़रल कोड कॉपी करें</string>
-    <string name="waitlist_title">प्रतीक्षा सूची में जुड़ें</string>
-    <string name="waitlist_busy_body">%1$s वर्तमान में व्यस्त या ऑफ़लाइन हैं।</string>
-    <string name="waitlist_notify_body">जैसे ही साधक ऑनलाइन आएंगे, आपको तुरंत सूचना मिल जाएगी।</string>
-    <string name="waitlist_notify_cta">मुझे सूचित करें</string>
-    <string name="waitlist_cancel">रद्द करें</string>
-
     <!-- भाषा परिवर्तन -->
     <string name="language_name_hi">हिंदी</string>
     <string name="language_name_en">अंग्रेज़ी</string>

@@ -80,7 +80,7 @@ fun DevbhashaSplashOverlay(
 
     val clusters = remember(wordmark, isHindi) {
         runCatching {
-            val locale = if (isHindi) Locale("hi", "IN") else Locale.ENGLISH
+            val locale = if (isHindi) Locale.forLanguageTag("hi-IN") else Locale.ENGLISH
             val iterator = BreakIterator.getCharacterInstance(locale)
             iterator.setText(wordmark)
             buildList {

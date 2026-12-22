@@ -13,7 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Star
@@ -442,7 +442,7 @@ fun ConsultationHistoryScreen(
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
-                                                    imageVector = if (record.type.lowercase() == "chat") Icons.Outlined.Chat else Icons.Outlined.Phone,
+                                                    imageVector = if (record.type.lowercase() == "chat") Icons.AutoMirrored.Outlined.Chat else Icons.Outlined.Phone,
                                                     contentDescription = null,
                                                     tint = colorScheme.primary,
                                                     modifier = Modifier.size(20.dp)
@@ -718,7 +718,13 @@ fun ConsultationHistoryScreen(
                                 disputeRecord = null
                             }
                             .addOnFailureListener { e ->
-                                android.widget.Toast.makeText(context, "Failed: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                                android.util.Log.w("ConsultationHistory", "Failed to submit dispute", e)
+                                android.widget.Toast.makeText(
+                                    context,
+                                    if (isHindi) "विवाद अभी दर्ज नहीं हो सका। कृपया पुनः प्रयास करें।"
+                                    else "Could not submit dispute right now. Please try again.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
                             }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary)

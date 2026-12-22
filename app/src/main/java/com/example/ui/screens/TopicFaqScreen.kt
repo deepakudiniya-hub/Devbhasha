@@ -105,11 +105,15 @@ fun TopicFaqScreen(
                     showSubmittedSheet = true
                 }
                 is FaqSubmitResult.NotSignedIn -> showLoginDialog = true
-                is FaqSubmitResult.Error -> Toast.makeText(
-                    context,
-                    "सवाल नहीं भेजा जा सका। कृपया दोबारा कोशिश करें।",
-                    Toast.LENGTH_SHORT
-                ).show()
+                is FaqSubmitResult.Error -> {
+                    val isHindi = runCatching { com.example.utils.UserSession(context).isHindi() }.getOrDefault(false)
+                    Toast.makeText(
+                        context,
+                        if (isHindi) "सवाल नहीं भेजा जा सका। कृपया दोबारा कोशिश करें।"
+                        else "Could not submit your question. Please try again.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
             isSubmitting = false
         }

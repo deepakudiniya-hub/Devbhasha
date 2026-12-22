@@ -94,14 +94,63 @@ service cloud.firestore {
     // read access below so sensitive KYC/payment/ledger/deletion records require
     // dedicated admin role claims or backend callables.
 
+    // Guard optional string fields only when created/modified so legacy docs keep working.
+    function validOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function validOptionalChangedString(key, maxLen) {
+      return !changedKeys().hasAny([key])
+        || !(key in request.resource.data)
+        || (request.resource.data[key] is string && request.resource.data[key].size() <= maxLen);
+    }
+
+    function validUserProfileFields() {
+      return request.resource.data.size() <= 80
+        && validOptionalChangedString('name', 120)
+        && validOptionalChangedString('userName', 120)
+        && validOptionalChangedString('displayName', 120)
+        && validOptionalChangedString('phone', 30)
+        && validOptionalChangedString('phoneNumber', 30)
+        && validOptionalChangedString('email', 254)
+        && validOptionalChangedString('bio', 1000)
+        && validOptionalChangedString('avatarId', 128)
+        && validOptionalChangedString('photo', 2048)
+        && validOptionalChangedString('photoUrl', 2048)
+        && validOptionalChangedString('language', 16)
+        && validOptionalChangedString('fcmToken', 4096)
+        && validOptionalChangedString('birthDate', 64)
+        && validOptionalChangedString('birthTime', 64)
+        && validOptionalChangedString('birthPlace', 120)
+        && validOptionalChangedString('gotra', 120);
+    }
+
+    function validProviderProfileFields() {
+      return request.resource.data.size() <= 80
+        && validOptionalChangedString('name', 120)
+        && validOptionalChangedString('displayName', 120)
+        && validOptionalChangedString('nameEn', 120)
+        && validOptionalChangedString('nameHi', 120)
+        && validOptionalChangedString('title', 120)
+        && validOptionalChangedString('titleEn', 120)
+        && validOptionalChangedString('titleHi', 120)
+        && validOptionalChangedString('bio', 2000)
+        && validOptionalChangedString('about', 2000)
+        && validOptionalChangedString('photo', 2048)
+        && validOptionalChangedString('photoUrl', 2048)
+        && validOptionalChangedString('photoPath', 512);
+    }
+
     // ----------------------------------------------------------- seekers
     // Self read. Self may create/update profile fields, never wallet/referral/role.
     match /users/{uid} {
       allow read: if isSelf(uid) || hasAdminRole(['super_admin', 'admin']);
       allow create: if isSelf(uid)
-                    && !request.resource.data.keys().hasAny(userProtectedKeys());
+                    && !request.resource.data.keys().hasAny(userProtectedKeys())
+                    && validUserProfileFields();
       allow update: if isSelf(uid)
-                    && !changedKeys().hasAny(userProtectedKeys());
+                    && !changedKeys().hasAny(userProtectedKeys())
+                    && validUserProfileFields();
       // Admin panel profile edits only; wallet, bonus, role, deletion and suspension
       // fields stay protected (suspension uses adminSetAccountStatus callable).
       allow update: if hasAdminRole(['super_admin', 'admin'])
@@ -227,6 +276,9 @@ service cloud.firestore {
                     && request.resource.data.providerId is string
                     && request.resource.data.providerId.size() > 0
                     && request.resource.data.providerId != request.auth.uid
+                    && validOptionalString(request.resource.data, 'questionText', 4000)
+                    && validOptionalString(request.resource.data, 'question', 4000)
+                    && validOptionalString(request.resource.data, 'text', 4000)
                     && !request.resource.data.keys().hasAny(
                          ['sessionId', 'type', 'kind', 'earningAmount', 'amountPaise', 'chargedPaise', 'settled',
                           'settledAt', 'settlementStatus', 'answer', 'answeredAt']);
@@ -235,7 +287,9 @@ service cloud.firestore {
                     && resource.data.userId != request.auth.uid
                     && resource.data.status in ['pending', 'assigned']
                     && changedKeys().hasOnly(['answer', 'status', 'answeredAt', 'rejectedAt', 'rejectReason'])
-                    && request.resource.data.status in ['assigned', 'answered', 'rejected'];
+                    && request.resource.data.status in ['assigned', 'answered', 'rejected']
+                    && validOptionalString(request.resource.data, 'answer', 4000)
+                    && validOptionalString(request.resource.data, 'rejectReason', 500);
       allow delete: if false;
 
       match /{sub=**} {
@@ -295,12 +349,14 @@ service cloud.firestore {
         && !request.resource.data.keys().hasAny(providerProtectedKeys())
         && request.resource.data.get('status', 'PENDING') == 'PENDING'
         && request.resource.data.get('isVerified', false) == false
-        && validRates();
+        && validRates()
+        && validProviderProfileFields();
       allow update: if isSelf(providerId)
         && !changedKeys().hasAny(providerProtectedKeys())
         && request.resource.data.get('isVerified', false) == resource.data.get('isVerified', false)
         && request.resource.data.get('status', '') == resource.data.get('status', '')
-        && validRates();
+        && validRates()
+        && validProviderProfileFields();
       // Admin panel profile edits. Provider approval is still backend-only.
       allow update: if adminMayEditProfile();
       allow delete: if false;
@@ -394,6 +450,9 @@ service cloud.firestore {
     match /websiteEnquiries/{id} {
       allow read, update, delete: if isAdmin();
       allow create: if request.resource.data.keys().hasOnly(['name', 'email', 'phone', 'message', 'createdAt'])
+                    && validOptionalString(request.resource.data, 'name', 120)
+                    && validOptionalString(request.resource.data, 'email', 200)
+                    && validOptionalString(request.resource.data, 'phone', 30)
                     && request.resource.data.message is string
                     && request.resource.data.message.size() < 2000
                     && request.resource.data.createdAt == request.time;
@@ -579,14 +638,36 @@ service cloud.firestore {
         resource.data.userId == request.auth.uid ||
         isAdmin()
       );
-      allow create: if isSignedIn() && (
-        request.resource.data.userId == request.auth.uid ||
-        isAdmin()
-      );
-      allow update: if isSignedIn() && (
-        (resource.data.userId == request.auth.uid && request.resource.data.userId == resource.data.userId) ||
-        isAdmin()
-      );
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['userId', 'sadhakId', 'providerId', 'sadhakName', 'requestedAt', 'createdAt', 'updatedAt', 'status'])
+        && request.resource.data.userId is string
+        && request.resource.data.userId.size() <= 128
+        && validOptionalString(request.resource.data, 'sadhakId', 128)
+        && validOptionalString(request.resource.data, 'providerId', 128)
+        && validOptionalString(request.resource.data, 'sadhakName', 120)
+        && (!('status' in request.resource.data) || request.resource.data.status in ['WAITING', 'waiting', 'PENDING', 'pending', 'NOTIFIED', 'notified', 'CANCELLED', 'cancelled'])
+        && (!('requestedAt' in request.resource.data) || request.resource.data.requestedAt is timestamp)
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp)
+        && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp)
+        && (
+          request.resource.data.userId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['userId', 'sadhakId', 'providerId', 'sadhakName', 'requestedAt', 'createdAt', 'updatedAt', 'status'])
+        && request.resource.data.userId is string
+        && request.resource.data.userId.size() <= 128
+        && validOptionalString(request.resource.data, 'sadhakId', 128)
+        && validOptionalString(request.resource.data, 'providerId', 128)
+        && validOptionalString(request.resource.data, 'sadhakName', 120)
+        && (!('status' in request.resource.data) || request.resource.data.status in ['WAITING', 'waiting', 'PENDING', 'pending', 'NOTIFIED', 'notified', 'CANCELLED', 'cancelled'])
+        && (!('requestedAt' in request.resource.data) || request.resource.data.requestedAt is timestamp)
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp)
+        && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp)
+        && (
+          (resource.data.userId == request.auth.uid && request.resource.data.userId == resource.data.userId) ||
+          isAdmin()
+        );
     }
 
     // ------------------------------------------------ sadhak agreement acceptances
@@ -633,7 +714,7 @@ service cloud.firestore {
       match /comments/{commentId} {
         allow read: if true;
         allow create: if isSignedIn()
-          && request.resource.data.keys().hasOnly(['userId', 'authorName', 'authorRole', 'text', 'createdAt', 'timestamp', 'providerId'])
+          && request.resource.data.keys().hasOnly(['userId', 'authorName', 'authorRole', 'text', 'createdAt', 'timestamp', 'providerId', 'authorAvatarId', 'authorPhotoUrl'])
           && !request.resource.data.keys().hasAny(['isSadhak', 'authorId'])
           && request.resource.data.userId == request.auth.uid
           && request.resource.data.text is string
@@ -642,13 +723,17 @@ service cloud.firestore {
           && request.resource.data.get('authorRole', 'user') in ['user', 'sadhak']
           // "sadhak" ke naam se sirf approved saadhak hi likh sakta hai
           && (request.resource.data.get('authorRole', 'user') != 'sadhak' || approvedSadhak())
-          && (!('providerId' in request.resource.data) || request.resource.data.providerId == request.auth.uid);
+          && (!('providerId' in request.resource.data) || request.resource.data.providerId == request.auth.uid)
+          && (!('authorAvatarId' in request.resource.data) || (request.resource.data.authorAvatarId is string && request.resource.data.authorAvatarId.size() <= 32))
+          && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://.*'))));
         allow update: if isSignedIn() && resource.data.userId == request.auth.uid
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'authorRole', 'providerId', 'isSadhak', 'authorId'])
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'authorName', 'createdAt', 'timestamp'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'authorName', 'createdAt', 'timestamp', 'authorAvatarId', 'authorPhotoUrl'])
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 10000;
+          && request.resource.data.text.size() <= 10000
+          && (!('authorAvatarId' in request.resource.data) || (request.resource.data.authorAvatarId is string && request.resource.data.authorAvatarId.size() <= 32))
+          && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://.*'))));
         allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
       }
     }
@@ -706,9 +791,15 @@ service cloud.firestore {
 
     match /content_reports/{reportId} {
       allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['reporterId', 'targetType', 'targetId', 'ownerId', 'reason', 'createdAt'])
         && request.resource.data.reporterId == request.auth.uid
         && request.resource.data.reason is string
-        && request.resource.data.reason.size() <= 200;
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 200
+        && validOptionalString(request.resource.data, 'targetType', 40)
+        && validOptionalString(request.resource.data, 'targetId', 128)
+        && validOptionalString(request.resource.data, 'ownerId', 128)
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time);
       allow read, update, delete: if isAdmin();
     }
 

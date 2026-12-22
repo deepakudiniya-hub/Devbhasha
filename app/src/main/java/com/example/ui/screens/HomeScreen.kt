@@ -196,15 +196,9 @@ fun HomeScreen(
     // Sheets & Dialogs
     var showProfileSheet by remember { mutableStateOf(false) }
     var showRechargeSheet by remember { mutableStateOf(false) }
-    var showBookingSheet by remember { mutableStateOf(false) }
-    var showLogDreamDialog by remember { mutableStateOf(false) }
-    var showEditNameDialog by remember { mutableStateOf(false) }
     var showPoochhoSheet by remember { mutableStateOf(false) }
-    var showDreamsModalSheet by remember { mutableStateOf(false) }
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
     var selectedCardId by remember { mutableStateOf<String?>(null) }
-    var editedNameInput by remember { mutableStateOf("") }
-    var newDreamText by remember { mutableStateOf("") }
     var showHelpSupportScreen by remember { mutableStateOf(false) }
     var showGuestAuthSheet by remember { mutableStateOf(false) }
     var guestAuthFeatureContext by remember { mutableStateOf("consultation") }
@@ -232,15 +226,12 @@ fun HomeScreen(
         }
     }
 
-    val initialDreams = emptyList<DreamJournalEntry>()
-
     var saadhakList by remember { mutableStateOf<List<SadhakItem>>(emptyList()) }
     var sadhakRefreshTrigger by remember { mutableIntStateOf(0) }
     var isSadhaksLoading by remember { mutableStateOf(true) }
     var sadhaksLoadError by remember { mutableStateOf<String?>(null) }
     var homeInlineTopicId by remember { mutableStateOf<String?>(null) }
     var openDreamComposerOnLaunch by remember { mutableStateOf(false) }
-    var dreamList by remember { mutableStateOf(initialDreams) }
 
     val appApplication = context.applicationContext as android.app.Application
     val homeDreamViewModel: CommunityDreamViewModel = viewModel(
@@ -413,165 +404,6 @@ fun HomeScreen(
         // only by the server; nothing is credited on the device.
         isOfferClaimed = true
         showToast("${PriceLabels.FREE_TRIAL_BADGE} — पात्रता सत्र शुरू होने पर जाँची जाएगी")
-    }
-
-    // Log Dream Dialog
-    if (showLogDreamDialog) {
-        AlertDialog(
-            onDismissRequest = { showLogDreamDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(22.dp),
-            title = {
-                Text(
-                    text = "Log Dream",
-                    fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "Describe the scenes, symbols, and emotions in your dream:",
-                        fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = newDreamText,
-                        onValueChange = { newDreamText = it },
-                        placeholder = { Text("Write your dream details...", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        modifier = Modifier.fillMaxWidth().height(115.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                            focusedContainerColor = MaterialTheme.colorScheme.surface,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val text = newDreamText.trim()
-                        if (text.isNotBlank()) {
-                            val newEntry = DreamJournalEntry(
-                                id = "dream_" + System.currentTimeMillis(),
-                                title = text.take(42),
-                                datePhase = "Today",
-                                description = text,
-                                tag = "Auspicious",
-                                tags = listOf("#lucid", "#spiritual"),
-                                timestamp = System.currentTimeMillis()
-                            )
-                            dreamList = listOf(newEntry) + dreamList
-                            newDreamText = ""
-                            showLogDreamDialog = false
-                            com.example.utils.AnalyticsHelper.logDreamRecorded(
-                                source = "home_dream_dialog",
-                                isAnonymous = false,
-                                categoryTag = "Auspicious"
-                            )
-                            showToast("Dream saved successfully")
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "Save",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Save Dream", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLogDreamDialog = false }) {
-                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        )
-    }
-
-    // Edit Name Dialog
-    if (showEditNameDialog) {
-        AlertDialog(
-            onDismissRequest = { showEditNameDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(20.dp),
-            title = {
-                Text(
-                    text = "Edit Profile Name",
-                    fontFamily = AppFontFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "Enter your sacred name or preferred name for consultations:",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = editedNameInput,
-                        onValueChange = { editedNameInput = it },
-                        placeholder = { Text("e.g. Rahul Sharma", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val trimmed = editedNameInput.trim()
-                        if (trimmed.isNotBlank()) {
-                            userDisplayName = trimmed
-                            UserSession(context).saveUserSession(
-                                userName = trimmed,
-                                isLoggedIn = true,
-                                userId = targetUserDocId,
-                                phoneNumber = userSession.getPhoneNumber()
-                            )
-                            UserManager.initializeOrSyncUser(
-                                uid = targetUserDocId,
-                                userName = trimmed,
-                                phoneNumber = userSession.getPhoneNumber(),
-                                email = userEmail
-                            )
-                            showToast("Name updated to $trimmed")
-                            showEditNameDialog = false
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Save Name")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditNameDialog = false }) {
-                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        )
     }
 
     // Full screen overlays vs main Home Scaffold.
@@ -1010,6 +842,10 @@ fun HomeScreen(
                                     onRetry = { sadhakRefreshTrigger++ },
                                     walletBalance = walletBalance,
                                     onAddBalance = openWalletSheetOrAuth,
+                                    onRequestReviewsSignIn = {
+                                        guestAuthFeatureContext = "reviews"
+                                        showGuestAuthSheet = true
+                                    },
                                     isHindi = isHindi,
                                     isLoading = isSadhaksLoading,
                                     loadError = sadhaksLoadError,
@@ -1378,37 +1214,6 @@ fun HomeScreen(
         )
     }
 
-    // Bottom Sheet: Dream Quick Recorder & Interpret Sheet (Tile 02)
-    if (showDreamsModalSheet) {
-        DreamQuickRecorderSheet(
-            userId = targetUserDocId,
-            userName = userDisplayName,
-            onSaveDream = { text, tag ->
-                com.example.utils.AnalyticsHelper.logDreamRecorded(
-                    source = "quick_recorder_sheet",
-                    isAnonymous = false,
-                    categoryTag = tag
-                )
-                showToast("Dream saved successfully")
-            },
-            onAskSadhak = { text ->
-                val firstSadhak = saadhakList.firstOrNull()
-                if (firstSadhak != null) {
-                    if (text.isNotBlank()) chatPrefill = text
-                    handleStartConsultation(firstSadhak, "chat")
-                } else {
-                    currentView = "sadhak"
-                }
-            },
-            onOpenJournal = {
-                currentView = "dreams"
-            },
-            onDismiss = { showDreamsModalSheet = false },
-            isHindi = isHindi,
-            language = language
-        )
-    }
-
     // Bottom Sheet: Profile Sheet
     if (showProfileSheet) {
         BentoEditorialProfileSheet(
@@ -1455,18 +1260,6 @@ fun HomeScreen(
                 } else {
                     showRechargeSheet = true
                 }
-            }
-        )
-    }
-
-    // Bottom Sheet: Book a Pro Sheet
-    if (showBookingSheet) {
-        BentoEditorialBookingSheet(
-            sadhaks = saadhakList,
-            onDismiss = { showBookingSheet = false },
-            onRequestBooking = { sadhak ->
-                showBookingSheet = false
-                handleStartConsultation(sadhak, "session")
             }
         )
     }

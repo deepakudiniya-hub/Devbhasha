@@ -144,7 +144,7 @@ internal data class EditProfileFormState(
 
 internal enum class GenderOption(
     val canonicalValue: String,
-    @StringRes val labelRes: Int,
+    @param:StringRes val labelRes: Int,
     val tag: String
 ) {
     MALE("Male", R.string.profile_gender_male, "profile_gender_male"),

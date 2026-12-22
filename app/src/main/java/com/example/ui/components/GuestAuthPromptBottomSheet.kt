@@ -87,7 +87,7 @@ fun GuestAuthPromptBottomSheet(
                             Icon(
                                 imageVector = when (featureContext) {
                                     "call" -> Icons.Default.SelfImprovement
-                                    "wallet" -> Icons.Default.Stars
+                                    "wallet", "reviews" -> Icons.Default.Stars
                                     else -> Icons.Default.Lock
                                 },
                                 contentDescription = null,
@@ -106,6 +106,7 @@ fun GuestAuthPromptBottomSheet(
                                 "call" -> if (isHindi) "ऑडियो कॉल हेतु साइन इन करें" else "Sign In for Voice Call"
                                 "session" -> if (isHindi) "परामर्श सत्र हेतु साइन इन करें" else "Sign In to Book a Session"
                                 "wallet" -> if (isHindi) "वॉलेट व रिचार्ज हेतु साइन इन करें" else "Sign In for Wallet & Recharge"
+                                "reviews" -> if (isHindi) "सत्यापित समीक्षाएं देखने हेतु साइन इन करें" else "Sign In to View Verified Reviews"
                                 else -> if (isHindi) "परामर्श शुरू करने के लिए साइन इन करें" else "Sign In to Start Consultation"
                             },
                             fontFamily = ManropeHindFontFamily,

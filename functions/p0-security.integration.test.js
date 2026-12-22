@@ -49,6 +49,7 @@ Module._load = function patchedLoad(request, parent, isMain) {
       onDocumentCreated: (opts, handler) => ({ run: handler }),
       onDocumentUpdated: (opts, handler) => ({ run: handler }),
       onDocumentWritten: (opts, handler) => ({ run: handler }),
+      onDocumentDeleted: (opts, handler) => ({ run: handler }),
     };
   }
   if (request === 'firebase-functions/v2/scheduler') {
@@ -196,7 +197,7 @@ test('updateSadhakRates rejects non-providers and suspended providers; updates e
   await db.doc('providers/p_del').set({ status: 'APPROVED', deletionPending: true });
   await assert.rejects(
     fn.updateSadhakRates.run(authReq('p_del', { chatPricePerMin: 20 })),
-    { code: 'permission-denied' }
+    { code: 'failed-precondition' }
   );
 
   await db.doc('providers/p1').set({ status: 'APPROVED', isVerified: true });
@@ -417,6 +418,79 @@ test('secureSubmitSessionReview rejects cancelled_noshow and unaccepted sessions
     fn.secureSubmitSessionReview.run(authReq('u1', { sessionId: 's_unacc', rating: 5, comment: 'Never accepted' })),
     { code: 'failed-precondition' }
   );
-  const ok = await fn.secureSubmitSessionReview.run(authReq('u1', { sessionId: 's_ok', rating: 5, comment: 'Great session' }));
-  assert.equal(ok.success, true);
+  const ok = await fn.secureSubmitSessionReview.run(
+    authReq('u1', {
+      sessionId: 's_ok',
+      rating: 5,
+      comment: 'Great session',
+      tags: ['Practical Remedies', '  Patient & Polite  ', 'Practical Remedies', '   '],
+      isAnonymous: true,
+    })
+  );
+  assert.equal(ok.reviewId, 'session_s_ok');
+  const savedOk = (await db.doc('reviews/session_s_ok').get()).data();
+  assert.equal(savedOk.comment, 'Great session');
+  assert.deepEqual(savedOk.tags, ['Practical Remedies', 'Patient & Polite']);
+  assert.equal(savedOk.isAnonymous, true);
+  const savedProvOk = (await db.doc('providers/p1/reviews/session_s_ok').get()).data();
+  assert.deepEqual(savedProvOk.tags, ['Practical Remedies', 'Patient & Polite']);
+  assert.equal(savedProvOk.isAnonymous, true);
+
+  await db.doc('sessions/s_legacy').set({ seekerId: 'u1', providerId: 'p1', status: 'ended', settled: true, providerAccepted: true });
+  const okLegacy = await fn.secureSubmitSessionReview.run(authReq('u1', { sessionId: 's_legacy', rating: 4, reviewText: 'Legacy feedback' }));
+  assert.equal(okLegacy.reviewId, 'session_s_legacy');
+  const savedLegacy = (await db.doc('reviews/session_s_legacy').get()).data();
+  assert.equal(savedLegacy.comment, 'Legacy feedback');
+  assert.deepEqual(savedLegacy.tags, []);
+  assert.equal(savedLegacy.isAnonymous, false);
+
+  await assert.rejects(
+    fn.secureSubmitSessionReview.run(authReq('u1', { sessionId: 's_legacy', rating: 4, reviewText: 123 })),
+    { code: 'invalid-argument' }
+  );
+  await assert.rejects(
+    fn.secureSubmitSessionReview.run(authReq('u1', { sessionId: 's_legacy', rating: 4, reviewText: 'x'.repeat(1001) })),
+    { code: 'invalid-argument' }
+  );
+  await assert.rejects(
+    fn.secureSubmitSessionReview.run(authReq('u1', { sessionId: 's_legacy', rating: 4, isAnonymous: 'yes' })),
+    { code: 'invalid-argument' }
+  );
+  await assert.rejects(
+    fn.secureSubmitSessionReview.run(authReq('u1', { sessionId: 's_legacy', rating: 4, tags: 'not-an-array' })),
+    { code: 'invalid-argument' }
+  );
+  await assert.rejects(
+    fn.secureSubmitSessionReview.run(authReq('u1', { sessionId: 's_legacy', rating: 4, tags: Array(11).fill('tag') })),
+    { code: 'invalid-argument' }
+  );
+  await assert.rejects(
+    fn.secureSubmitSessionReview.run(authReq('u1', { sessionId: 's_legacy', rating: 4, tags: [123] })),
+    { code: 'invalid-argument' }
+  );
+  await assert.rejects(
+    fn.secureSubmitSessionReview.run(authReq('u1', { sessionId: 's_legacy', rating: 4, tags: ['x'.repeat(61)] })),
+    { code: 'invalid-argument' }
+  );
+});
+
+test('onPublicDreamDeleted recursively removes comments and likes without touching other dreams', async () => {
+  await db.doc('public_dreams/dream_del/comments/c1').set({ userId: 'u1', text: 'first' });
+  await db.doc('public_dreams/dream_del/comments/c2').set({ userId: 'u2', text: 'second' });
+  await db.doc('public_dreams/dream_del/likes/u1').set({ userId: 'u1' });
+  await db.doc('public_dreams/dream_keep/comments/c1').set({ userId: 'u1', text: 'keep me' });
+  await db.doc('public_dreams/dream_keep/likes/u1').set({ userId: 'u1' });
+
+  await fn.onPublicDreamDeleted.run({ params: { dreamId: 'dream_del' } });
+
+  const [delComments, delLikes, keepComments, keepLikes] = await Promise.all([
+    db.collection('public_dreams/dream_del/comments').get(),
+    db.collection('public_dreams/dream_del/likes').get(),
+    db.collection('public_dreams/dream_keep/comments').get(),
+    db.collection('public_dreams/dream_keep/likes').get(),
+  ]);
+  assert.equal(delComments.size, 0);
+  assert.equal(delLikes.size, 0);
+  assert.equal(keepComments.size, 1);
+  assert.equal(keepLikes.size, 1);
 });

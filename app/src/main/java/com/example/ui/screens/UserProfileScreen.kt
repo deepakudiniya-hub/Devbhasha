@@ -121,7 +121,7 @@ fun UserProfileScreen(
     val isHindiLanguage = remember(userSession) { userSession.isHindi() }
     val localizedResources = remember(context, isHindiLanguage) {
         val config = Configuration(context.resources.configuration)
-        config.setLocale(if (isHindiLanguage) Locale("hi") else Locale.ENGLISH)
+        config.setLocale(if (isHindiLanguage) Locale.forLanguageTag("hi") else Locale.ENGLISH)
         context.createConfigurationContext(config).resources
     }
     fun tr(@StringRes id: Int): String = localizedResources.getString(id)

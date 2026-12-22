@@ -251,29 +251,6 @@
     <string name="history_dispute_status_title">Dispute Status</string>
     <string name="history_dispute_ok">OK</string>
 
-    <!-- Retention & Engagement -->
-    <string name="horoscope_daily_title">Daily Horoscope</string>
-    <string name="horoscope_today_badge">Today</string>
-    <string name="promo_badge">Welcome Offer</string>
-    <string name="promo_headline">First Call Free</string>
-    <string name="promo_subtitle">Use coupon code WELCOME100 or FIRSTFREE</string>
-    <string name="promo_claim_cd">Claim Offer</string>
-    <string name="promo_dialog_title">Apply Promo Code</string>
-    <string name="promo_dialog_prompt">Enter your coupon code (for example: WELCOME100, FIRSTFREE):</string>
-    <string name="promo_dialog_apply">Apply</string>
-    <string name="promo_dialog_cancel">Cancel</string>
-    <string name="promo_applied_toast">Coupon %1$s applied successfully</string>
-    <string name="promo_invalid_toast">Please enter a valid coupon code</string>
-    <string name="refer_earn_title">Refer and Earn ₹50</string>
-    <string name="refer_earn_subtitle">Invite friends to Devbhasha and receive a ₹50 wallet bonus on each successful signup.</string>
-    <string name="refer_code_copied">Referral code copied: %1$s</string>
-    <string name="refer_copy_cd">Copy referral code</string>
-    <string name="waitlist_title">Join Waitlist</string>
-    <string name="waitlist_busy_body">%1$s is currently busy or offline.</string>
-    <string name="waitlist_notify_body">You will receive a push notification as soon as this Sadhak comes online.</string>
-    <string name="waitlist_notify_cta">Notify Me</string>
-    <string name="waitlist_cancel">Cancel</string>
-
     <!-- Language Switching -->
     <string name="language_name_hi">Hindi</string>
     <string name="language_name_en">English</string>

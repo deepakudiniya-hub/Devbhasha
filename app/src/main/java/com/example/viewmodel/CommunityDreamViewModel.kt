@@ -50,6 +50,7 @@ class CommunityDreamViewModel(
     private var commentsJob: Job? = null
 
     private var cachedSeekerCity: String = ""
+    private var cachedSeekerPhotoUrl: String = ""
     private var lastObservedUid: String? = null
     private val checkedLikeDreamIds = mutableSetOf<String>()
     private val inFlightLikeToggleIds = mutableSetOf<String>()
@@ -75,6 +76,7 @@ class CommunityDreamViewModel(
         val uidChanged = lastObservedUid != resolvedUid
         lastObservedUid = resolvedUid
         cachedSeekerCity = ""
+        cachedSeekerPhotoUrl = ""
         checkedLikeDreamIds.clear()
         inFlightLikeToggleIds.clear()
         if (uidChanged) {
@@ -87,11 +89,11 @@ class CommunityDreamViewModel(
         }
         observeDreams(resolvedUid)
         if (resolvedUid.isNotBlank()) {
-            loadSeekerCity(resolvedUid)
+            loadSeekerProfileMeta(resolvedUid)
         }
     }
 
-    private fun loadSeekerCity(targetUid: String) {
+    private fun loadSeekerProfileMeta(targetUid: String) {
         if (targetUid.isBlank()) return
         com.example.utils.FirestoreProvider.get(getApplication())
             .collection("users")
@@ -104,9 +106,12 @@ class CommunityDreamViewModel(
                     ?: ""
                 val city = raw.split(",").firstOrNull()?.trim().orEmpty()
                 if (city.isNotBlank()) cachedSeekerCity = city
+                val rawPhoto = doc.getString("avatarUrl")?.takeIf { it.isNotBlank() }
+                    ?: doc.getString("photoUrl")
+                cachedSeekerPhotoUrl = CommunityDreamRepository.sanitizePhotoUrl(rawPhoto)
             }
             .addOnFailureListener { err ->
-                Log.w("CommunityDreamVM", "loadSeekerCity failed for $targetUid: ${err.message}")
+                Log.w("CommunityDreamVM", "loadSeekerProfileMeta failed for $targetUid: ${err.message}")
             }
     }
 
@@ -116,7 +121,7 @@ class CommunityDreamViewModel(
         checkedLikeDreamIds.clear()
         observeDreams(resolvedUid)
         if (resolvedUid.isNotBlank()) {
-            loadSeekerCity(resolvedUid)
+            loadSeekerProfileMeta(resolvedUid)
         }
     }
 
@@ -149,11 +154,7 @@ class CommunityDreamViewModel(
                 }.onFailure { err ->
                     val code = (err as? FirebaseFirestoreException)?.code?.name
                     Log.e("CommunityDreamVM", "observeDreams failed [code=${code ?: "UNKNOWN"}]: ${err.message}", err)
-                    val retryMsg = if (!code.isNullOrBlank()) {
-                        "Unable to load live community dreams ($code). Tap Retry."
-                    } else {
-                        "Unable to load live community dreams. Tap Retry."
-                    }
+                    val retryMsg = "Unable to load live community dreams. Tap Retry."
                     _uiState.update { current ->
                         current.copy(
                             isLoading = false,
@@ -210,7 +211,6 @@ class CommunityDreamViewModel(
 
     fun postDream(
         dreamText: String,
-        selectedCategory: String = "",
         onSuccess: () -> Unit
     ) {
         if (_uiState.value.isPostingDream) return
@@ -239,21 +239,23 @@ class CommunityDreamViewModel(
                 .trim()
                 .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
                 ?: "Seeker"
-            val customTags = if (selectedCategory.isNotBlank()) listOf(selectedCategory.trim()) else emptyList()
+            val authorAvatarId = CommunityDreamRepository.sanitizeAvatarId(userSession.getAvatarId())
+            val authorPhotoUrl = cachedSeekerPhotoUrl
 
             val result = repository.postPublicDream(
                 userId = authUid,
                 authorName = authorName,
                 dreamText = trimmed,
                 authorCity = cachedSeekerCity,
-                customTags = customTags
+                authorAvatarId = authorAvatarId,
+                authorPhotoUrl = authorPhotoUrl
             )
 
             result.onSuccess {
                 com.example.utils.AnalyticsHelper.logDreamRecorded(
                     source = "community_dream_feed",
                     isAnonymous = false,
-                    categoryTag = selectedCategory
+                    categoryTag = ""
                 )
                 _uiState.update {
                     it.copy(
@@ -388,12 +390,17 @@ class CommunityDreamViewModel(
                 sessionDisplayName.ifBlank { "Seeker" }
             }
 
+            val authorAvatarId = CommunityDreamRepository.sanitizeAvatarId(userSession.getAvatarId())
+            val authorPhotoUrl = cachedSeekerPhotoUrl
+
             val result = repository.postComment(
                 dreamId = dream.dreamId,
                 userId = authUid,
                 authorName = authorName,
                 text = trimmed,
-                authorRole = authorRole
+                authorRole = authorRole,
+                authorAvatarId = authorAvatarId,
+                authorPhotoUrl = authorPhotoUrl
             )
 
             result.onSuccess {
@@ -405,6 +412,77 @@ class CommunityDreamViewModel(
                         isPostingComment = false,
                         errorMessage = err.localizedMessage ?: "Failed to post comment"
                     )
+                }
+            }
+        }
+    }
+
+    fun deleteDream(
+        dreamId: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        val authUid = resolveActiveUid()
+        if (authUid.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "Please sign in to delete your dream") }
+            return
+        }
+        val target = _uiState.value.dreams.find { it.dreamId == dreamId }
+        if (target != null && target.userId != authUid) {
+            _uiState.update { it.copy(errorMessage = "You can only delete your own dreams") }
+            return
+        }
+        viewModelScope.launch {
+            val result = repository.deletePublicDream(dreamId)
+            result.onSuccess {
+                checkedLikeDreamIds.remove(dreamId)
+                val closingActive = _uiState.value.activeCommentsDream?.dreamId == dreamId
+                if (closingActive) commentsJob?.cancel()
+                _uiState.update { current ->
+                    current.copy(
+                        dreams = current.dreams.filterNot { it.dreamId == dreamId },
+                        userLikes = current.userLikes - dreamId,
+                        activeCommentsDream = if (closingActive) null else current.activeCommentsDream,
+                        activeComments = if (closingActive) emptyList() else current.activeComments,
+                        postSuccessMessage = "Dream deleted"
+                    )
+                }
+                onSuccess()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(errorMessage = err.localizedMessage ?: "Failed to delete dream")
+                }
+            }
+        }
+    }
+
+    fun deleteComment(
+        dreamId: String,
+        commentId: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        val authUid = resolveActiveUid()
+        if (authUid.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "Please sign in to delete your reply") }
+            return
+        }
+        val target = _uiState.value.activeComments.find { it.commentId == commentId }
+        if (target != null && target.userId != authUid) {
+            _uiState.update { it.copy(errorMessage = "You can only delete your own replies") }
+            return
+        }
+        viewModelScope.launch {
+            val result = repository.deleteComment(dreamId, commentId)
+            result.onSuccess {
+                _uiState.update { current ->
+                    current.copy(
+                        activeComments = current.activeComments.filterNot { it.commentId == commentId },
+                        postSuccessMessage = "Reply deleted"
+                    )
+                }
+                onSuccess()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(errorMessage = err.localizedMessage ?: "Failed to delete reply")
                 }
             }
         }

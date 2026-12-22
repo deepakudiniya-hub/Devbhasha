@@ -9,7 +9,9 @@ data class SadhakCommentSnippet(
     val authorName: String = "",
     val text: String = "",
     val timestamp: Long = 0L,
-    val authorRole: String = "sadhak"
+    val authorRole: String = "sadhak",
+    val authorAvatarId: String = "",
+    val authorPhotoUrl: String = ""
 )
 
 @Keep
@@ -25,7 +27,9 @@ data class PublicDreamItem(
     val commentCount: Int = 0,
     val isAnonymous: Boolean = false,
     val topSadhakComment: SadhakCommentSnippet? = null,
-    val isLikedByMe: Boolean = false
+    val isLikedByMe: Boolean = false,
+    val authorAvatarId: String = "",
+    val authorPhotoUrl: String = ""
 )
 
 @Keep
@@ -35,5 +39,7 @@ data class DreamCommentItem(
     val authorName: String = "",
     val text: String = "",
     val timestamp: Long = System.currentTimeMillis(),
-    val authorRole: String = "user" // "user" or "sadhak"
+    val authorRole: String = "user", // "user" or "sadhak"
+    val authorAvatarId: String = "",
+    val authorPhotoUrl: String = ""
 )

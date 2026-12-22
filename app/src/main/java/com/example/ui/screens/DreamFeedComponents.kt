@@ -1,21 +1,20 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -24,21 +23,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.NightsStay
-import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.VolunteerActivism
-import androidx.compose.material.icons.outlined.WaterDrop
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Verified
@@ -66,18 +59,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+import com.example.ui.models.ALL_AVATAR_OPTIONS
 import com.example.ui.models.PublicDreamItem
 import com.example.ui.models.SadhakCommentSnippet
+import com.example.ui.models.getAvatarById
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.DeepSaffron
 import com.example.ui.theme.DeepSaffronAccent
@@ -97,85 +95,124 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-internal val DreamComposerCategories = listOf(
-    "Temple",
-    "River",
-    "Ancestors",
-    "Sun & Sky",
-    "Sacred Cow"
-)
-
-internal sealed interface DreamSymbolVisual {
-    data class DrawableSymbol(val resId: Int, val label: String) : DreamSymbolVisual
-    data class VectorSymbol(val icon: ImageVector, val label: String) : DreamSymbolVisual
-}
-
-internal fun resolveDreamSymbolLabel(tags: List<String>, dreamText: String): DreamSymbolVisual {
-    val combined = (tags.joinToString(" ") + " " + dreamText).lowercase(Locale.ENGLISH)
-    return when {
-        combined.contains("temple") || combined.contains("mandir") || combined.contains("shiva") ||
-            combined.contains("lingam") || combined.contains("शिव") || combined.contains("मंदिर") ->
-            DreamSymbolVisual.DrawableSymbol(R.drawable.ic_spiritual_om, "Temple")
-
-        combined.contains("river") || combined.contains("water") || combined.contains("ganga") ||
-            combined.contains("जल") || combined.contains("गंगा") || combined.contains("नदी") ->
-            DreamSymbolVisual.VectorSymbol(Icons.Outlined.WaterDrop, "River")
-
-        combined.contains("ancestor") || combined.contains("pitru") || combined.contains("पितृ") ||
-            combined.contains("पूर्वज") ->
-            DreamSymbolVisual.VectorSymbol(Icons.Outlined.SelfImprovement, "Ancestors")
-
-        combined.contains("cow") || combined.contains("gau") || combined.contains("lotus") ||
-            combined.contains("गाय") || combined.contains("कमल") ->
-            DreamSymbolVisual.DrawableSymbol(R.drawable.ic_spiritual_lotus, "Sacred Cow")
-
-        combined.contains("sun") || combined.contains("surya") || combined.contains("sky") ||
-            combined.contains("सूर्य") ->
-            DreamSymbolVisual.VectorSymbol(Icons.Outlined.WbSunny, "Sun & Sky")
-
-        combined.contains("moon") || combined.contains("night") || combined.contains("chandra") ->
-            DreamSymbolVisual.VectorSymbol(Icons.Outlined.NightsStay, "Night Sky")
-
-        else -> DreamSymbolVisual.VectorSymbol(Icons.Outlined.Bedtime, tags.firstOrNull().orEmpty().ifBlank { "Dream" })
+/**
+ * Reusable circular avatar for Community Dream authors & commenters.
+ * Fallback order:
+ * 1. Valid https:// photoUrl (Coil SubcomposeAsyncImage with initials fallback)
+ * 2. Matching preset drawable (getAvatarById) on preset.bgColor
+ * 3. Single-letter Soft Saffron / Warm Ivory initial circle
+ */
+@Composable
+fun CommunityAuthorAvatar(
+    name: String,
+    avatarId: String,
+    photoUrl: String,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val primaryColor = if (isDark) colorScheme.primary else DeepSaffron
+    val tintBg = if (isDark) colorScheme.primaryContainer else SaffronTint
+    val safeName = name.trim()
+        .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
+        ?: "Seeker"
+    val initial = safeName.take(1).uppercase(Locale.getDefault())
+    val safePhotoUrl = photoUrl.trim().takeIf { it.startsWith("https://") && it.length <= 1024 }
+    val preset = remember(avatarId) {
+        val trimmed = avatarId.trim()
+        if (trimmed.isNotEmpty() && ALL_AVATAR_OPTIONS.any { it.id == trimmed }) {
+            getAvatarById(trimmed)
+        } else {
+            null
+        }
     }
-}
+    val initialFontSize = if (size <= 30.dp) 12.sp else 15.sp
 
-internal fun matchesDreamSymbolFilter(dream: PublicDreamItem, filter: String): Boolean {
-    if (filter == "All") return true
-    val combined = (dream.tags.joinToString(" ") + " " + dream.dreamText).lowercase(Locale.ENGLISH)
-    return when (filter) {
-        "Temple" -> combined.contains("temple") || combined.contains("mandir") || combined.contains("shiva") || combined.contains("मंदिर") || combined.contains("शिव")
-        "River" -> combined.contains("river") || combined.contains("water") || combined.contains("ganga") || combined.contains("नदी") || combined.contains("जल")
-        "Ancestors" -> combined.contains("ancestor") || combined.contains("pitru") || combined.contains("पितृ") || combined.contains("पूर्वज")
-        "Sun & Sky" -> combined.contains("sun") || combined.contains("surya") || combined.contains("sky") || combined.contains("moon") || combined.contains("सूर्य")
-        "Sacred Cow" -> combined.contains("cow") || combined.contains("gau") || combined.contains("lotus") || combined.contains("गाय")
-        else -> true
+    @Composable
+    fun InitialFallback() {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(tintBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = initial,
+                fontFamily = ManropeHindFontFamily,
+                fontSize = initialFontSize,
+                fontWeight = FontWeight.Bold,
+                color = primaryColor
+            )
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .border(1.dp, primaryColor.copy(alpha = 0.25f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            safePhotoUrl != null -> {
+                SubcomposeAsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(safePhotoUrl)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = "$safeName avatar",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape),
+                    loading = { InitialFallback() },
+                    error = { InitialFallback() }
+                )
+            }
+            preset != null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(preset.bgColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = preset.drawableRes),
+                        contentDescription = "$safeName avatar",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                    )
+                }
+            }
+            else -> InitialFallback()
+        }
     }
 }
 
 /**
  * Share Your Dream Composer Content (used inside the ModalBottomSheet).
  * Real named seekers only — NO Anonymous toggle.
- * Clears dreamInput and selectedCategory ONLY inside the onSuccess callback.
+ * Clears dreamInput ONLY inside the onSuccess callback.
  */
 @Composable
 fun ShareDreamSheetContent(
     seekerName: String,
     isPosting: Boolean,
     isHindi: Boolean,
-    onShareDream: (text: String, category: String, onSuccess: () -> Unit) -> Unit,
+    onShareDream: (text: String, onSuccess: () -> Unit) -> Unit,
     onAskSadhakPrivate: (text: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var dreamInput by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
     val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
     val inkPrimary = if (isDark) colorScheme.onSurface else PrimaryInk
     val inkMuted = if (isDark) colorScheme.onSurfaceVariant else MutedInk
     val primaryColor = if (isDark) colorScheme.primary else DeepSaffron
-    val softBg = if (isDark) colorScheme.surfaceVariant else SoftContainer
     val borderColor = if (isDark) colorScheme.outlineVariant else HairlineBorder
 
     val resolvedName = seekerName.trim()
@@ -246,61 +283,14 @@ fun ShareDreamSheetContent(
             )
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DreamComposerCategories.forEach { category ->
-                val isSelected = selectedCategory == category
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (isSelected) primaryColor else softBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) primaryColor else borderColor
-                    ),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .heightIn(min = 40.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(enabled = !isPosting) {
-                            selectedCategory = if (isSelected) "" else category
-                        }
-                        .testTag("composer_category_${category.lowercase().replace(" ", "_")}")
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = category,
-                            fontFamily = ManropeHindFontFamily,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) Color.White else inkPrimary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
-        }
-
         Spacer(modifier = Modifier.height(16.dp))
 
         Button(
             onClick = {
                 focusManager.clearFocus()
                 val textToPost = dreamInput
-                val categoryToPost = selectedCategory
-                onShareDream(textToPost, categoryToPost) {
+                onShareDream(textToPost) {
                     dreamInput = ""
-                    selectedCategory = ""
                 }
             },
             enabled = !isPosting && dreamInput.isNotBlank(),
@@ -378,49 +368,23 @@ fun ShareDreamSheetContent(
 }
 
 /**
- * Backward-compatible wrapper preserving DreamComposerCard signature if referenced elsewhere.
- */
-@Composable
-fun DreamComposerCard(
-    seekerName: String,
-    isPosting: Boolean,
-    onShareDream: (text: String, category: String, onSuccess: () -> Unit) -> Unit,
-    onAskSadhakPrivate: (text: String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = CardSurface,
-        border = BorderStroke(1.dp, HairlineBorder),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        ShareDreamSheetContent(
-            seekerName = seekerName,
-            isPosting = isPosting,
-            isHindi = false,
-            onShareDream = onShareDream,
-            onAskSadhakPrivate = onAskSadhakPrivate,
-            modifier = Modifier.padding(top = 18.dp)
-        )
-    }
-}
-
-/**
  * Editorial Dream Card (24.dp radius, #FFFDF9, 1.dp #E5DACB border).
- * Shows real seeker name + city + time, symbol pill, full dream text,
+ * Shows real seeker avatar + name + city + time, full dream text,
  * signature Verified Sadhak Drishti inset (#FAF1E6 with 3.dp left #C2410C bar — NEVER permanently truncated),
- * and bottom row: Pranam, Discuss count, Save, plus Report/Block overflow menu.
+ * and bottom row: Pranam, Discuss count, Save, plus Delete (owner) or Report/Block overflow menu.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DreamConsultationCard(
     dream: PublicDreamItem,
     isSaved: Boolean = false,
+    isOwner: Boolean = false,
+    isHindi: Boolean = false,
     onCardClick: () -> Unit = {},
     onPranamClick: () -> Unit,
     onDiscussClick: () -> Unit,
     onSaveClick: () -> Unit = {},
     onConsultClick: () -> Unit,
+    onDeleteClick: () -> Unit = {},
     onReportClick: () -> Unit = {},
     onBlockClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -431,19 +395,14 @@ fun DreamConsultationCard(
     val cardBg = if (isDark) colorScheme.surfaceContainerLow else CardSurface
     val borderColor = if (isDark) colorScheme.outlineVariant else HairlineBorder
     val primaryColor = if (isDark) colorScheme.primary else DeepSaffron
-    val accentColor = if (isDark) colorScheme.primary else DeepSaffronAccent
     val inkPrimary = if (isDark) colorScheme.onSurface else PrimaryInk
     val inkMuted = if (isDark) colorScheme.onSurfaceVariant else MutedInk
-    val softBg = if (isDark) colorScheme.surfaceVariant else SoftContainer
 
     val displayAuthor = dream.authorName.trim()
         .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
-        ?: "Seeker"
-    val timeLabel = formatDreamRelativeTime(dream.timestamp)
+        ?: if (isHindi) "साधक" else "Seeker"
+    val timeLabel = formatDreamRelativeTime(dream.timestamp, isHindi = isHindi)
     val metaLine = if (dream.authorCity.isNotBlank()) "${dream.authorCity} · $timeLabel" else timeLabel
-    val symbolVisual = remember(dream.dreamId, dream.tags, dream.dreamText) {
-        resolveDreamSymbolLabel(dream.tags, dream.dreamText)
-    }
 
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -462,22 +421,12 @@ fun DreamConsultationCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(if (isDark) colorScheme.primaryContainer else SaffronTint)
-                        .border(1.dp, primaryColor.copy(alpha = 0.25f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = displayAuthor.take(1).uppercase(Locale.getDefault()),
-                        fontFamily = ManropeHindFontFamily,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = primaryColor
-                    )
-                }
+                CommunityAuthorAvatar(
+                    name = displayAuthor,
+                    avatarId = dream.authorAvatarId,
+                    photoUrl = dream.authorPhotoUrl,
+                    size = 40.dp
+                )
 
                 Spacer(modifier = Modifier.width(12.dp))
 
@@ -510,7 +459,7 @@ fun DreamConsultationCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.MoreHoriz,
-                            contentDescription = "Dream options",
+                            contentDescription = if (isHindi) "सपना विकल्प" else "Dream options",
                             tint = inkMuted
                         )
                     }
@@ -519,68 +468,51 @@ fun DreamConsultationCard(
                         onDismissRequest = { menuExpanded = false },
                         containerColor = cardBg
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("Report Dream", color = MaterialTheme.colorScheme.error, fontSize = 13.sp) },
-                            onClick = {
-                                menuExpanded = false
-                                onReportClick()
-                            },
-                            modifier = Modifier.testTag("dream_report_button_${dream.dreamId}")
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Block Seeker", color = inkPrimary, fontSize = 13.sp) },
-                            onClick = {
-                                menuExpanded = false
-                                onBlockClick()
-                            },
-                            modifier = Modifier.testTag("dream_block_button_${dream.dreamId}")
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Symbol pill
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (isDark) colorScheme.primaryContainer.copy(alpha = 0.5f) else SaffronTint,
-                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.2f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        when (symbolVisual) {
-                            is DreamSymbolVisual.DrawableSymbol -> Icon(
-                                painter = painterResource(id = symbolVisual.resId),
-                                contentDescription = null,
-                                tint = primaryColor,
-                                modifier = Modifier.size(13.dp)
+                        if (isOwner) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (isHindi) "सपना हटाएं" else "Delete Dream",
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontSize = 13.sp
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDeleteClick()
+                                },
+                                modifier = Modifier.testTag("dream_delete_button_${dream.dreamId}")
                             )
-                            is DreamSymbolVisual.VectorSymbol -> Icon(
-                                imageVector = symbolVisual.icon,
-                                contentDescription = null,
-                                tint = primaryColor,
-                                modifier = Modifier.size(13.dp)
+                        } else {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (isHindi) "सपना रिपोर्ट करें" else "Report Dream",
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontSize = 13.sp
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onReportClick()
+                                },
+                                modifier = Modifier.testTag("dream_report_button_${dream.dreamId}")
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (isHindi) "उपयोगकर्ता को ब्लॉक करें" else "Block Seeker",
+                                        color = inkPrimary,
+                                        fontSize = 13.sp
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onBlockClick()
+                                },
+                                modifier = Modifier.testTag("dream_block_button_${dream.dreamId}")
                             )
                         }
-                        val label = when (symbolVisual) {
-                            is DreamSymbolVisual.DrawableSymbol -> symbolVisual.label
-                            is DreamSymbolVisual.VectorSymbol -> symbolVisual.label
-                        }
-                        Text(
-                            text = label,
-                            fontFamily = ManropeHindFontFamily,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = accentColor
-                        )
                     }
                 }
             }
@@ -602,6 +534,7 @@ fun DreamConsultationCard(
                 VerifiedSadhakDrishtiInset(
                     sadhakComment = dream.topSadhakComment,
                     showDeepLink = false,
+                    isHindi = isHindi,
                     onDeepConsultClick = onConsultClick
                 )
             }
@@ -633,13 +566,13 @@ fun DreamConsultationCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Outlined.VolunteerActivism,
-                                contentDescription = "Pranam",
+                                contentDescription = if (isHindi) "प्रणाम" else "Pranam",
                                 tint = if (dream.isLikedByMe) primaryColor else inkMuted,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Pranam · ${dream.likeCount}",
+                                text = if (isHindi) "प्रणाम · ${dream.likeCount}" else "Pranam · ${dream.likeCount}",
                                 fontFamily = ManropeHindFontFamily,
                                 fontSize = 12.5.sp,
                                 fontWeight = if (dream.isLikedByMe) FontWeight.Bold else FontWeight.Medium,
@@ -661,7 +594,7 @@ fun DreamConsultationCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Outlined.ChatBubbleOutline,
-                                contentDescription = "Discuss",
+                                contentDescription = if (isHindi) "चर्चा" else "Discuss",
                                 tint = inkMuted,
                                 modifier = Modifier.size(17.dp)
                             )
@@ -685,7 +618,11 @@ fun DreamConsultationCard(
                 ) {
                     Icon(
                         imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = if (isSaved) "Remove saved dream" else "Save dream",
+                        contentDescription = if (isSaved) {
+                            if (isHindi) "सहेजा गया सपना हटाएं" else "Remove saved dream"
+                        } else {
+                            if (isHindi) "सपना सहेजें" else "Save dream"
+                        },
                         tint = if (isSaved) primaryColor else inkMuted,
                         modifier = Modifier.size(20.dp)
                     )
@@ -703,6 +640,7 @@ fun DreamConsultationCard(
 fun VerifiedSadhakDrishtiInset(
     sadhakComment: SadhakCommentSnippet,
     showDeepLink: Boolean = false,
+    isHindi: Boolean = false,
     onDeepConsultClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -748,17 +686,17 @@ fun VerifiedSadhakDrishtiInset(
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "VERIFIED SADHAK DRISHTI",
+                        text = if (isHindi) "सत्यापित साधक दृष्टि" else "VERIFIED SADHAK DRISHTI",
                         fontFamily = ManropeHindFontFamily,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.7.sp,
+                        letterSpacing = if (isHindi) 0.sp else 0.7.sp,
                         color = accentBarColor
                     )
                 }
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = sadhakComment.authorName.ifBlank { "Verified Sadhak" },
+                    text = sadhakComment.authorName.ifBlank { if (isHindi) "सत्यापित साधक" else "Verified Sadhak" },
                     fontFamily = ManropeHindFontFamily,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -783,7 +721,7 @@ fun VerifiedSadhakDrishtiInset(
                             .testTag("drishti_ask_deeper_button")
                     ) {
                         Text(
-                            text = "Ask deeper in 1:1 Poocha",
+                            text = if (isHindi) "1:1 पूछा में विस्तार से पूछें" else "Ask deeper in 1:1 Poocha",
                             fontFamily = ManropeHindFontFamily,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
@@ -856,16 +794,25 @@ fun DreamDisclaimerFooter(
     }
 }
 
-fun formatDreamRelativeTime(timestamp: Long): String {
-    if (timestamp <= 0L) return "Recently"
+fun formatDreamRelativeTime(timestamp: Long, isHindi: Boolean = false): String {
+    if (timestamp <= 0L) return if (isHindi) "हाल ही में" else "Recently"
     val now = System.currentTimeMillis()
     val diff = now - timestamp
 
     return when {
-        diff < 60_000L -> "Just now"
-        diff < 3600_000L -> "${diff / 60_000L}m ago"
-        diff < 86400_000L -> "${diff / 3600_000L}h ago"
-        diff < 604800_000L -> "${diff / 86400_000L}d ago"
+        diff < 60_000L -> if (isHindi) "अभी" else "Just now"
+        diff < 3600_000L -> {
+            val mins = diff / 60_000L
+            if (isHindi) "$mins मि पहले" else "${mins}m ago"
+        }
+        diff < 86400_000L -> {
+            val hrs = diff / 3600_000L
+            if (isHindi) "$hrs घं पहले" else "${hrs}h ago"
+        }
+        diff < 604800_000L -> {
+            val days = diff / 86400_000L
+            if (isHindi) "$days दि पहले" else "${days}d ago"
+        }
         else -> SimpleDateFormat("dd MMM, yyyy", Locale.ENGLISH).format(Date(timestamp))
     }
 }

@@ -47,5 +47,31 @@ class SessionBillingTest {
             FirebaseFunctionsException.Code.FAILED_PRECONDITION
         )
         assertTrue(sessionErrorText(offline, isHindi = false).contains("offline", ignoreCase = true))
+        assertTrue(sessionErrorText(offline, isHindi = true).contains("उपलब्ध"))
+    }
+
+    @Test
+    fun sessionErrorText_mapsAuthPendingAndGenericErrorsBilingually() {
+        val unauth = SessionBillingException(
+            "Sign-in required.",
+            FirebaseFunctionsException.Code.UNAUTHENTICATED
+        )
+        assertTrue(unauth.isUnauthenticated)
+        assertTrue(sessionErrorText(unauth, isHindi = false).contains("log in", ignoreCase = true))
+        assertTrue(sessionErrorText(unauth, isHindi = true).contains("लॉगिन"))
+
+        val pending = SessionBillingException(
+            "User already has a pending session.",
+            FirebaseFunctionsException.Code.FAILED_PRECONDITION
+        )
+        assertTrue(sessionErrorText(pending, isHindi = false).contains("already active", ignoreCase = true))
+        assertTrue(sessionErrorText(pending, isHindi = true).contains("सत्र चल रहा"))
+
+        val unknown = RuntimeException("INTERNAL_STACK_TRACE_42")
+        val enFallback = sessionErrorText(unknown, isHindi = false)
+        val hiFallback = sessionErrorText(unknown, isHindi = true)
+        assertTrue(enFallback.contains("Could not start session"))
+        assertTrue(!enFallback.contains("INTERNAL_STACK_TRACE_42"))
+        assertTrue(hiFallback.contains("सत्र शुरू नहीं हो सका"))
     }
 }

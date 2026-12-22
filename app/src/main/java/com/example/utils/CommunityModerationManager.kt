@@ -11,6 +11,20 @@ import kotlinx.coroutines.flow.callbackFlow
 
 object CommunityModerationManager {
 
+    private fun isHindi(context: Context): Boolean =
+        runCatching { UserSession(context.applicationContext).isHindi() }.getOrDefault(false)
+
+    internal fun messageFor(key: String, isHindi: Boolean): String = when (key) {
+        "login_report" -> if (isHindi) "सामग्री की रिपोर्ट करने के लिए कृपया लॉगिन करें।" else "Please log in to report content"
+        "already_reported" -> if (isHindi) "आप इस सामग्री की पहले ही रिपोर्ट कर चुके हैं।" else "You have already reported this item"
+        "report_submitted" -> if (isHindi) "रिपोर्ट के लिए धन्यवाद। हमारी मॉडरेशन टीम इसकी समीक्षा करेगी।" else "Thank you for reporting. Our moderation team will review this."
+        "report_failed" -> if (isHindi) "अभी रिपोर्ट जमा नहीं हो सकी। कृपया पुनः प्रयास करें।" else "Could not submit report right now. Please try again."
+        "login_block" -> if (isHindi) "उपयोगकर्ता को ब्लॉक करने के लिए कृपया लॉगिन करें।" else "Please log in to block a user"
+        "user_blocked" -> if (isHindi) "उपयोगकर्ता ब्लॉक कर दिया गया है। अब उनकी सामग्री छिपी रहेगी।" else "User blocked. Content from this user is now hidden."
+        "block_failed" -> if (isHindi) "अभी उपयोगकर्ता को ब्लॉक नहीं किया जा सका। कृपया पुनः प्रयास करें।" else "Could not block user right now. Please try again."
+        else -> if (isHindi) "कृपया पुनः प्रयास करें।" else "Please try again."
+    }
+
     private const val PREFS_NAME = "community_moderation_prefs"
     private const val KEY_REPORTED_ITEMS = "reported_items"
 
@@ -38,14 +52,15 @@ object CommunityModerationManager {
         onComplete: (Boolean) -> Unit = {}
     ) {
         val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+        val hindi = isHindi(context)
         if (currentUid.isNullOrBlank()) {
-            Toast.makeText(context, "Please log in to report content", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, messageFor("login_report", hindi), Toast.LENGTH_SHORT).show()
             onComplete(false)
             return
         }
 
         if (isItemReported(context, targetId)) {
-            Toast.makeText(context, "You have already reported this item", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, messageFor("already_reported", hindi), Toast.LENGTH_SHORT).show()
             onComplete(false)
             return
         }
@@ -63,11 +78,12 @@ object CommunityModerationManager {
             .add(report)
             .addOnSuccessListener {
                 markItemReported(context, targetId)
-                Toast.makeText(context, "Thank you for reporting. Our moderation team will review this.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, messageFor("report_submitted", hindi), Toast.LENGTH_LONG).show()
                 onComplete(true)
             }
             .addOnFailureListener { e ->
-                Toast.makeText(context, "Could not submit report: ${e.message}", Toast.LENGTH_SHORT).show()
+                android.util.Log.w("CommunityModeration", "Could not submit content report", e)
+                Toast.makeText(context, messageFor("report_failed", hindi), Toast.LENGTH_SHORT).show()
                 onComplete(false)
             }
     }
@@ -78,8 +94,9 @@ object CommunityModerationManager {
         onComplete: (Boolean) -> Unit = {}
     ) {
         val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+        val hindi = isHindi(context)
         if (currentUid.isNullOrBlank()) {
-            Toast.makeText(context, "Please log in to block a user", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, messageFor("login_block", hindi), Toast.LENGTH_SHORT).show()
             onComplete(false)
             return
         }
@@ -99,11 +116,12 @@ object CommunityModerationManager {
             .document(blockedId)
             .set(data)
             .addOnSuccessListener {
-                Toast.makeText(context, "User blocked. Content from this user is now hidden.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, messageFor("user_blocked", hindi), Toast.LENGTH_SHORT).show()
                 onComplete(true)
             }
             .addOnFailureListener { e ->
-                Toast.makeText(context, "Failed to block user: ${e.message}", Toast.LENGTH_SHORT).show()
+                android.util.Log.w("CommunityModeration", "Could not block user", e)
+                Toast.makeText(context, messageFor("block_failed", hindi), Toast.LENGTH_SHORT).show()
                 onComplete(false)
             }
     }

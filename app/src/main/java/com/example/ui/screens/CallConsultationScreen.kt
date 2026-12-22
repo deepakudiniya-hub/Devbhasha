@@ -315,8 +315,23 @@ fun LiveAudioCallScreen(
         activeJoinJob = coroutineContext[Job]
         CallForegroundService.start(context, displayName, isHindi, sessionId)
         try {
-            val tokenResult = SessionBilling.getAgoraToken(sessionId)
-            ensureActive()
+            var tokenResult: Result<com.example.utils.AgoraJoinInfo> = Result.failure(IllegalStateException("Token not fetched"))
+            val maxAttempts = 3
+            for (attempt in 1..maxAttempts) {
+                tokenResult = SessionBilling.getAgoraToken(sessionId)
+                ensureActive()
+                val err = tokenResult.exceptionOrNull()
+                if (tokenResult.isSuccess || err == null) break
+                if (err is CancellationException) throw err
+                val code = (err as? com.google.firebase.functions.FirebaseFunctionsException)?.code
+                val isNonTransient = code == com.google.firebase.functions.FirebaseFunctionsException.Code.PERMISSION_DENIED ||
+                    code == com.google.firebase.functions.FirebaseFunctionsException.Code.UNAUTHENTICATED ||
+                    code == com.google.firebase.functions.FirebaseFunctionsException.Code.INVALID_ARGUMENT ||
+                    code == com.google.firebase.functions.FirebaseFunctionsException.Code.FAILED_PRECONDITION
+                if (isNonTransient || attempt >= maxAttempts) break
+                delay(1000L)
+                ensureActive()
+            }
             tokenResult
                 .onSuccess { info ->
                     val ready = AgoraVoiceManager.initEngineAsync(
@@ -373,7 +388,7 @@ fun LiveAudioCallScreen(
             } else {
                 Pricing.clampPerMinRate(sadhak.callPricePerMin).toDouble()
             }
-            if ((err is com.example.utils.SessionBillingException && err.isInsufficientBalance) || (walletBalance ?: 0.0) < minRate) {
+            if (err.isInsufficientBalance || (walletBalance ?: 0.0) < minRate) {
                 onLowBalance()
             } else {
                 onEndCall()
@@ -438,8 +453,9 @@ fun LiveAudioCallScreen(
             }
         }
         AgoraVoiceManager.onError = { code ->
+            android.util.Log.e("CallConsultation", "Agora voice error code=$code")
             coroutineScope.launch {
-                callError = if (isHindi) "ऑडियो कनेक्शन त्रुटि (Agora कोड: $code)" else "Voice connection error (Agora code: $code)"
+                callError = if (isHindi) "ऑडियो कनेक्शन में समस्या आई। कृपया पुनः प्रयास करें।" else "Audio connection ran into a problem. Please try again."
             }
         }
     }

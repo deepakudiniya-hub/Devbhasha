@@ -177,7 +177,7 @@ import java.util.concurrent.TimeUnit
 data class CountryOption(
     val iso: String,
     val dialCode: String,
-    @StringRes val nameRes: Int
+    @param:StringRes val nameRes: Int
 )
 
 val IndiaCountry = CountryOption(
@@ -190,7 +190,7 @@ val DefaultCountries: List<CountryOption> = listOf(IndiaCountry)
 
 enum class LoginLanguage(
     val code: String,
-    @StringRes val labelRes: Int
+    @param:StringRes val labelRes: Int
 ) {
     HINDI(code = "hi", labelRes = R.string.login_language_hi),
     ENGLISH(code = "en", labelRes = R.string.login_language_en);
@@ -210,10 +210,10 @@ data class LoginUiState(
     val isTermsAccepted: Boolean = false,
     val isSubmitting: Boolean = false,
     val isOtpRequestSuccess: Boolean = false,
-    @StringRes val phoneErrorRes: Int? = null,
+    @param:StringRes val phoneErrorRes: Int? = null,
     val phoneErrorMessage: String? = null,
-    @StringRes val consentErrorRes: Int? = null,
-    @StringRes val snackbarMessageRes: Int? = null,
+    @param:StringRes val consentErrorRes: Int? = null,
+    @param:StringRes val snackbarMessageRes: Int? = null,
     val snackbarMessage: String? = null,
     val errorFeedbackCounter: Int = 0
 )

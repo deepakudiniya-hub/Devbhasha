@@ -36,8 +36,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -47,6 +49,8 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -59,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
+import java.util.Locale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,7 +90,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.ui.components.SadhakAvatar
+import com.example.ui.components.SadhakReviewsBottomSheet
+import com.example.ui.components.formatSadhakRating
 import com.example.ui.models.SadhakItem
+import com.google.firebase.auth.FirebaseAuth
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.DeepSaffron
 import com.example.ui.theme.DeepSaffronAccent
@@ -114,6 +122,48 @@ private enum class SadhakDirectoryFilter(
     FAMILY("family", "Family", "परिवार")
 }
 
+internal enum class SadhakSortOrder(
+    val id: String,
+    val chipLabelEn: String,
+    val chipLabelHi: String,
+    val menuLabelEn: String,
+    val menuLabelHi: String
+) {
+    ONLINE("online", "Online", "ऑनलाइन", "Online first", "ऑनलाइन पहले"),
+    RATING("rating", "Rating", "रेटिंग", "Top rated", "शीर्ष रेटिंग"),
+    PRICE("price", "Price", "शुल्क", "Lowest price", "कम शुल्क")
+}
+
+internal fun parseSadhakRatingScore(rawRating: String): Double? =
+    rawRating.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+
+internal fun effectiveSadhakStartingPrice(sadhak: SadhakItem): Int {
+    val chatRate = Pricing.clampPerMinRate(sadhak.chatPricePerMin)
+    val callRate = Pricing.clampPerMinRate(sadhak.callPricePerMin)
+    return minOf(chatRate, callRate)
+}
+
+internal fun sortSadhaks(list: List<SadhakItem>, order: SadhakSortOrder): List<SadhakItem> =
+    when (order) {
+        SadhakSortOrder.ONLINE -> list.sortedWith(
+            compareByDescending<SadhakItem> { it.isOnline }
+                .thenByDescending { parseSadhakRatingScore(it.rating) ?: -1.0 }
+                .thenBy { it.nameEn.ifBlank { it.nameHi }.lowercase(Locale.ROOT) }
+        )
+        SadhakSortOrder.RATING -> list.sortedWith(
+            compareByDescending<SadhakItem> { parseSadhakRatingScore(it.rating) ?: -1.0 }
+                .thenByDescending { it.isOnline }
+                .thenBy { effectiveSadhakStartingPrice(it) }
+                .thenBy { it.nameEn.ifBlank { it.nameHi }.lowercase(Locale.ROOT) }
+        )
+        SadhakSortOrder.PRICE -> list.sortedWith(
+            compareBy<SadhakItem> { effectiveSadhakStartingPrice(it) }
+                .thenByDescending { it.isOnline }
+                .thenByDescending { parseSadhakRatingScore(it.rating) ?: -1.0 }
+                .thenBy { it.nameEn.ifBlank { it.nameHi }.lowercase(Locale.ROOT) }
+        )
+    }
+
 /**
  * Verified Sadhaks Tab — Warm Editorial Ivory & Deep Saffron design system.
  * Uses keyed LazyColumn (`key = { it.id }`), live online count synced with Home,
@@ -131,6 +181,7 @@ fun SadhakScreen(
     onRetry: () -> Unit = {},
     walletBalance: Double? = null,
     onAddBalance: () -> Unit = {},
+    onRequestReviewsSignIn: () -> Unit = {},
     isHindi: Boolean = false,
     isLoading: Boolean = false,
     loadError: String? = null,
@@ -147,9 +198,21 @@ fun SadhakScreen(
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedFilter by rememberSaveable { mutableStateOf(SadhakDirectoryFilter.ALL) }
+    var selectedSort by rememberSaveable { mutableStateOf(SadhakSortOrder.ONLINE) }
+    var showSortMenu by remember { mutableStateOf(false) }
     var selectedSadhak by remember { mutableStateOf<SadhakItem?>(null) }
+    var reviewsSadhak by remember { mutableStateOf<SadhakItem?>(null) }
     var pendingCallSadhak by remember { mutableStateOf<SadhakItem?>(null) }
     var permissionNotice by remember { mutableStateOf<String?>(null) }
+
+    val openReviewsFor: (SadhakItem) -> Unit = { sadhak ->
+        val user = FirebaseAuth.getInstance().currentUser
+        if (user != null && !user.isAnonymous) {
+            reviewsSadhak = sadhak
+        } else {
+            onRequestReviewsSignIn()
+        }
+    }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -168,8 +231,8 @@ fun SadhakScreen(
         }
     }
 
-    val sortedList = remember(sadhakList) {
-        sadhakList.sortedByDescending { it.isOnline }
+    val sortedList = remember(sadhakList, selectedSort) {
+        sortSadhaks(sadhakList, selectedSort)
     }
     val onlineCount = remember(sortedList) {
         sortedList.count { it.isOnline }
@@ -394,54 +457,135 @@ fun SadhakScreen(
             }
         }
 
-        // Horizontal Filter Chips (min 40.dp height, 48.dp touch target)
+        // Horizontal Filter Chips + Pinned Compact Sort Chip (min 40.dp height, 48.dp touch target)
         item(key = "sadhaks_filter_chips") {
-            LazyRow(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(SadhakDirectoryFilter.entries, key = { it.id }) { filter ->
-                    val isSelected = selectedFilter == filter
-                    val label = if (isHindi) filter.labelHi else filter.labelEn
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(SadhakDirectoryFilter.entries, key = { it.id }) { filter ->
+                        val isSelected = selectedFilter == filter
+                        val label = if (isHindi) filter.labelHi else filter.labelEn
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isSelected) primaryColor else cardBg,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) primaryColor else borderColor
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 40.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { selectedFilter = filter }
+                                .testTag("sadhak_filter_${filter.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (filter == SadhakDirectoryFilter.ONLINE && !isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(StatusOnlineDot)
+                                    )
+                                }
+                                Text(
+                                    text = label,
+                                    fontFamily = ManropeHindFontFamily,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) {
+                                        if (isDark) colorScheme.onPrimary else Color.White
+                                    } else {
+                                        inkPrimary
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Box {
+                    val isCustomSort = selectedSort != SadhakSortOrder.ONLINE
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (isSelected) primaryColor else cardBg,
+                        color = if (isCustomSort) primaryColor.copy(alpha = 0.12f) else cardBg,
                         border = BorderStroke(
                             1.dp,
-                            if (isSelected) primaryColor else borderColor
+                            if (isCustomSort) primaryColor else borderColor
                         ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .heightIn(min = 40.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .clickable { selectedFilter = filter }
-                            .testTag("sadhak_filter_${filter.id}")
+                            .clickable { showSortMenu = true }
+                            .testTag("sadhak_sort_chip")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            if (filter == SadhakDirectoryFilter.ONLINE && !isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(StatusOnlineDot)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Filled.SwapVert,
+                                contentDescription = if (isHindi) "क्रम बदलें" else "Sort Sadhaks",
+                                tint = if (isCustomSort) primaryColor else inkMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Text(
-                                text = label,
+                                text = if (isHindi) selectedSort.chipLabelHi else selectedSort.chipLabelEn,
                                 fontFamily = ManropeHindFontFamily,
-                                fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) {
-                                    if (isDark) colorScheme.onPrimary else Color.White
-                                } else {
-                                    inkPrimary
-                                },
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isCustomSort) primaryColor else inkPrimary,
                                 maxLines = 1,
                                 softWrap = false
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                        containerColor = cardBg
+                    ) {
+                        SadhakSortOrder.entries.forEach { option ->
+                            val isActive = selectedSort == option
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (isHindi) option.menuLabelHi else option.menuLabelEn,
+                                        fontFamily = ManropeHindFontFamily,
+                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isActive) primaryColor else inkPrimary
+                                    )
+                                },
+                                trailingIcon = if (isActive) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = if (isHindi) "चयनित" else "Selected",
+                                            tint = primaryColor,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else null,
+                                onClick = {
+                                    selectedSort = option
+                                    showSortMenu = false
+                                },
+                                modifier = Modifier.testTag("sadhak_sort_option_${option.id}")
                             )
                         }
                     }
@@ -518,6 +662,9 @@ fun SadhakScreen(
                         isHindi = isHindi,
                         onOpenSheet = {
                             selectedSadhak = sadhak
+                        },
+                        onReviewsClick = {
+                            openReviewsFor(sadhak)
                         }
                     )
                 }
@@ -584,9 +731,21 @@ fun SadhakScreen(
                 onBookSlot = {
                     selectedSadhak = null
                     onSessionClick(activeSadhak)
+                },
+                onReviewsClick = {
+                    openReviewsFor(activeSadhak)
                 }
             )
         }
+    }
+
+    val activeReviewsSadhak = reviewsSadhak
+    if (activeReviewsSadhak != null) {
+        SadhakReviewsBottomSheet(
+            sadhak = activeReviewsSadhak,
+            isHindi = isHindi,
+            onDismiss = { reviewsSadhak = null }
+        )
     }
 }
 
@@ -594,7 +753,8 @@ fun SadhakScreen(
 private fun EditorialSadhakDirectoryCard(
     sadhak: SadhakItem,
     isHindi: Boolean,
-    onOpenSheet: () -> Unit
+    onOpenSheet: () -> Unit,
+    onReviewsClick: () -> Unit
 ) {
     val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
@@ -706,28 +866,42 @@ private fun EditorialSadhakDirectoryCard(
                             fontWeight = FontWeight.Medium,
                             color = inkMuted
                         )
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (isDark) colorScheme.secondaryContainer else StatusGreenPill
+                        val ratingText = formatSadhakRating(sadhak.rating, isHindi)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = if (isHindi) "समीक्षाएं देखें" else "View reviews",
+                                    onClick = onReviewsClick
+                                )
+                                .testTag("sadhak_rating_badge_${sadhak.id}")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isDark) colorScheme.secondaryContainer else StatusGreenPill
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Star,
-                                    contentDescription = null,
-                                    tint = if (isDark) colorScheme.onSecondaryContainer else StatusGreenText,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = sadhak.rating.ifBlank { "4.9" },
-                                    fontFamily = ManropeHindFontFamily,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isDark) colorScheme.onSecondaryContainer else StatusGreenText
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Star,
+                                        contentDescription = null,
+                                        tint = if (isDark) colorScheme.onSecondaryContainer else StatusGreenText,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = ratingText,
+                                        fontFamily = ManropeHindFontFamily,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) colorScheme.onSecondaryContainer else StatusGreenText
+                                    )
+                                }
                             }
                         }
                     }
@@ -825,7 +999,8 @@ private fun SadhakProfileSheetContent(
     onAddBalance: () -> Unit,
     onChat: () -> Unit,
     onCall: () -> Unit,
-    onBookSlot: () -> Unit
+    onBookSlot: () -> Unit,
+    onReviewsClick: () -> Unit
 ) {
     val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
@@ -940,11 +1115,14 @@ private fun SadhakProfileSheetContent(
             )
             SheetMetricChip(
                 label = if (isHindi) "रेटिंग" else "Rating",
-                value = sadhak.rating.ifBlank { "New" },
+                value = formatSadhakRating(sadhak.rating, isHindi),
                 softBg = softBg,
                 inkPrimary = inkPrimary,
                 inkMuted = inkMuted,
-                modifier = Modifier.weight(1f)
+                onClick = onReviewsClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("sadhak_sheet_rating_chip")
             )
             SheetMetricChip(
                 label = if (isHindi) "भाषाएं" else "Languages",
@@ -1160,12 +1338,20 @@ private fun SheetMetricChip(
     softBg: Color,
     inkPrimary: Color,
     inkMuted: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = softBg,
-        modifier = modifier
+        modifier = if (onClick != null) {
+            modifier
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button, onClick = onClick)
+        } else {
+            modifier
+        }
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),

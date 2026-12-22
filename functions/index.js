@@ -15,7 +15,7 @@
  */
 
 const { onCall: firebaseOnCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
-const { onDocumentUpdated, onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { onDocumentUpdated, onDocumentCreated, onDocumentWritten, onDocumentDeleted } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { defineSecret, defineString } = require("firebase-functions/params");
 const { setGlobalOptions } = require("firebase-functions/v2");
@@ -53,6 +53,13 @@ function onCall(options, handler) {
     return handler(request);
   });
 }
+
+const CALL_PATH_WARM_OPTS = {
+  // Keeps critical call-path Cloud Run instances warm to avoid cold-start ringing/join latency.
+  // Cost note: minInstances: 1 incurs continuous idle billing for each function it is applied to
+  // (startSession, getAgoraToken, acceptSession). Region stays us-central1 to match Android clients.
+  minInstances: 1,
+};
 
 const RAZORPAY_KEY_ID = defineSecret("RAZORPAY_KEY_ID");
 const RAZORPAY_KEY_SECRET = defineSecret("RAZORPAY_KEY_SECRET");
@@ -585,19 +592,34 @@ exports.applyReferralCode = onCall(async (request) => {
 // ---------------------------------------------------------------------------
 
 const sessions = require('./sessions')({db,FieldValue,Timestamp,HttpsError,config:getServerConfig,id:requireId,uid:requireUid,channel:channelFor});
-exports.startSession = onCall(async (request) => {
+const INCOMING_PUSH_AWAIT_TIMEOUT_MS = 4000;
+
+exports.startSession = onCall(CALL_PATH_WARM_OPTS, async (request) => {
   const result = await sessions.start(request);
   if (result && result.sessionId) {
-    sendIncomingSessionPush(result.sessionId).catch((err) => {
+    let timeoutId = null;
+    try {
+      await Promise.race([
+        sendIncomingSessionPush(result.sessionId),
+        new Promise((_, reject) => {
+          timeoutId = setTimeout(
+            () => reject(new Error(`incoming push timed out after ${INCOMING_PUSH_AWAIT_TIMEOUT_MS}ms`)),
+            INCOMING_PUSH_AWAIT_TIMEOUT_MS
+          );
+        }),
+      ]);
+    } catch (err) {
       console.warn(`[startSession] incoming push failed for ${result.sessionId}:`, err.message);
-    });
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
   }
   return result;
 });
 exports.confirmSessionConnection = onCall(sessions.confirm);
 exports.sendInitialSessionMessage = onCall(sessions.sendInitialMessage);
 
-exports.getAgoraToken = onCall({ secrets: [AGORA_APP_CERTIFICATE] }, async (request) => {
+exports.getAgoraToken = onCall({ ...CALL_PATH_WARM_OPTS, secrets: [AGORA_APP_CERTIFICATE] }, async (request) => {
   const uid = requireUid(request);
   const sessionId = requireId((request.data || {}).sessionId, "sessionId");
   const snap = await db.collection("sessions").doc(sessionId).get();
@@ -830,16 +852,12 @@ async function resolveFcmTokens(uid, isProvider = true) {
     }
   };
 
-  for (const ref of paths) {
-    try {
-      const snap = await ref.get();
-      if (snap.exists) {
-        const d = snap.data() || {};
-        addTokens(d.fcmToken);
-        addTokens(d.fcmTokens);
-      }
-    } catch (e) {
-      // Ignore read errors
+  const results = await Promise.allSettled(paths.map((ref) => ref.get()));
+  for (const res of results) {
+    if (res.status === "fulfilled" && res.value.exists) {
+      const d = res.value.data() || {};
+      addTokens(d.fcmToken);
+      addTokens(d.fcmTokens);
     }
   }
   return Array.from(tokens);
@@ -2027,7 +2045,7 @@ exports.goOnline = onCall(async (request) => {
 exports.sadhakGoOnline = exports.goOnline;
 exports.setSadhakOnline = exports.goOnline;
 
-exports.acceptSession = onCall(sessions.accept);
+exports.acceptSession = onCall(CALL_PATH_WARM_OPTS, sessions.accept);
 exports.sadhakAcceptSession = exports.acceptSession;
 exports.acceptCall = onCall(async request => {
   const uid=requireUid(request), callId=requireId(request.data?.callId,'callId');
@@ -4048,9 +4066,41 @@ exports.secureSubmitSessionReview = onCall(async (request) => {
   if (data.comment !== undefined && data.comment !== null && typeof data.comment !== "string") {
     throw new HttpsError("invalid-argument", "comment must be a string.");
   }
-  const rawComment = typeof data.comment === "string" ? data.comment.trim() : "";
+  if (data.reviewText !== undefined && data.reviewText !== null && typeof data.reviewText !== "string") {
+    throw new HttpsError("invalid-argument", "reviewText must be a string.");
+  }
+  const primaryComment = typeof data.comment === "string" ? data.comment.trim() : "";
+  const legacyComment = typeof data.reviewText === "string" ? data.reviewText.trim() : "";
+  const rawComment = primaryComment || legacyComment;
   if (rawComment.length > 1000) {
     throw new HttpsError("invalid-argument", "comment cannot exceed 1000 characters.");
+  }
+  if (data.isAnonymous !== undefined && data.isAnonymous !== null && typeof data.isAnonymous !== "boolean") {
+    throw new HttpsError("invalid-argument", "isAnonymous must be a boolean.");
+  }
+  const isAnonymous = data.isAnonymous === true;
+  if (data.tags !== undefined && data.tags !== null && !Array.isArray(data.tags)) {
+    throw new HttpsError("invalid-argument", "tags must be an array of strings.");
+  }
+  const rawTags = Array.isArray(data.tags) ? data.tags : [];
+  if (rawTags.length > 10) {
+    throw new HttpsError("invalid-argument", "tags cannot contain more than 10 items.");
+  }
+  const normalizedTags = [];
+  const seenTags = new Set();
+  for (const item of rawTags) {
+    if (typeof item !== "string") {
+      throw new HttpsError("invalid-argument", "each tag must be a string.");
+    }
+    const trimmedTag = item.trim();
+    if (!trimmedTag) continue;
+    if (trimmedTag.length > 60) {
+      throw new HttpsError("invalid-argument", "each tag cannot exceed 60 characters.");
+    }
+    if (!seenTags.has(trimmedTag)) {
+      seenTags.add(trimmedTag);
+      normalizedTags.push(trimmedTag);
+    }
   }
 
   const reviewId = `session_${sessionId}`;
@@ -4121,6 +4171,8 @@ exports.secureSubmitSessionReview = onCall(async (request) => {
       sadhakId: providerId,
       rating,
       comment: rawComment,
+      tags: normalizedTags,
+      isAnonymous,
       createdAt: now,
       updatedAt: now,
     };
@@ -4281,6 +4333,9 @@ async function sendIncomingSessionPush(sessionId) {
   const callerName = String(sessionData.seekerName || "Devotee").trim().slice(0, 80);
   const questionSnippet = String(sessionData.questionText || "").trim().slice(0, 500);
 
+  const pushTitle = isCall ? `Incoming call from ${callerName}` : `New chat request from ${callerName}`;
+  const pushBody = questionSnippet || (isCall ? "Tap to answer" : pushTitle);
+
   let response;
   try {
     response = await getMessaging().sendEachForMulticast({
@@ -4299,14 +4354,15 @@ async function sendIncomingSessionPush(sessionId) {
         sessionType: String(sessionData.type || ""),
         channelName: String(sessionData.channel || channelFor(safeSessionId)),
         questionText: questionSnippet,
-        text: questionSnippet || (isCall ? `Incoming call from ${callerName}` : `New chat request from ${callerName}`),
+        title: pushTitle,
+        body: pushBody,
+        text: pushBody,
         isFreeTrial: String(Boolean(sessionData.isFreeTrial)),
         timestamp: String(Date.now()),
       },
-      android: {
-        priority: "high",
-        ttl: isCall ? 120000 : 300000,
-      },
+      android: isCall
+        ? { priority: "high", directBootOk: true, ttl: 45000 }
+        : { priority: "high", ttl: 300000 },
     });
   } catch (err) {
     await sessionRef.update({ incomingPushState: "failed" }).catch(() => {});
@@ -4350,8 +4406,26 @@ exports.onSessionCreatedPush = onDocumentCreated(
 );
 
 // ---------------------------------------------------------------------------
-// Public Dreams Counter & Verified-Sadhak Highlight Triggers
+// Public Dreams Counter, Cleanup & Verified-Sadhak Highlight Triggers
 // ---------------------------------------------------------------------------
+exports.onPublicDreamDeleted = onDocumentDeleted(
+  { document: "public_dreams/{dreamId}", region: "us-central1", ...FIRESTORE_TRIGGER_OPTS },
+  async (event) => {
+    const dreamId = event.params.dreamId;
+    if (!dreamId) return null;
+    const dreamRef = db.collection("public_dreams").doc(dreamId);
+    try {
+      await Promise.all([
+        db.recursiveDelete(dreamRef.collection("comments")),
+        db.recursiveDelete(dreamRef.collection("likes")),
+      ]);
+    } catch (err) {
+      console.error(`[onPublicDreamDeleted] failed to clean subcollections for ${dreamId}:`, err);
+    }
+    return null;
+  }
+);
+
 exports.onPublicDreamLikeWritten = onDocumentWritten(
   { document: "public_dreams/{dreamId}/likes/{likerId}", region: "us-central1", ...FIRESTORE_TRIGGER_OPTS },
   async (event) => {
@@ -4440,12 +4514,18 @@ exports.onPublicDreamCommentWritten = onDocumentWritten(
         });
         if (nextSadhakDoc) {
           const d = nextSadhakDoc.data() || {};
+          const nextAvatar = sanitizeDreamAvatarFields({
+            avatarId: d.authorAvatarId,
+            avatarUrl: d.authorPhotoUrl,
+          });
           replacementTopComment = {
             commentId: nextSadhakDoc.id,
             sadhakId: String(d.userId || "").trim(),
             sadhakName: String(d.authorName || "Sadhak").trim().slice(0, 80),
             text: d.text.trim().slice(0, 500),
             createdAt: d.createdAt || FieldValue.serverTimestamp(),
+            authorAvatarId: nextAvatar.authorAvatarId,
+            authorPhotoUrl: nextAvatar.authorPhotoUrl,
           };
         } else {
           replacementTopComment = null;
@@ -4469,12 +4549,18 @@ exports.onPublicDreamCommentWritten = onDocumentWritten(
         const isCreate = !beforeExists;
         const isEditingCurrentTop = beforeExists && (!currentTop || currentTop.commentId === commentId);
         if (isCreate || isEditingCurrentTop) {
+          const topAvatar = sanitizeDreamAvatarFields({
+            avatarId: afterData.authorAvatarId,
+            avatarUrl: afterData.authorPhotoUrl,
+          });
           updates.topSadhakComment = {
             commentId,
             sadhakId: authorId,
             sadhakName: verifiedSadhakName,
             text: afterData.text.trim().slice(0, 500),
             createdAt: afterData.createdAt || FieldValue.serverTimestamp(),
+            authorAvatarId: topAvatar.authorAvatarId,
+            authorPhotoUrl: topAvatar.authorPhotoUrl,
           };
         }
       } else if (beforeExists && !afterExists && replacementTopComment !== undefined) {
@@ -4499,5 +4585,73 @@ exports.onPublicDreamCommentWritten = onDocumentWritten(
   }
 );
 
+function sanitizeDreamAvatarFields(userData) {
+  const data = userData || {};
+  const rawAvatarId = typeof data.avatarId === "string" ? data.avatarId.trim() : "";
+  const authorAvatarId = rawAvatarId.startsWith("avatar_") && rawAvatarId.length <= 32 ? rawAvatarId : "";
+  const rawPhotoUrl =
+    (typeof data.avatarUrl === "string" && data.avatarUrl.trim()) ||
+    (typeof data.photoUrl === "string" && data.photoUrl.trim()) ||
+    "";
+  const authorPhotoUrl = rawPhotoUrl.startsWith("https://") && rawPhotoUrl.length <= 1024 ? rawPhotoUrl : "";
+  return { authorAvatarId, authorPhotoUrl };
+}
 
+async function commitBatchedUpdates(docRefs, payload, chunkSize = 400) {
+  for (let i = 0; i < docRefs.length; i += chunkSize) {
+    const batch = db.batch();
+    const slice = docRefs.slice(i, i + chunkSize);
+    for (const ref of slice) {
+      batch.update(ref, payload);
+    }
+    await batch.commit();
+  }
+}
 
+exports.onUserAvatarUpdated = onDocumentUpdated(
+  { document: "users/{uid}", region: "us-central1", ...FIRESTORE_TRIGGER_OPTS },
+  async (event) => {
+    const uid = event.params.uid;
+    if (!uid) return null;
+
+    const beforeAvatar = sanitizeDreamAvatarFields(event.data?.before?.data());
+    const afterAvatar = sanitizeDreamAvatarFields(event.data?.after?.data());
+    if (
+      beforeAvatar.authorAvatarId === afterAvatar.authorAvatarId &&
+      beforeAvatar.authorPhotoUrl === afterAvatar.authorPhotoUrl
+    ) {
+      return null;
+    }
+
+    const avatarPatch = {
+      authorAvatarId: afterAvatar.authorAvatarId,
+      authorPhotoUrl: afterAvatar.authorPhotoUrl,
+    };
+
+    const dreamsSnap = await db.collection("public_dreams").where("userId", "==", uid).get();
+    if (!dreamsSnap.empty) {
+      await commitBatchedUpdates(
+        dreamsSnap.docs.map((doc) => doc.ref),
+        avatarPatch
+      );
+    }
+
+    try {
+      const commentsSnap = await db.collectionGroup("comments").where("userId", "==", uid).get();
+      if (!commentsSnap.empty) {
+        await commitBatchedUpdates(
+          commentsSnap.docs.map((doc) => doc.ref),
+          avatarPatch
+        );
+      }
+    } catch (err) {
+      console.warn(
+        `onUserAvatarUpdated: collectionGroup("comments") query failed for uid=${uid}. ` +
+        `Ensure a COLLECTION_GROUP single-field index override exists for comments.userId.`,
+        err?.message || err
+      );
+    }
+
+    return null;
+  }
+);
