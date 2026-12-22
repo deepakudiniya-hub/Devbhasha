@@ -36,7 +36,8 @@ step "Not runnable without Java 21 + firebase-tools"
 cat <<'EOF'
   cd <this folder> && npm ci && npm run test:rules
   (runs firestore.test.js, security-regression.test.js,
-   functions/integration.test.js, functions/deletion.integration.test.js)
+   functions/integration.test.js, functions/deletion.integration.test.js,
+   functions/p0-security.integration.test.js)
 
   Not runnable here at all: Android seeker build, real deploy, device tests.
 EOF

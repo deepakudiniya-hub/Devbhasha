@@ -148,6 +148,7 @@ object SadhakRepository {
         attachProviderListeners()
 
         return ListenerRegistration {
+            emitGeneration.incrementAndGet()
             auth.removeAuthStateListener(authListener)
             namedSadhaksReg.remove()
             namedProvidersReg?.remove()
@@ -284,7 +285,7 @@ object SadhakRepository {
         val pAvail = parseOnlineBool(providerDoc, "isAvailable")
         val explicitAvailable = sAvail ?: pAvail
 
-        // Treat stale sessions as offline if a heartbeat / lastSeen / lastActive timestamp is present and older than 5 minutes.
+        // Treat stale sessions as offline if a heartbeat / lastSeen / lastActive timestamp is present and older than 35 minutes (HEARTBEAT_STALE_MS).
         val latestHeartbeatMs = listOfNotNull(
             parseTimestampMillis(sadhakDoc, "lastHeartbeatAt"),
             parseTimestampMillis(providerDoc, "lastHeartbeatAt"),

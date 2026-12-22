@@ -121,6 +121,17 @@ object RazorpayPaymentManager {
     private fun secureStorage(context: Context): EncryptedSessionStorage =
         EncryptedSessionStorage.getInstance(context.applicationContext)
 
+    private fun showToastOnMain(context: Context, message: String, duration: Int = Toast.LENGTH_LONG) {
+        val appContext = context.applicationContext
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            Toast.makeText(appContext, message, duration).show()
+        } else {
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(appContext, message, duration).show()
+            }
+        }
+    }
+
     private fun purgeLegacyPlaintextPrefs(context: Context) {
         runCatching {
             val legacy = context.applicationContext.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
@@ -324,7 +335,7 @@ object RazorpayPaymentManager {
         if (saved.userId != currentUid || saved.paymentId.isBlank() || saved.signature.isBlank()) return
         if (retryJob?.isActive == true) return
 
-        WalletRepository.markPendingSync(currentUid, PENDING_SYNC_MESSAGE)
+        WalletRepository.markPendingSync(currentUid, PENDING_SYNC_MESSAGE, saved.orderId)
         WalletRepository.refreshBalanceInBackground(currentUid)
         scheduleVerificationRetries(
             appContext = appContext,
@@ -378,8 +389,9 @@ object RazorpayPaymentManager {
             ?: sanitizePrefillValue(currentUser.email)
             .orEmpty()
 
+        val capturedExpectedBonus = expectedBonusRupees.coerceAtLeast(0.0)
         pendingAmount = amount
-        pendingExpectedBonus = expectedBonusRupees.coerceAtLeast(0.0)
+        pendingExpectedBonus = capturedExpectedBonus
         pendingUserId = userId
         pendingUserName = userName
         pendingUserPhone = resolvedPhone
@@ -396,7 +408,7 @@ object RazorpayPaymentManager {
                     context = activity,
                     orderId = orderId,
                     amount = amount,
-                    expectedBonus = pendingExpectedBonus,
+                    expectedBonus = capturedExpectedBonus,
                     purpose = purpose,
                     dreamText = dreamText,
                     userId = userId,
@@ -638,7 +650,7 @@ object RazorpayPaymentManager {
         clearPendingOrder(appContext, orderId)
 
         // Reconcile display balance with the exact server-confirmed balance.
-        WalletRepository.confirmServerBalance(resolvedUserId, verifyResult.balanceRupees)
+        WalletRepository.confirmServerBalance(resolvedUserId, verifyResult.balanceRupees, orderId)
 
         Log.d(
             TAG,
@@ -653,7 +665,7 @@ object RazorpayPaymentManager {
             else ->
                 "Payment successful! Wallet balance updated."
         }
-        Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
+        showToastOnMain(appContext, msg, Toast.LENGTH_LONG)
         _paymentEvents.tryEmit(
             PaymentResultEvent.Success(
                 amount = creditedAmount,
@@ -686,8 +698,8 @@ object RazorpayPaymentManager {
             }
             for (waitMs in delays) {
                 if (waitMs > 0L) delay(waitMs)
-                // If the live Firestore listener already received the webhook credit, stop retrying.
-                if (!WalletRepository.isSyncingFlow.value) {
+                // If the live Firestore listener already reconciled this specific order, stop retrying.
+                if (!WalletRepository.isOrderPendingSync(orderId)) {
                     clearPendingOrder(appContext, orderId)
                     return@launch
                 }
@@ -714,8 +726,9 @@ object RazorpayPaymentManager {
                 val err = verified.exceptionOrNull()
                 if (err != null && isExplicitServerRejection(err)) {
                     clearPendingOrder(appContext, orderId)
-                    WalletRepository.rollbackOptimisticCredit(userId)
+                    WalletRepository.rollbackOptimisticCredit(userId, orderId)
                     val msg = "Payment verification failed: ${err.localizedMessage}"
+                    showToastOnMain(appContext, msg, Toast.LENGTH_LONG)
                     _paymentEvents.tryEmit(PaymentResultEvent.Error(fallbackAmount, -3, msg))
                     return@launch
                 }
@@ -787,7 +800,12 @@ object RazorpayPaymentManager {
 
         // Immediate optimistic in-memory UI update (syncing indicator turns on; never persisted).
         if (resolvedUserId.isNotBlank() && optimisticTotal > 0.0) {
-            WalletRepository.applyOptimisticCredit(resolvedUserId, optimisticTotal)
+            WalletRepository.applyOptimisticCredit(
+                uid = resolvedUserId,
+                creditRupees = optimisticTotal,
+                orderId = orderId,
+                baseCreditRupees = fallbackAmount
+            )
         }
 
         WalletRepository.verifyAndCredit(orderId, pid, signature) { result ->
@@ -809,17 +827,17 @@ object RazorpayPaymentManager {
                     retryJob?.cancel()
                     retryJob = null
                     clearPendingOrder(appContext, orderId)
-                    WalletRepository.rollbackOptimisticCredit(resolvedUserId)
+                    WalletRepository.rollbackOptimisticCredit(resolvedUserId, orderId)
                     val msg = "Payment verification failed: ${e.localizedMessage}"
-                    Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
+                    showToastOnMain(appContext, msg, Toast.LENGTH_LONG)
                     _paymentEvents.tryEmit(
                         PaymentResultEvent.Error(fallbackAmount, -3, msg)
                     )
                 } else {
                     Log.w(TAG, "Payment verification transient failure — keeping syncing state & retrying", e)
-                    WalletRepository.markPendingSync(resolvedUserId, PENDING_SYNC_MESSAGE)
+                    WalletRepository.markPendingSync(resolvedUserId, PENDING_SYNC_MESSAGE, orderId)
                     WalletRepository.refreshBalanceInBackground(resolvedUserId)
-                    Toast.makeText(appContext, PENDING_SYNC_MESSAGE, Toast.LENGTH_LONG).show()
+                    showToastOnMain(appContext, PENDING_SYNC_MESSAGE, Toast.LENGTH_LONG)
                     _paymentEvents.tryEmit(
                         PaymentResultEvent.PendingSync(
                             amount = optimisticTotal,
@@ -855,17 +873,31 @@ object RazorpayPaymentManager {
         response: String?,
         paymentData: PaymentData?
     ) {
-        retryJob?.cancel()
-        retryJob = null
-        val orderId = paymentData?.orderId?.takeIf { it.isNotBlank() }
-        val savedState = loadPendingOrder(activity, orderId)
-        val amount = savedState?.amount ?: pendingAmount
+        val explicitOrderId = paymentData?.orderId?.takeIf { it.isNotBlank() }
+        val savedState = if (explicitOrderId != null) loadPendingOrder(activity, explicitOrderId) else null
+        val isProtectingPendingVerification = savedState?.pendingVerification == true ||
+            (explicitOrderId == null && loadPendingOrder(activity, null)?.pendingVerification == true)
+
+        val amount = savedState?.amount ?: if (isProtectingPendingVerification) 0.0 else pendingAmount
         val resolvedUserId = savedState?.userId?.ifBlank { pendingUserId } ?: pendingUserId
-        WalletRepository.rollbackOptimisticCredit(resolvedUserId)
-        clearPendingOrder(activity, orderId)
+
+        if (!isProtectingPendingVerification && explicitOrderId != null) {
+            retryJob?.cancel()
+            retryJob = null
+            WalletRepository.rollbackOptimisticCredit(resolvedUserId, explicitOrderId)
+            clearPendingOrder(activity, explicitOrderId)
+        } else if (!isProtectingPendingVerification) {
+            // Razorpay omitted orderId (e.g. cancelled before order bind); clear only if not awaiting verification.
+            val lastState = loadPendingOrder(activity, null)
+            if (lastState != null && !lastState.pendingVerification) {
+                WalletRepository.rollbackOptimisticCredit(lastState.userId.ifBlank { pendingUserId }, lastState.orderId)
+                clearPendingOrder(activity, lastState.orderId)
+            }
+        }
+
         val errorMsg = response ?: "Payment cancelled by user or network issue"
         val userFriendlyMsg = "Payment Failed: $errorMsg"
-        Toast.makeText(activity, userFriendlyMsg, Toast.LENGTH_LONG).show()
+        showToastOnMain(activity, userFriendlyMsg, Toast.LENGTH_LONG)
         _paymentEvents.tryEmit(
             PaymentResultEvent.Error(amount, errorCode, userFriendlyMsg)
         )

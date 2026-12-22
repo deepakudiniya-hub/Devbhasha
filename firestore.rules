@@ -19,20 +19,24 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    function isAdmin() {
+    function isRawAdmin() {
       return isSignedIn() && request.auth.token.admin == true;
     }
 
     // Explicit role claim when present; legacy bootstrap admins ({ admin: true } with no role)
     // created by setAdmin.js default to 'super_admin' so existing admins are not locked out.
     function adminRole() {
-      return isAdmin() && ('role' in request.auth.token) && request.auth.token.role is string
+      return isRawAdmin() && ('role' in request.auth.token) && request.auth.token.role is string
         ? request.auth.token.role
-        : (isAdmin() ? 'super_admin' : '');
+        : (isRawAdmin() ? 'super_admin' : '');
     }
 
     function hasAdminRole(roles) {
-      return isAdmin() && adminRole() in roles;
+      return isRawAdmin() && adminRole() in roles;
+    }
+
+    function isAdmin() {
+      return hasAdminRole(['super_admin', 'admin']);
     }
 
     function changedKeys() {
@@ -259,6 +263,9 @@ service cloud.firestore {
       allow delete: if isAdmin();
       allow update: if (
         isSelf(sadhakId)
+        && resource.data.get('accountStatus', '') != 'suspended'
+        && resource.data.get('isSuspended', false) != true
+        && resource.data.get('suspended', false) != true
         && changedKeys().hasOnly([
              'name', 'bio', 'photo', 'photoUrl', 'photoPath', 'rate', 'availability', 'availabilityStatus', 'isAvailable', 'isOnline',
              'lastActiveAt', 'lastHeartbeatAt', 'updatedAt', 'chatPricePerMin', 'callPricePerMin', 'sessionPrice30Min',

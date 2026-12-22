@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
  * SECURITY: The true balance lives in Firestore at `users/{uid}.walletBalance`
  * (integer **paise**) and is written ONLY by Cloud Functions (us-central1).
  * Any optimistic credit applied after Razorpay's success callback is strictly an
- * in-memory UI overlay (`pendingOptimisticCreditRupees`) that is cleared once
+ * in-memory UI overlay (`pendingCreditsByOrder`) that is cleared once
  * `verifyRazorpayAndCredit` confirms, the Razorpay webhook updates Firestore,
  * or explicit verification failure / payment cancellation triggers rollback.
  */
@@ -39,14 +39,19 @@ object WalletRepository {
     @Volatile
     private var activeUid: String = ""
 
+    private const val LEGACY_ORDER_KEY = "__legacy__"
+
+    private data class PendingCredit(
+        val baseServerBalanceRupees: Double,
+        val creditRupees: Double,
+        val minExpectedDeltaRupees: Double
+    )
+
     @Volatile
     private var lastServerBalanceRupees: Double? = null
 
-    @Volatile
-    private var optimisticBaseServerBalanceRupees: Double? = null
-
-    @Volatile
-    private var pendingOptimisticCreditRupees: Double = 0.0
+    private val pendingCreditsByOrder = LinkedHashMap<String, PendingCredit>()
+    private val pendingSyncOrderIds = LinkedHashSet<String>()
 
     @Volatile
     private var firstRechargeBonusClaimed: Boolean = false
@@ -114,9 +119,22 @@ object WalletRepository {
         _isFirstRechargeEligibleFlow.value = eligible
     }
 
+    private fun totalPendingOptimisticLocked(): Double =
+        pendingCreditsByOrder.values.sumOf { it.creditRupees }
+
+    private fun updateSyncStatusLocked(messageOverride: String? = null) {
+        val active = pendingCreditsByOrder.isNotEmpty() || pendingSyncOrderIds.isNotEmpty()
+        _isSyncingFlow.value = active
+        _syncMessageFlow.value = if (active) {
+            messageOverride ?: _syncMessageFlow.value ?: "Syncing balance..."
+        } else {
+            null
+        }
+    }
+
     private fun emitCurrentDisplayBalanceLocked() {
         val base = lastServerBalanceRupees
-        val optimistic = pendingOptimisticCreditRupees
+        val optimistic = totalPendingOptimisticLocked()
         _balanceFlow.value = when {
             base != null -> base + optimistic
             optimistic > 0.0 -> optimistic
@@ -125,22 +143,39 @@ object WalletRepository {
     }
 
     /**
-     * Reconcile a newly observed server balance against any active optimistic overlay.
-     * Prevents double-display if the Razorpay webhook credits Firestore while the
-     * client verification call is still retrying.
+     * Reconcile a newly observed server balance against active per-order optimistic overlays.
+     * Uses each order's minimum expected base recharge delta (excluding client-assumed bonus)
+     * so webhook credits without bonus still clear the overlay instead of sticking at 2x.
      */
     private fun applyServerBalanceLocked(serverBal: Double) {
         lastServerBalanceRupees = serverBal
-        val optimistic = pendingOptimisticCreditRupees
-        val baseAtStart = optimisticBaseServerBalanceRupees
-        if (optimistic > 0.0 && baseAtStart != null && serverBal >= baseAtStart + optimistic - 0.01) {
-            pendingOptimisticCreditRupees = 0.0
-            optimisticBaseServerBalanceRupees = null
-            _isSyncingFlow.value = false
-            _syncMessageFlow.value = null
+        if (pendingCreditsByOrder.isNotEmpty()) {
+            val minBase = pendingCreditsByOrder.values.minOf { it.baseServerBalanceRupees }
+            var remainingDelta = (serverBal - minBase).coerceAtLeast(0.0)
+            val clearedKeys = mutableListOf<String>()
+            for ((orderId, entry) in pendingCreditsByOrder) {
+                val needed = entry.minExpectedDeltaRupees
+                if (needed <= 0.0) continue
+                if (serverBal >= entry.baseServerBalanceRupees + needed - 0.01 &&
+                    remainingDelta >= needed - 0.01
+                ) {
+                    clearedKeys.add(orderId)
+                    remainingDelta = (remainingDelta - needed).coerceAtLeast(0.0)
+                }
+            }
+            for (key in clearedKeys) {
+                pendingCreditsByOrder.remove(key)
+                pendingSyncOrderIds.remove(key)
+            }
+            updateSyncStatusLocked()
         }
         emitCurrentDisplayBalanceLocked()
     }
+
+    /** Returns true while [orderId] is still awaiting verification/sync reconciliation. */
+    @Synchronized
+    fun isOrderPendingSync(orderId: String): Boolean =
+        orderId.isNotBlank() && (pendingCreditsByOrder.containsKey(orderId) || pendingSyncOrderIds.contains(orderId))
 
     /**
      * Immediately hydrate in-memory balance state from the last known cached value
@@ -151,8 +186,8 @@ object WalletRepository {
         if (uid != activeUid) {
             activeUid = uid
             lastServerBalanceRupees = cachedBalanceRupees
-            optimisticBaseServerBalanceRupees = null
-            pendingOptimisticCreditRupees = 0.0
+            pendingCreditsByOrder.clear()
+            pendingSyncOrderIds.clear()
             firstRechargeBonusClaimed = false
             firstRechargeCompleted = false
             hasLoadedUserDoc = false
@@ -173,19 +208,28 @@ object WalletRepository {
      * Never written to disk or Firestore.
      */
     @Synchronized
-    fun applyOptimisticCredit(uid: String, creditRupees: Double) {
+    fun applyOptimisticCredit(
+        uid: String,
+        creditRupees: Double,
+        orderId: String = LEGACY_ORDER_KEY,
+        baseCreditRupees: Double = creditRupees
+    ) {
         if (creditRupees <= 0.0 || uid.isBlank()) return
+        val key = orderId.ifBlank { LEGACY_ORDER_KEY }
         if (uid != activeUid) {
             activeUid = uid
             lastServerBalanceRupees = null
-            optimisticBaseServerBalanceRupees = 0.0
-            pendingOptimisticCreditRupees = 0.0
-        } else if (pendingOptimisticCreditRupees <= 0.0) {
-            optimisticBaseServerBalanceRupees = lastServerBalanceRupees ?: 0.0
+            pendingCreditsByOrder.clear()
+            pendingSyncOrderIds.clear()
         }
-        pendingOptimisticCreditRupees += creditRupees
-        _isSyncingFlow.value = true
-        _syncMessageFlow.value = "Syncing balance..."
+        val base = pendingCreditsByOrder[key]?.baseServerBalanceRupees ?: (lastServerBalanceRupees ?: 0.0)
+        pendingCreditsByOrder[key] = PendingCredit(
+            baseServerBalanceRupees = base,
+            creditRupees = creditRupees,
+            minExpectedDeltaRupees = baseCreditRupees.coerceAtLeast(0.0).coerceAtMost(creditRupees)
+        )
+        pendingSyncOrderIds.add(key)
+        updateSyncStatusLocked("Syncing balance...")
         emitCurrentDisplayBalanceLocked()
     }
 
@@ -196,13 +240,14 @@ object WalletRepository {
     @Synchronized
     fun markPendingSync(
         uid: String,
-        message: String = "Payment received, syncing balance..."
+        message: String = "Payment received, syncing balance...",
+        orderId: String = LEGACY_ORDER_KEY
     ) {
         if (uid.isNotBlank() && uid != activeUid) {
             activeUid = uid
         }
-        _isSyncingFlow.value = true
-        _syncMessageFlow.value = message
+        pendingSyncOrderIds.add(orderId.ifBlank { LEGACY_ORDER_KEY })
+        updateSyncStatusLocked(message)
     }
 
     /**
@@ -210,15 +255,23 @@ object WalletRepository {
      * `verifyRazorpayAndCredit`.
      */
     @Synchronized
-    fun confirmServerBalance(uid: String, serverBalanceRupees: Double) {
+    fun confirmServerBalance(
+        uid: String,
+        serverBalanceRupees: Double,
+        orderId: String? = null
+    ) {
         if (uid.isNotBlank() && uid != activeUid) {
             activeUid = uid
         }
-        pendingOptimisticCreditRupees = 0.0
-        optimisticBaseServerBalanceRupees = null
+        if (!orderId.isNullOrBlank()) {
+            pendingCreditsByOrder.remove(orderId)
+            pendingSyncOrderIds.remove(orderId)
+        } else {
+            pendingCreditsByOrder.clear()
+            pendingSyncOrderIds.clear()
+        }
         lastServerBalanceRupees = serverBalanceRupees
-        _isSyncingFlow.value = false
-        _syncMessageFlow.value = null
+        updateSyncStatusLocked()
         emitCurrentDisplayBalanceLocked()
     }
 
@@ -227,11 +280,18 @@ object WalletRepository {
      * Firestore sync so the UI reflects only the confirmed server balance.
      */
     @Synchronized
-    fun rollbackOptimisticCredit(uid: String = activeUid) {
-        pendingOptimisticCreditRupees = 0.0
-        optimisticBaseServerBalanceRupees = null
-        _isSyncingFlow.value = false
-        _syncMessageFlow.value = null
+    fun rollbackOptimisticCredit(
+        uid: String = activeUid,
+        orderId: String? = null
+    ) {
+        if (!orderId.isNullOrBlank()) {
+            pendingCreditsByOrder.remove(orderId)
+            pendingSyncOrderIds.remove(orderId)
+        } else {
+            pendingCreditsByOrder.clear()
+            pendingSyncOrderIds.clear()
+        }
+        updateSyncStatusLocked()
         emitCurrentDisplayBalanceLocked()
         if (uid.isNotBlank() && uid != "guest_explorer") {
             refreshBalanceInBackground(uid)
@@ -282,8 +342,8 @@ object WalletRepository {
             if (activeUid != uid) {
                 activeUid = uid
                 lastServerBalanceRupees = null
-                optimisticBaseServerBalanceRupees = null
-                pendingOptimisticCreditRupees = 0.0
+                pendingCreditsByOrder.clear()
+                pendingSyncOrderIds.clear()
                 firstRechargeBonusClaimed = false
                 firstRechargeCompleted = false
                 hasLoadedUserDoc = false

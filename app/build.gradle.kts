@@ -22,8 +22,8 @@ val versionProps = Properties().apply {
     }
 }
 
-val currentVersionCode = (versionProps.getProperty("versionCode")?.toIntOrNull() ?: 45)
-val versionMajor = (versionProps.getProperty("versionMajor")?.toIntOrNull() ?: 45)
+val currentVersionCode = (versionProps.getProperty("versionCode")?.toIntOrNull() ?: 49)
+val versionMajor = (versionProps.getProperty("versionMajor")?.toIntOrNull() ?: 49)
 val versionMinor = (versionProps.getProperty("versionMinor")?.toIntOrNull() ?: 0)
 val versionPatch = (versionProps.getProperty("versionPatch")?.toIntOrNull() ?: 0)
 val currentVersionName = "$versionMajor.$versionMinor.$versionPatch"

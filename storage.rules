@@ -14,7 +14,11 @@ service firebase.storage {
       return isSignedIn() && request.auth.uid == uid;
     }
     function isAdmin() {
-      return isSignedIn() && request.auth.token.admin == true;
+      return isSignedIn()
+        && request.auth.token.admin == true
+        && (!('role' in request.auth.token)
+            || !(request.auth.token.role is string)
+            || request.auth.token.role in ['super_admin', 'admin']);
     }
     function isImage(maxMb) {
       return request.resource.size < maxMb * 1024 * 1024

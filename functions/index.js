@@ -313,7 +313,7 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
   if (order.uid !== uid) {
     throw new HttpsError("permission-denied", "Order does not belong to this user.");
   }
-  if (!Number.isInteger(order.amountPaise) || order.amountPaise < MIN_RECHARGE_PAISE || order.amountPaise > MAX_RECHARGE_PAISE) {
+  if (!Number.isInteger(order.amountPaise) || order.amountPaise <= 0 || order.amountPaise > MAX_RECHARGE_PAISE) {
     throw new HttpsError("failed-precondition", "Corrupt order amount.");
   }
   if (order.status === "paid") {
@@ -1183,8 +1183,9 @@ exports.requestPayout = onCall(async (request) => {
     const walletData = walletSnap.exists ? walletSnap.data() || {} : {};
     const balance = walletData.balance || 0;
     const heldBalance = walletData.heldBalancePaise || 0;
-    const availableBalance = balance - heldBalance;
-    if (availableBalance < amountPaise) throw new HttpsError("failed-precondition", "Insufficient available balance (some funds are held for complaints).");
+    const arrears = Math.max(0, Number(walletData.arrearsPaise) || 0);
+    const availableBalance = balance - heldBalance - arrears;
+    if (availableBalance < amountPaise) throw new HttpsError("failed-precondition", "Insufficient available balance (some funds are held for complaints or arrears).");
 
     const pendingRequests = await tx.get(db.collection("providers").doc(uid).collection("payout_requests").where("status", "==", "pending"));
     if (!pendingRequests.empty) throw new HttpsError("failed-precondition", "Already have a pending payout request.");
@@ -1403,7 +1404,10 @@ exports.adminSetAccountStatus = onCall(async (request) => {
     if (sadhakSnap.exists) {
       await sadhakRef.set({
         accountStatus: status,
+        suspended: isSuspended,
+        isSuspended,
         isAvailable: !isSuspended,
+        ...(isSuspended ? { isOnline: false } : {}),
         statusUpdatedAt: now,
         updatedAt: now,
       }, { merge: true });
@@ -1558,6 +1562,13 @@ exports.adminRefundToWallet = onCall(async (request) => {
   const ledgerRef = db.collection("walletLedger").doc(refundDocId);
   const refundRef = db.collection("refunds").doc(refundDocId);
 
+  const safeLedgerDocId = (prefix, rawId) => {
+    if (typeof rawId !== "string") return null;
+    const trimmed = rawId.trim();
+    if (!trimmed || trimmed.includes("/") || trimmed.length > 200) return null;
+    return `${prefix}${trimmed}`;
+  };
+
   const result = await db.runTransaction(async (tx) => {
     const [ledgerSnap, userSnap, refSnap] = await Promise.all([
       tx.get(ledgerRef),
@@ -1578,10 +1589,47 @@ exports.adminRefundToWallet = onCall(async (request) => {
     if (refOwner !== userId) {
       throw new HttpsError("permission-denied", `Referenced ${referenceType} does not belong to this user.`);
     }
+    if (referenceType === "order" && refData.status !== "paid") {
+      throw new HttpsError("failed-precondition", "Cannot refund an unpaid order.");
+    }
+    if (referenceType === "payment" && refData.status !== "credited") {
+      throw new HttpsError("failed-precondition", "Cannot refund a payment that has not been credited.");
+    }
     if (referenceType !== "support_ticket") {
       const maxSourceAmount = Number(refData.amountPaise ?? refData.chargedPaise ?? refData.charged ?? 0);
       if (!Number.isInteger(maxSourceAmount) || maxSourceAmount <= 0 || amountPaise > maxSourceAmount) {
         throw new HttpsError("failed-precondition", `Refund amount exceeds the referenced ${referenceType} amount.`);
+      }
+    }
+
+    // Cross-check linked refund ledger entries so the same recharge/session cannot be refunded twice
+    // under different reference types (e.g., order vs payment vs complaint_upheld vs support_ticket).
+    const linkedLedgerIds = new Set();
+    if (referenceType === "order") {
+      const linkedPay = safeLedgerDocId("refund_", refData.paymentId);
+      if (linkedPay) linkedLedgerIds.add(linkedPay);
+    } else if (referenceType === "payment") {
+      const linkedOrder = safeLedgerDocId("refund_", refData.orderId);
+      if (linkedOrder) linkedLedgerIds.add(linkedOrder);
+    } else if (referenceType === "session") {
+      linkedLedgerIds.add(`complaint_upheld_${referenceId}`);
+    } else if (referenceType === "support_ticket") {
+      const linkedOrder = safeLedgerDocId("refund_", refData.orderId);
+      const linkedPay = safeLedgerDocId("refund_", refData.paymentId);
+      const linkedSessionRefund = safeLedgerDocId("refund_", refData.sessionId);
+      const linkedComplaint = safeLedgerDocId("complaint_upheld_", refData.sessionId);
+      if (linkedOrder) linkedLedgerIds.add(linkedOrder);
+      if (linkedPay) linkedLedgerIds.add(linkedPay);
+      if (linkedSessionRefund) linkedLedgerIds.add(linkedSessionRefund);
+      if (linkedComplaint) linkedLedgerIds.add(linkedComplaint);
+    }
+    linkedLedgerIds.delete(refundDocId);
+    if (linkedLedgerIds.size > 0) {
+      const linkedSnaps = await Promise.all(
+        Array.from(linkedLedgerIds).map((id) => tx.get(db.collection("walletLedger").doc(id)))
+      );
+      if (linkedSnaps.some((s) => s.exists)) {
+        throw new HttpsError("already-exists", `A refund has already been issued for this ${referenceType}.`);
       }
     }
 
@@ -2123,8 +2171,9 @@ exports.adminClawbackFreeTrial = onCall(async (request) => {
       throw new HttpsError("not-found", "Provider not found.");
     }
     const currentBalance = walletSnap.exists ? Number(walletSnap.get("balance") || 0) : 0;
-    if (currentBalance < amount) {
-      throw new HttpsError("failed-precondition", "Insufficient provider wallet balance for clawback.");
+    const heldBalance = walletSnap.exists ? Math.max(0, Number(walletSnap.get("heldBalancePaise") || 0)) : 0;
+    if (currentBalance - heldBalance < amount) {
+      throw new HttpsError("failed-precondition", "Insufficient available provider wallet balance for clawback (funds held for complaints).");
     }
     const currentTotalEarnings = walletSnap.exists ? Number(walletSnap.get("totalEarnings") || 0) : 0;
     tx.set(walletRef, {
@@ -2585,9 +2634,13 @@ exports.cancelNoShowSessionsAndQuestions = onSchedule("every 5 minutes", async (
   const noShowMinutes = Number(config.noShowMinutes) || 10;
   const cutoffTime = new Date(Date.now() - noShowMinutes * 60 * 1000);
 
+  const cutoffTs = Timestamp.fromDate(cutoffTime);
+
   // 1. Sessions in pending or accepted
   const pendingSessions = await db.collection("sessions")
     .where("status", "in", ["pending", "accepted"])
+    .where("createdAt", "<=", cutoffTs)
+    .orderBy("createdAt", "asc")
     .limit(200)
     .get();
 
@@ -2695,6 +2748,8 @@ exports.cancelNoShowSessionsAndQuestions = onSchedule("every 5 minutes", async (
   // 2. Questions in pending or accepted
   const pendingQuestions = await db.collection("questions")
     .where("status", "in", ["pending", "accepted"])
+    .where("createdAt", "<=", cutoffTs)
+    .orderBy("createdAt", "asc")
     .limit(200)
     .get();
 
@@ -3313,13 +3368,20 @@ exports.processComplaintHolds = onSchedule("every 24 hours", async () => {
         const isUpheld = fresh.complaintUpheld === true;
 
         const walletRef = db.doc(`providers/${providerId}/wallet/summary`);
-        const walletSnap = await tx.get(walletRef);
+        const priorAdminRefundRef = db.collection('walletLedger').doc(`refund_${sessionId}`);
+        const complaintRefundRef = db.collection('walletLedger').doc(`complaint_upheld_${sessionId}`);
+        const [walletSnap, priorAdminRefundSnap, complaintRefundSnap] = await Promise.all([
+          tx.get(walletRef),
+          tx.get(priorAdminRefundRef),
+          tx.get(complaintRefundRef),
+        ]);
         const currentBalance = walletSnap.exists ? Math.max(0, Number(walletSnap.get('balance') || 0)) : 0;
         const currentHeld = walletSnap.exists ? Math.max(0, Number(walletSnap.get('heldBalancePaise') || 0)) : 0;
         const currentTotalEarnings = walletSnap.exists ? Math.max(0, Number(walletSnap.get('totalEarnings') || 0)) : 0;
         const newHeld = Math.max(0, currentHeld - sadhakShare);
 
         if (isUpheld) {
+          const alreadyRefunded = priorAdminRefundSnap.exists || complaintRefundSnap.exists;
           const actualDebit = Math.min(sadhakShare, currentBalance);
           const arrearsAdded = Math.max(0, sadhakShare - actualDebit);
           const walletPatch = {
@@ -3332,7 +3394,7 @@ exports.processComplaintHolds = onSchedule("every 24 hours", async () => {
             walletPatch.arrearsPaise = FieldValue.increment(arrearsAdded);
           }
 
-          if (seekerId && refundAmountPaise > 0) {
+          if (seekerId && refundAmountPaise > 0 && !alreadyRefunded) {
             tx.set(db.doc(`users/${seekerId}`), {
               walletBalance: FieldValue.increment(refundAmountPaise),
               updatedAt: FieldValue.serverTimestamp()
@@ -3341,20 +3403,23 @@ exports.processComplaintHolds = onSchedule("every 24 hours", async () => {
 
           tx.set(walletRef, walletPatch, { merge: true });
 
-          tx.set(db.collection('walletLedger').doc(`complaint_upheld_${sessionId}`), {
-            uid: seekerId,
-            userId: seekerId,
-            providerId,
-            seekerId,
-            sessionId,
-            amountPaise: refundAmountPaise,
-            providerDebitPaise: actualDebit,
-            arrearsPaise: arrearsAdded,
-            type: 'complaint_upheld_refund',
-            purpose: 'refund',
-            ref: `complaint_upheld_${sessionId}`,
-            createdAt: FieldValue.serverTimestamp()
-          });
+          if (!complaintRefundSnap.exists) {
+            tx.set(complaintRefundRef, {
+              uid: seekerId,
+              userId: seekerId,
+              providerId,
+              seekerId,
+              sessionId,
+              amountPaise: alreadyRefunded ? 0 : refundAmountPaise,
+              alreadyRefundedViaAdmin: priorAdminRefundSnap.exists,
+              providerDebitPaise: actualDebit,
+              arrearsPaise: arrearsAdded,
+              type: 'complaint_upheld_refund',
+              purpose: 'refund',
+              ref: `complaint_upheld_${sessionId}`,
+              createdAt: FieldValue.serverTimestamp()
+            });
+          }
         } else {
           tx.set(walletRef, {
             heldBalancePaise: newHeld,
@@ -3415,6 +3480,9 @@ exports.razorpayWebhook=onRequest({secrets:[...RAZORPAY_SECRETS,RAZORPAY_WEBHOOK
           if (existingStatus === 'processed') {
             return 'processed';
           }
+          if (existingStatus === 'conflict') {
+            return 'conflict';
+          }
           if (existingStatus === 'processing') {
             const updatedAtMs = eventSnap.get('updatedAt')?.toMillis?.() || eventSnap.get('receivedAt')?.toMillis?.() || 0;
             if (updatedAtMs > 0 && Date.now() - updatedAtMs < 60000) {
@@ -3437,6 +3505,10 @@ exports.razorpayWebhook=onRequest({secrets:[...RAZORPAY_SECRETS,RAZORPAY_WEBHOOK
         res.status(200).send('Duplicate event ignored');
         return;
       }
+      if (claimStatus === 'conflict') {
+        res.status(200).send('Payment conflict already flagged');
+        return;
+      }
       if (claimStatus === 'processing') {
         res.status(503).send('Processing, retry shortly');
         return;
@@ -3456,6 +3528,34 @@ exports.razorpayWebhook=onRequest({secrets:[...RAZORPAY_SECRETS,RAZORPAY_WEBHOOK
         return;
       }
       if (order.get('status') === 'paid') {
+        const recordedPaymentId = order.get('paymentId');
+        if (recordedPaymentId && recordedPaymentId !== safePaymentId) {
+          console.error('Payment conflict detected for order', {
+            orderId: safeOrderId,
+            recordedPaymentId,
+            conflictingPaymentId: safePaymentId,
+          });
+          await db.collection('admin_alerts').doc(`payment_conflict_${safeOrderId}_${safePaymentId}`).set({
+            type: 'payment_conflict',
+            read: false,
+            orderId: safeOrderId,
+            uid: order.get('uid') || '',
+            recordedPaymentId,
+            conflictingPaymentId: safePaymentId,
+            eventId: validEventId || null,
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+          if (eventRef) {
+            await eventRef.set({
+              status: 'conflict',
+              conflictingOrderPaymentId: recordedPaymentId,
+              updatedAt: FieldValue.serverTimestamp(),
+            }, { merge: true });
+          }
+          res.status(200).send('Payment conflict flagged');
+          return;
+        }
         if (eventRef) {
           await eventRef.set({
             status: 'processed',
@@ -4116,6 +4216,7 @@ exports.onVerificationDocumentCreated = onDocumentCreated(
 async function sendIncomingSessionPush(sessionId) {
   const safeSessionId = requireId(sessionId, "sessionId");
   const sessionRef = db.collection("sessions").doc(safeSessionId);
+  const SEND_LEASE_MS = 30 * 1000;
 
   let sessionData = null;
   const shouldSend = await db.runTransaction(async (tx) => {
@@ -4125,10 +4226,20 @@ async function sendIncomingSessionPush(sessionId) {
     if (s.incomingPushDispatched === true || s.settled === true || s.status !== "pending") {
       return false;
     }
+    const acceptByMs = millisOf(s.acceptBy);
+    if (acceptByMs > 0 && acceptByMs <= Date.now()) {
+      return false;
+    }
+    if (s.incomingPushState === "sending") {
+      const leasedAtMs = millisOf(s.incomingPushLeasedAt);
+      if (leasedAtMs > 0 && Date.now() - leasedAtMs < SEND_LEASE_MS) {
+        return false;
+      }
+    }
     sessionData = s;
     tx.update(sessionRef, {
-      incomingPushDispatched: true,
-      incomingPushDispatchedAt: FieldValue.serverTimestamp(),
+      incomingPushState: "sending",
+      incomingPushLeasedAt: FieldValue.serverTimestamp(),
     });
     return true;
   });
@@ -4136,41 +4247,66 @@ async function sendIncomingSessionPush(sessionId) {
   if (!shouldSend || !sessionData) return { skipped: true };
 
   const providerId = typeof sessionData.providerId === "string" ? sessionData.providerId.trim() : "";
-  if (!providerId) return { skipped: true };
+  if (!providerId) {
+    await sessionRef.update({ incomingPushState: "failed" }).catch(() => {});
+    return { skipped: true };
+  }
 
-  const tokens = await resolveFcmTokens(providerId, true);
-  if (tokens.length === 0) return { skipped: true, reason: "no_tokens" };
+  let tokens;
+  try {
+    tokens = await resolveFcmTokens(providerId, true);
+  } catch (err) {
+    await sessionRef.update({ incomingPushState: "failed" }).catch(() => {});
+    throw err;
+  }
+  if (tokens.length === 0) {
+    await sessionRef.update({ incomingPushState: "no_tokens" }).catch(() => {});
+    return { skipped: true, reason: "no_tokens" };
+  }
 
   const isCall = CALL_TYPES.includes(sessionData.type);
   const pushType = isCall ? "incoming_call" : "chat_message";
   const callerName = String(sessionData.seekerName || "Devotee").trim().slice(0, 80);
   const questionSnippet = String(sessionData.questionText || "").trim().slice(0, 500);
 
-  const response = await getMessaging().sendEachForMulticast({
-    tokens,
-    data: {
-      type: pushType,
-      sessionId: safeSessionId,
-      callId: safeSessionId,
-      chatId: safeSessionId,
-      callerId: String(sessionData.seekerId || ""),
-      seekerId: String(sessionData.seekerId || ""),
-      callerName,
-      senderName: callerName,
-      providerId,
-      consultationType: String(sessionData.type || ""),
-      sessionType: String(sessionData.type || ""),
-      channelName: String(sessionData.channel || channelFor(safeSessionId)),
-      questionText: questionSnippet,
-      text: questionSnippet || (isCall ? `Incoming call from ${callerName}` : `New chat request from ${callerName}`),
-      isFreeTrial: String(Boolean(sessionData.isFreeTrial)),
-      timestamp: String(Date.now()),
-    },
-    android: {
-      priority: "high",
-      ttl: isCall ? 120000 : 300000,
-    },
-  });
+  let response;
+  try {
+    response = await getMessaging().sendEachForMulticast({
+      tokens,
+      data: {
+        type: pushType,
+        sessionId: safeSessionId,
+        callId: safeSessionId,
+        chatId: safeSessionId,
+        callerId: String(sessionData.seekerId || ""),
+        seekerId: String(sessionData.seekerId || ""),
+        callerName,
+        senderName: callerName,
+        providerId,
+        consultationType: String(sessionData.type || ""),
+        sessionType: String(sessionData.type || ""),
+        channelName: String(sessionData.channel || channelFor(safeSessionId)),
+        questionText: questionSnippet,
+        text: questionSnippet || (isCall ? `Incoming call from ${callerName}` : `New chat request from ${callerName}`),
+        isFreeTrial: String(Boolean(sessionData.isFreeTrial)),
+        timestamp: String(Date.now()),
+      },
+      android: {
+        priority: "high",
+        ttl: isCall ? 120000 : 300000,
+      },
+    });
+  } catch (err) {
+    await sessionRef.update({ incomingPushState: "failed" }).catch(() => {});
+    throw err;
+  }
+
+  const anySuccess = response.successCount > 0;
+  await sessionRef.update({
+    incomingPushDispatched: anySuccess,
+    incomingPushState: anySuccess ? "sent" : "failed",
+    ...(anySuccess ? { incomingPushDispatchedAt: FieldValue.serverTimestamp() } : {}),
+  }).catch(() => {});
 
   response.responses.forEach((resp, idx) => {
     if (!resp.success) {
@@ -4232,10 +4368,12 @@ exports.onPublicDreamCommentWritten = onDocumentWritten(
   { document: "public_dreams/{dreamId}/comments/{commentId}", region: "us-central1", ...FIRESTORE_TRIGGER_OPTS },
   async (event) => {
     const dreamId = event.params.dreamId;
+    const commentId = event.params.commentId;
     const beforeExists = Boolean(event.data?.before?.exists);
     const afterExists = Boolean(event.data?.after?.exists);
     if (!beforeExists && !afterExists) return null;
 
+    const beforeData = beforeExists ? (event.data.before.data() || {}) : null;
     const afterData = afterExists ? (event.data.after.data() || {}) : null;
     const authorId = afterData && typeof afterData.userId === "string" ? afterData.userId.trim() : "";
 
@@ -4255,12 +4393,54 @@ exports.onPublicDreamCommentWritten = onDocumentWritten(
         prov.name || prov.displayName || sadhak.name || sadhak.displayName || afterData.authorName || "Sadhak"
       ).trim().slice(0, 80);
 
-      if (Boolean(afterData.isSadhak) !== isVerifiedSadhakAuthor && event.data?.after?.ref) {
-        await event.data.after.ref.set({ isSadhak: isVerifiedSadhakAuthor }, { merge: true }).catch(() => {});
+      const commentPatch = {};
+      if (Boolean(afterData.isSadhak) !== isVerifiedSadhakAuthor) {
+        commentPatch.isSadhak = isVerifiedSadhakAuthor;
+      }
+      if (isVerifiedSadhakAuthor && verifiedSadhakName && afterData.authorName !== verifiedSadhakName) {
+        commentPatch.authorName = verifiedSadhakName;
+      }
+      if (Object.keys(commentPatch).length > 0 && event.data?.after?.ref) {
+        await event.data.after.ref.set(commentPatch, { merge: true }).catch(() => {});
       }
     }
 
     const dreamRef = db.collection("public_dreams").doc(dreamId);
+    let replacementTopComment = undefined;
+    if (beforeExists && !afterExists) {
+      const dreamSnap = await dreamRef.get();
+      if (!dreamSnap.exists) return null;
+      const currentTop = dreamSnap.get("topSadhakComment");
+      const matchesDeletedTop = currentTop && (
+        currentTop.commentId === commentId ||
+        (!currentTop.commentId &&
+          currentTop.sadhakId === (beforeData?.userId || "") &&
+          currentTop.text === String(beforeData?.text || "").trim().slice(0, 500))
+      );
+      if (matchesDeletedTop) {
+        const recentCommentsSnap = await dreamRef.collection("comments")
+          .orderBy("createdAt", "desc")
+          .limit(50)
+          .get();
+        const nextSadhakDoc = recentCommentsSnap.docs.find((doc) => {
+          const d = doc.data() || {};
+          return d.isSadhak === true && typeof d.text === "string" && d.text.trim().length > 0;
+        });
+        if (nextSadhakDoc) {
+          const d = nextSadhakDoc.data() || {};
+          replacementTopComment = {
+            commentId: nextSadhakDoc.id,
+            sadhakId: String(d.userId || "").trim(),
+            sadhakName: String(d.authorName || "Sadhak").trim().slice(0, 80),
+            text: d.text.trim().slice(0, 500),
+            createdAt: d.createdAt || FieldValue.serverTimestamp(),
+          };
+        } else {
+          replacementTopComment = null;
+        }
+      }
+    }
+
     await db.runTransaction(async (tx) => {
       const dreamSnap = await tx.get(dreamRef);
       if (!dreamSnap.exists) return;
@@ -4272,13 +4452,33 @@ exports.onPublicDreamCommentWritten = onDocumentWritten(
         updates.commentCount = Math.max(0, currentComments + delta);
       }
 
+      const currentTop = dreamSnap.get("topSadhakComment");
       if (afterExists && isVerifiedSadhakAuthor && typeof afterData.text === "string" && afterData.text.trim()) {
-        updates.topSadhakComment = {
-          sadhakId: authorId,
-          sadhakName: verifiedSadhakName,
-          text: afterData.text.trim().slice(0, 500),
-          createdAt: afterData.createdAt || FieldValue.serverTimestamp(),
-        };
+        const isCreate = !beforeExists;
+        const isEditingCurrentTop = beforeExists && (!currentTop || currentTop.commentId === commentId);
+        if (isCreate || isEditingCurrentTop) {
+          updates.topSadhakComment = {
+            commentId,
+            sadhakId: authorId,
+            sadhakName: verifiedSadhakName,
+            text: afterData.text.trim().slice(0, 500),
+            createdAt: afterData.createdAt || FieldValue.serverTimestamp(),
+          };
+        }
+      } else if (beforeExists && !afterExists && replacementTopComment !== undefined) {
+        const stillMatchesDeletedTop = currentTop && (
+          currentTop.commentId === commentId ||
+          (!currentTop.commentId &&
+            currentTop.sadhakId === (beforeData?.userId || "") &&
+            currentTop.text === String(beforeData?.text || "").trim().slice(0, 500))
+        );
+        if (stillMatchesDeletedTop) {
+          updates.topSadhakComment = replacementTopComment === null
+            ? FieldValue.delete()
+            : replacementTopComment;
+        }
+      } else if (beforeExists && afterExists && !isVerifiedSadhakAuthor && currentTop?.commentId === commentId) {
+        updates.topSadhakComment = FieldValue.delete();
       }
 
       tx.update(dreamRef, updates);

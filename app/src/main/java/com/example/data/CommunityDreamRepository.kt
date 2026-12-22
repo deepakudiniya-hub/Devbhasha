@@ -148,12 +148,18 @@ class CommunityDreamRepository(context: Context) {
             if (snapshot != null) {
                 val comments = snapshot.documents.mapNotNull { doc ->
                     try {
+                        val rawTs = doc.get("timestamp") ?: doc.get("createdAt")
+                        val resolvedTs = when (rawTs) {
+                            is Number -> rawTs.toLong()
+                            is com.google.firebase.Timestamp -> rawTs.toDate().time
+                            else -> System.currentTimeMillis()
+                        }
                         DreamCommentItem(
                             commentId = doc.getString("commentId") ?: doc.id,
                             userId = doc.getString("userId") ?: "",
                             authorName = doc.getString("authorName") ?: "Seeker",
                             text = doc.getString("text") ?: "",
-                            timestamp = doc.getLong("timestamp") ?: System.currentTimeMillis(),
+                            timestamp = resolvedTs,
                             authorRole = doc.getString("authorRole") ?: "user"
                         )
                     } catch (e: Exception) {

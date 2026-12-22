@@ -180,9 +180,11 @@ fun LiveAudioCallScreen(
     }
 
     // Server-billed session: price, duration and debit are decided by Cloud Functions.
+    // Wait until microphone permission is granted before creating the billed session.
     val sessionController = rememberSessionController(
         type = sessionType,
         providerId = sadhak.id,
+        autoStart = hasMicPermission,
         onExpired = {
             AgoraVoiceManager.leave()
             CallForegroundService.stop(context)
@@ -215,6 +217,7 @@ fun LiveAudioCallScreen(
         val cid = currentCallDocId
         if (cid == null) return@DisposableEffect onDispose { }
         val docRef = db.collection("active_calls").document(cid)
+        var confirmSent = false
         val registration = docRef.addSnapshotListener { snapshot, e ->
             if (e != null) return@addSnapshotListener
             if (snapshot != null && snapshot.exists()) {
@@ -226,7 +229,10 @@ fun LiveAudioCallScreen(
                     }
                     "ACCEPTED", "CONNECTED" -> {
                         isCallConnected = true
-                        coroutineScope.launch { SessionBilling.confirmConnection(cid) }
+                        if (!confirmSent) {
+                            confirmSent = true
+                            coroutineScope.launch { SessionBilling.confirmConnection(cid) }
+                        }
                         if (status == "ACCEPTED") {
                             docRef.update("status", "CONNECTED")
                         }
@@ -337,26 +343,7 @@ fun LiveAudioCallScreen(
         }
     }
 
-    LaunchedEffect(sessionController.sessionId, sessionController.isEnded) {
-        val sid = sessionController.sessionId
-        if (sid.isBlank() || sessionController.isEnded) return@LaunchedEffect
-        while (!sessionController.isEnded) {
-            delay(60_000L)
-            if (sessionController.isEnded) break
-            var attempts = 0
-            while (attempts < 3 && !sessionController.isEnded) {
-                val res = SessionBilling.getAgoraToken(sid)
-                if (res.isSuccess) {
-                    res.getOrNull()?.let { AgoraVoiceManager.renewToken(it.token) }
-                    break
-                }
-                attempts++
-                if (attempts < 3 && !sessionController.isEnded) {
-                    delay(5_000L)
-                }
-            }
-        }
-    }
+    val latestIsSpeakerOn by rememberUpdatedState(isSpeakerOn)
 
     LaunchedEffect(callError) {
         callError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
@@ -364,7 +351,7 @@ fun LiveAudioCallScreen(
 
     LaunchedEffect(sessionController.sessionId, currentCallDocId) {
         AgoraVoiceManager.onJoined = {
-            AgoraVoiceManager.setSpeaker(isSpeakerOn)
+            AgoraVoiceManager.setSpeaker(latestIsSpeakerOn)
         }
         AgoraVoiceManager.onRemoteJoined = {
             val activeId = currentCallDocId ?: sessionController.sessionId.takeIf { it.isNotBlank() }
@@ -390,11 +377,20 @@ fun LiveAudioCallScreen(
             val activeId = currentCallDocId ?: sessionController.sessionId.takeIf { it.isNotBlank() }
             if (!activeId.isNullOrBlank() && !sessionController.isEnded) {
                 coroutineScope.launch {
-                    SessionBilling.getAgoraToken(activeId)
-                        .onSuccess { info -> AgoraVoiceManager.renewToken(info.token) }
-                        .onFailure {
-                            callError = if (isHindi) "कॉल टोकन नवीनीकरण विफल रहा" else "Could not refresh call token"
+                    var renewed = false
+                    for (attempt in 0 until 3) {
+                        if (sessionController.isEnded) break
+                        val res = SessionBilling.getAgoraToken(activeId)
+                        if (res.isSuccess) {
+                            res.getOrNull()?.let { AgoraVoiceManager.renewToken(it.token) }
+                            renewed = true
+                            break
                         }
+                        if (attempt < 2) delay(3_000L)
+                    }
+                    if (!renewed && !sessionController.isEnded) {
+                        callError = if (isHindi) "कॉल टोकन नवीनीकरण विफल रहा" else "Could not refresh call token"
+                    }
                 }
             }
         }

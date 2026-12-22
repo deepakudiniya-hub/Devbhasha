@@ -110,7 +110,9 @@ fun LiveChatRoomScreen(
     val db = remember { com.example.utils.FirestoreProvider.get(context) }
 
     val authUid = FirebaseAuth.getInstance().currentUser?.uid
-    val effectiveUserId = authUid ?: userId.ifBlank { "user_${System.currentTimeMillis()}" }
+    val effectiveUserId = remember(authUid, userId) {
+        authUid ?: userId.ifBlank { "user_${System.currentTimeMillis()}" }
+    }
 
     com.example.security.SecureScreenEffect(enabled = true)
 

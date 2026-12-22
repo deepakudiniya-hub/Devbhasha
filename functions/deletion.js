@@ -115,6 +115,9 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
     await admin.storage().bucket().deleteFiles({prefix:`users/${uid}/`});
     const user=db.doc(`users/${uid}`);
     if(isProvider){
+      for(const sub of ['dreams','favorites','history','blocked']){
+        await db.recursiveDelete(user.collection(sub));
+      }
       if((await user.get()).exists)await user.set({name:'Deleted account',phone:F.delete(),email:F.delete(),fcmToken:F.delete(),fcmTokens:F.delete(),birthDate:F.delete(),birthTime:F.delete(),birthPlace:F.delete(),gotra:F.delete(),deletionPending:true},{merge:true});
     }else{
       await db.recursiveDelete(user);

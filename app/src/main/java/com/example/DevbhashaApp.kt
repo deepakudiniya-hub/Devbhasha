@@ -24,6 +24,10 @@ open class DevbhashaApp : Application() {
         super.onCreate()
         runCatching { MyFirebaseMessagingService.ensureNotificationChannel(this) }
             .onFailure { Log.e(TAG, "Failed to ensure notification channel", it) }
+        runCatching {
+            val isEmulator = com.example.utils.DeviceUtils.isEmulator()
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().isAutoInitEnabled = !isEmulator
+        }.onFailure { Log.e(TAG, "Failed to configure FCM auto-init", it) }
         runCatching { AppCheckInitializer.configureAppCheck(this) }
             .onFailure { Log.e(TAG, "Failed to configure App Check", it) }
         runCatching { PerformanceMonitor.initAndStartAppStartupTrace() }

@@ -42,7 +42,7 @@ class SessionController internal constructor(
         private set
     var remainingSeconds by mutableLongStateOf(0L)
         internal set
-    var isStarting by mutableStateOf(true)
+    var isStarting by mutableStateOf(false)
         private set
     var error by mutableStateOf<SessionBillingException?>(null)
         private set
@@ -62,6 +62,7 @@ class SessionController internal constructor(
     val isActive: Boolean get() = session != null && (serverStatus == "active" || serverStatus == "accepted" || providerAccepted) && !isEnded
     private val requestKey = java.util.UUID.randomUUID().toString()
     private var confirmInFlight = false
+    private var hasStarted = false
 
     internal fun applySnapshot(snapshot: com.google.firebase.firestore.DocumentSnapshot) {
         val newStatus = snapshot.getString("status") ?: "pending"
@@ -97,6 +98,8 @@ class SessionController internal constructor(
         } else 0L
 
     internal suspend fun start() {
+        if (hasStarted || isStarting || isEnded) return
+        hasStarted = true
         isStarting = true
         error = null
         SessionBilling.startSession(type, providerId, requestKey)
@@ -114,7 +117,10 @@ class SessionController internal constructor(
                     SessionBilling.confirmConnection(it.sessionId)
                 }
             }
-            .onFailure { error = it as? SessionBillingException ?: SessionBillingException(it.message ?: "") }
+            .onFailure {
+                hasStarted = false
+                error = it as? SessionBillingException ?: SessionBillingException(it.message ?: "")
+            }
         isStarting = false
     }
 
@@ -134,20 +140,23 @@ class SessionController internal constructor(
 }
 
 /**
- * Starts a server session for [providerId] when first composed, counts down to
- * the server's `endsAt`, and ends the session when it expires or leaves composition.
+ * Starts a server session for [providerId] when [autoStart] is true (default: on first composition),
+ * counts down to the server's `endsAt`, and ends the session when it expires or leaves composition.
  */
 @Composable
 fun rememberSessionController(
     type: SessionType,
     providerId: String,
+    autoStart: Boolean = true,
     onExpired: () -> Unit = {}
 ): SessionController {
     val scope = rememberCoroutineScope()
     val controller = remember(type, providerId) { SessionController(type, providerId, scope) }
     val currentOnExpired by rememberUpdatedState(onExpired)
 
-    LaunchedEffect(controller) { controller.start() }
+    LaunchedEffect(controller, autoStart) {
+        if (autoStart) controller.start()
+    }
 
     LaunchedEffect(controller.endsAtMillis, controller.isEnded, controller.isActive) {
         if (controller.endsAtMillis <= 0L || controller.isEnded) return@LaunchedEffect

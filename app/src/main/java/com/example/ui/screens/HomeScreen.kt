@@ -248,6 +248,10 @@ fun HomeScreen(
     )
     val homeDreamState by homeDreamViewModel.uiState.collectAsStateWithLifecycle()
 
+    LaunchedEffect(targetUserDocId) {
+        homeDreamViewModel.syncUserSession(targetUserDocId)
+    }
+
     LaunchedEffect(Unit) {
         RemedyProgressStore.ensureLoaded(context)
     }
