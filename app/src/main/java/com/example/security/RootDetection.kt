@@ -307,6 +307,12 @@ object RootDetection {
     }
 
     private fun getSystemProperty(name: String): String? {
+        runCatching {
+            val sysProps = Class.forName("android.os.SystemProperties")
+            val getMethod = sysProps.getMethod("get", String::class.java)
+            val value = (getMethod.invoke(null, name) as? String)?.trim()
+            if (!value.isNullOrEmpty()) return value
+        }
         var process: Process? = null
         return try {
             process = Runtime.getRuntime().exec(arrayOf("getprop", name))

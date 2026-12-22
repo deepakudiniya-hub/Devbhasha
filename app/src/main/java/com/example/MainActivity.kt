@@ -84,6 +84,9 @@ enum class AppScreen {
 class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
     private var firebaseAnalytics: FirebaseAnalytics? = null
 
+    @Volatile
+    private var biometricUnlockedForIntents: Boolean = true
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -186,12 +189,15 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 !userSession.hasAcceptedDisclaimer(firebaseUser.uid, Constants.DISCLAIMER_VERSION) -> AppScreen.DISCLAIMER
                 else -> AppScreen.USER_HOME
             }
-            needsBiometricGate = runCatching {
-                com.example.security.EncryptedSessionStorage.getInstance(this)
-                    .getSecureBoolean("biometric_enabled", false)
-            }.onFailure {
-                Log.e("MainActivity", "Failed to read biometric preference", it)
-            }.getOrDefault(false)
+            needsBiometricGate = run {
+                val storage = com.example.security.EncryptedSessionStorage.getInstance(this)
+                runCatching {
+                    storage.getSecureBoolean("biometric_enabled", false)
+                }.getOrElse { err ->
+                    Log.e("MainActivity", "Failed to read biometric preference; failing closed if key exists", err)
+                    storage.hasStoredKey("biometric_enabled")
+                }
+            }
         } else {
             if (firebaseUser?.isAnonymous == true) {
                 runCatching { FirebaseAuth.getInstance().signOut() }
@@ -204,6 +210,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
             needsBiometricGate = false
         }
 
+        biometricUnlockedForIntents = !needsBiometricGate
         var isAwaitingBiometric by mutableStateOf(needsBiometricGate)
         var isBiometricUnlocked by mutableStateOf(!needsBiometricGate)
         var biometricGateError by mutableStateOf<String?>(null)
@@ -229,6 +236,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                         when (result) {
                             is BiometricSecurityManager.AuthResult.Success,
                             is BiometricSecurityManager.AuthResult.AuthenticatedWithToken -> {
+                                biometricUnlockedForIntents = true
                                 isBiometricUnlocked = true
                                 biometricGateError = null
                                 isAwaitingBiometric = false
@@ -425,7 +433,8 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                     }
                 }
 
-                LaunchedEffect(currentScreen) {
+                LaunchedEffect(currentScreen, isBiometricUnlocked) {
+                    if (!isBiometricUnlocked) return@LaunchedEffect
                     runCatching {
                         val bundle = android.os.Bundle()
                         bundle.putString(FirebaseAnalytics.Param.SCREEN_NAME, currentScreen.name)
@@ -658,6 +667,8 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                         com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken()
                                     }
                                     com.example.security.SecureNetworkClient.clearAuthToken()
+                                    com.example.utils.WalletRepository.clearOnLogout()
+                                    RazorpayPaymentManager.clearOnLogout()
                                     FirebaseAuth.getInstance().signOut()
                                     userSession.clearSession()
                                     CrashlyticsUtils.clearUserContext()
@@ -687,7 +698,9 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleNotificationLinkIntent(intent)
+        if (biometricUnlockedForIntents) {
+            handleNotificationLinkIntent(intent)
+        }
     }
 
     private fun syncFcmTokenAndTopics(userSession: UserSession, explicitUid: String? = null) {
@@ -756,10 +769,10 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 val browserIntent = Intent(Intent.ACTION_VIEW, parsedUri)
                 startActivity(browserIntent)
             } catch (e: Exception) {
-                Log.e("MainActivity", "Failed to open notification link: $link", e)
+                Log.e("MainActivity", "Failed to open notification link: ${parsedUri.scheme}://${parsedUri.host}", e)
             }
         } else {
-            Log.w("MainActivity", "Blocked untrusted notification link: $link")
+            Log.w("MainActivity", "Blocked untrusted notification link host: $host")
         }
     }
 

@@ -50,7 +50,7 @@ jobs:
 
       - name: Syntax check
         run: |
-          for f in functions/index.js functions/sessions.js functions/deletion.js functions/session-policy.js functions/backend-config.js functions/setAdmin.js functions/probe.cjs functions/scripts/*.cjs; do
+          for f in functions/index.js functions/sessions.js functions/deletion.js functions/session-policy.js functions/backend-config.js functions/setAdmin.js functions/probe.cjs functions/scripts/*.cjs functions/scripts/*.js; do
             node --check "$f"
           done
 

@@ -415,15 +415,20 @@ fun LiveAudioCallScreen(
             isCallConnected = true
         }
         AgoraVoiceManager.onRemoteLeft = {
-            coroutineScope.launch {
-                sessionController.end()
-                AgoraVoiceManager.leave()
-                CallForegroundService.stop(context)
-                val activeId = currentCallDocId ?: sessionController.sessionId.takeIf { it.isNotBlank() }
-                if (!activeId.isNullOrBlank()) {
-                    db.collection("active_calls").document(activeId).update("status", "ENDED")
+            if (!isLocalEndInitiated) {
+                isLocalEndInitiated = true
+                activeJoinJob?.cancel()
+                activeJoinJob = null
+                coroutineScope.launch {
+                    sessionController.end()
+                    AgoraVoiceManager.leave()
+                    CallForegroundService.stop(context)
+                    val activeId = currentCallDocId ?: sessionController.sessionId.takeIf { it.isNotBlank() }
+                    if (!activeId.isNullOrBlank()) {
+                        db.collection("active_calls").document(activeId).update("status", "ENDED")
+                    }
+                    showReviewDialog = true
                 }
-                showReviewDialog = true
             }
         }
         AgoraVoiceManager.onTokenPrivilegeWillExpire = {

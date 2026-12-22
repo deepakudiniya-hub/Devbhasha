@@ -137,7 +137,9 @@ fun DreamFeedScreen(
     isHindiOverride: Boolean? = null,
     viewModel: CommunityDreamViewModel = viewModel(
         factory = CommunityDreamViewModel.Factory(
-            LocalContext.current.applicationContext as Application
+            (LocalContext.current.applicationContext as? Application)
+                ?: (LocalContext.current as? android.app.Activity)?.application
+                ?: error("DreamFeedScreen requires an Application context")
         )
     )
 ) {

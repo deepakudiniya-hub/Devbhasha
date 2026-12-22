@@ -29,6 +29,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class PreferredPaymentMethod {
@@ -86,8 +87,7 @@ object RazorpayPaymentManager {
 
     private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    @Volatile
-    private var retryJob: Job? = null
+    private val retryJobs = ConcurrentHashMap<String, Job>()
 
     private data class PendingOrderState(
         val orderId: String,
@@ -117,6 +117,19 @@ object RazorpayPaymentManager {
 
     private val _paymentEvents = MutableSharedFlow<PaymentResultEvent>(extraBufferCapacity = 5)
     val paymentEvents = _paymentEvents.asSharedFlow()
+
+    fun clearOnLogout() {
+        retryJobs.values.forEach { it.cancel() }
+        retryJobs.clear()
+        isCreatingOrder.set(false)
+        pendingAmount = 0.0
+        pendingExpectedBonus = 0.0
+        pendingUserId = ""
+        pendingUserName = ""
+        pendingUserPhone = ""
+        pendingPurpose = "wallet_recharge"
+        pendingDreamText = ""
+    }
 
     private fun secureStorage(context: Context): EncryptedSessionStorage =
         EncryptedSessionStorage.getInstance(context.applicationContext)
@@ -378,7 +391,7 @@ object RazorpayPaymentManager {
         val saved = loadPendingOrder(appContext, null) ?: return
         if (!saved.pendingVerification) return
         if (saved.userId != currentUid || saved.paymentId.isBlank() || saved.signature.isBlank()) return
-        if (retryJob?.isActive == true) return
+        if (retryJobs[saved.orderId]?.isActive == true) return
 
         WalletRepository.markPendingSync(currentUid, PENDING_SYNC_MESSAGE, saved.orderId)
         WalletRepository.refreshBalanceInBackground(currentUid)
@@ -458,7 +471,6 @@ object RazorpayPaymentManager {
 
         // Create the order server-side; open checkout only once we have an id.
         WalletRepository.createOrder(amount) { result ->
-            isCreatingOrder.set(false)
             result.onSuccess { (orderId, keyId) ->
                 savePendingOrder(
                     context = activity,
@@ -473,22 +485,28 @@ object RazorpayPaymentManager {
                 )
                 val appContext = activity.applicationContext
                 if (activity.isFinishing || activity.isDestroyed) {
+                    isCreatingOrder.set(false)
                     Log.w(TAG, "Activity closed before Razorpay checkout could open for order $orderId")
                     return@onSuccess
                 }
                 activity.runOnUiThread {
-                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                    openCheckout(
-                        activity = activity,
-                        orderId = orderId,
-                        keyId = keyId,
-                        amount = amount,
-                        userPhone = resolvedPhone,
-                        userEmail = resolvedEmail,
-                        preferredMethod = preferredMethod
-                    )
+                    try {
+                        if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                        openCheckout(
+                            activity = activity,
+                            orderId = orderId,
+                            keyId = keyId,
+                            amount = amount,
+                            userPhone = resolvedPhone,
+                            userEmail = resolvedEmail,
+                            preferredMethod = preferredMethod
+                        )
+                    } finally {
+                        isCreatingOrder.set(false)
+                    }
                 }
             }.onFailure { e ->
+                isCreatingOrder.set(false)
                 Log.e(TAG, "Failed to create Razorpay order", e)
                 val appContext = activity.applicationContext
                 val friendlyMsg = friendlyOrderErrorMessage(e.localizedMessage, isHindi(appContext))
@@ -688,8 +706,7 @@ object RazorpayPaymentManager {
         resolvedDreamText: String,
         verifyResult: WalletRepository.VerifyCreditResult
     ) {
-        retryJob?.cancel()
-        retryJob = null
+        retryJobs.remove(orderId)?.cancel()
         val creditedAmount = if (verifyResult.creditedRupees > 0.0) {
             verifyResult.creditedRupees
         } else {
@@ -741,8 +758,9 @@ object RazorpayPaymentManager {
         dreamText: String,
         immediateAttempt: Boolean = false
     ) {
-        retryJob?.cancel()
-        retryJob = managerScope.launch {
+        retryJobs.remove(orderId)?.cancel()
+        lateinit var job: Job
+        job = managerScope.launch {
             val delays = if (immediateAttempt) {
                 longArrayOf(0L) + RETRY_DELAYS_MS
             } else {
@@ -788,6 +806,10 @@ object RazorpayPaymentManager {
                 // Still transient: trigger a Firestore refresh in case the webhook already landed.
                 WalletRepository.refreshBalanceInBackground(userId)
             }
+        }
+        retryJobs[orderId] = job
+        job.invokeOnCompletion {
+            retryJobs.remove(orderId, job)
         }
     }
 
@@ -877,8 +899,7 @@ object RazorpayPaymentManager {
             }.onFailure { e ->
                 if (isExplicitServerRejection(e)) {
                     Log.e(TAG, "Payment explicitly rejected — rolling back optimistic credit", e)
-                    retryJob?.cancel()
-                    retryJob = null
+                    retryJobs.remove(orderId)?.cancel()
                     clearPendingOrder(appContext, orderId)
                     WalletRepository.rollbackOptimisticCredit(resolvedUserId, orderId)
                     val msg = "Payment verification failed: ${e.localizedMessage}"
@@ -935,8 +956,7 @@ object RazorpayPaymentManager {
         val resolvedUserId = savedState?.userId?.ifBlank { pendingUserId } ?: pendingUserId
 
         if (!isProtectingPendingVerification && explicitOrderId != null) {
-            retryJob?.cancel()
-            retryJob = null
+            retryJobs.remove(explicitOrderId)?.cancel()
             WalletRepository.rollbackOptimisticCredit(resolvedUserId, explicitOrderId)
             clearPendingOrder(activity, explicitOrderId)
         } else if (!isProtectingPendingVerification) {

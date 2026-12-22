@@ -184,6 +184,10 @@ object AgoraVoiceManager {
      * @param serverAppId App ID returned by the `getAgoraToken` callable. Falls back to
      * BuildConfig only if the server didn't send one.
      */
+    @Deprecated(
+        message = "Use initEngineAsync to serialize RtcEngine creation and teardown off the caller thread.",
+        replaceWith = ReplaceWith("initEngineAsync(context, serverAppId)")
+    )
     @Synchronized
     fun initEngine(context: Context, serverAppId: String? = null): Boolean {
         val expectedGeneration = sessionGeneration.get()
@@ -196,15 +200,12 @@ object AgoraVoiceManager {
             return false
         }
         if (rtcEngine != null && activeAppId == normalizedAppId) return true
-        if (rtcEngine != null) {
-            try {
-                rtcEngine?.leaveChannel()
-                RtcEngine.destroy()
-            } catch (e: Exception) {
-                Log.w(TAG, "Agora re-init cleanup error: ${e.message}")
-            } finally {
-                rtcEngine = null
-                activeAppId = null
+        val oldEngine = rtcEngine
+        if (oldEngine != null) {
+            rtcEngine = null
+            activeAppId = null
+            agoraScope.launch {
+                destroyInstanceSafely(oldEngine)
             }
         }
         var created: RtcEngine? = null
@@ -250,7 +251,7 @@ object AgoraVoiceManager {
                 setDefaultAudioRoutetoSpeakerphone(true)
             }
             if (expectedGeneration != sessionGeneration.get()) {
-                destroyInstanceSafely(created)
+                agoraScope.launch { destroyInstanceSafely(created) }
                 return false
             }
             rtcEngine = created
@@ -258,7 +259,7 @@ object AgoraVoiceManager {
             isSimulationMode = false
             true
         } catch (e: Exception) {
-            created?.let { destroyInstanceSafely(it) }
+            created?.let { engine -> agoraScope.launch { destroyInstanceSafely(engine) } }
             Log.e(TAG, "Agora init failed", e)
             false
         }
