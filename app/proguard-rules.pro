@@ -324,10 +324,12 @@
 -keep class io.agora.rtc2.Constants { *; }
 -keep class io.agora.rtc2.internal.RtcEngineEvent { *; }
 
-# WorkManager workers (reflection instantiation)
+# WorkManager workers & Room database (reflection instantiation)
 -keep class com.example.utils.SessionEndWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
 
 # Credential Manager & Google Identity Services (library ships consumer ProGuard rules)
 -dontwarn android.adservices.topics.**

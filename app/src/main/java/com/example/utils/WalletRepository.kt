@@ -153,14 +153,27 @@ object WalletRepository {
             val minBase = pendingCreditsByOrder.values.minOf { it.baseServerBalanceRupees }
             var remainingDelta = (serverBal - minBase).coerceAtLeast(0.0)
             val clearedKeys = mutableListOf<String>()
-            for ((orderId, entry) in pendingCreditsByOrder) {
+            // First pass: clear exact delta match so a larger concurrent recharge landing first
+            // does not mistakenly clear a smaller pending order.
+            val exactMatch = pendingCreditsByOrder.entries.firstOrNull { (_, entry) ->
                 val needed = entry.minExpectedDeltaRupees
-                if (needed <= 0.0) continue
-                if (serverBal >= entry.baseServerBalanceRupees + needed - 0.01 &&
-                    remainingDelta >= needed - 0.01
-                ) {
-                    clearedKeys.add(orderId)
-                    remainingDelta = (remainingDelta - needed).coerceAtLeast(0.0)
+                needed > 0.0 &&
+                    serverBal >= entry.baseServerBalanceRupees + needed - 0.01 &&
+                    kotlin.math.abs(remainingDelta - needed) < 0.01
+            }
+            if (exactMatch != null) {
+                clearedKeys.add(exactMatch.key)
+                remainingDelta = (remainingDelta - exactMatch.value.minExpectedDeltaRupees).coerceAtLeast(0.0)
+            } else {
+                for ((orderId, entry) in pendingCreditsByOrder) {
+                    val needed = entry.minExpectedDeltaRupees
+                    if (needed <= 0.0) continue
+                    if (serverBal >= entry.baseServerBalanceRupees + needed - 0.01 &&
+                        remainingDelta >= needed - 0.01
+                    ) {
+                        clearedKeys.add(orderId)
+                        remainingDelta = (remainingDelta - needed).coerceAtLeast(0.0)
+                    }
                 }
             }
             for (key in clearedKeys) {
@@ -466,7 +479,7 @@ object WalletRepository {
         amountRupees: Double,
         onResult: (Result<Pair<String, String>>) -> Unit
     ) {
-        val currentUser = FirebaseAuth.getInstance().currentUser
+        val currentUser = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
         if (currentUser == null) {
             onResult(Result.failure(IllegalStateException("Please sign in again to recharge your wallet.")))
             return
@@ -519,7 +532,7 @@ object WalletRepository {
         signature: String,
         onResult: (Result<VerifyCreditResult>) -> Unit
     ) {
-        val currentUser = FirebaseAuth.getInstance().currentUser
+        val currentUser = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
         val payload = mapOf(
             "orderId" to orderId,
             "paymentId" to paymentId,

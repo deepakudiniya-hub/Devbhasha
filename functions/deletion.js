@@ -12,7 +12,7 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
       if(lock.exists)throw new E('failed-precondition','Finish your pending or active session first.');
       const hasProviderWalletBalance = p.exists && Number(p.get('walletBalance')||0)!==0;
       const hasSeekerWalletBalance = user.exists && (Number(user.get('walletBalance')||0)!==0 || Number(user.get('reservedBalance')||0)!==0);
-      const hasProviderSummaryBalance = ['balance','pendingPayout','pendingBalance','heldBalancePaise'].some(k=>Number(w.get(k)||0)!==0);
+      const hasProviderSummaryBalance = ['balance','pendingPayout','pendingBalance','heldBalancePaise','arrearsPaise'].some(k=>Number(w.get(k)||0)!==0);
       if(hasProviderSummaryBalance || hasProviderWalletBalance || hasSeekerWalletBalance)throw new E('failed-precondition','Settle wallet balances and payouts first.');
       const pending=p.exists?await tx.get(provider.collection('payout_requests').where('status','==','pending').limit(1)):{empty:true};
       const legacy=p.exists?await tx.get(db.collection('sessions').where('providerId','==',uid).where('status','in',['pending','active','accepted']).limit(1)):await tx.get(db.collection('sessions').where('seekerId','==',uid).where('status','in',['pending','active','accepted']).limit(1));

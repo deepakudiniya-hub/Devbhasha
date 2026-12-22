@@ -439,8 +439,7 @@ object SadhakRepository {
             }
         }
         val resolvedPhotoUrl = candidatePhotoValues.firstOrNull {
-            it.startsWith("http://", ignoreCase = true) ||
-                it.startsWith("https://", ignoreCase = true) ||
+            it.startsWith("https://", ignoreCase = true) ||
                 it.startsWith("data:image", ignoreCase = true)
         } ?: candidatePhotoValues.firstOrNull {
             it.startsWith("gs://", ignoreCase = true) || it.contains("/")

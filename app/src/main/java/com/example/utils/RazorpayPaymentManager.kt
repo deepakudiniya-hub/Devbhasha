@@ -104,13 +104,13 @@ object RazorpayPaymentManager {
     )
 
     // Session states for an ongoing checkout (backed by EncryptedSessionStorage per orderId)
-    var pendingAmount: Double = 0.0
-    var pendingExpectedBonus: Double = 0.0
-    var pendingUserId: String = ""
-    var pendingUserName: String = ""
-    var pendingUserPhone: String = ""
-    var pendingPurpose: String = "wallet_recharge"
-    var pendingDreamText: String = ""
+    @Volatile var pendingAmount: Double = 0.0
+    @Volatile var pendingExpectedBonus: Double = 0.0
+    @Volatile var pendingUserId: String = ""
+    @Volatile var pendingUserName: String = ""
+    @Volatile var pendingUserPhone: String = ""
+    @Volatile var pendingPurpose: String = "wallet_recharge"
+    @Volatile var pendingDreamText: String = ""
 
     private val isPreloaded = AtomicBoolean(false)
     private val isCreatingOrder = AtomicBoolean(false)
@@ -415,7 +415,13 @@ object RazorpayPaymentManager {
                     userName = userName,
                     userPhone = resolvedPhone
                 )
+                val appContext = activity.applicationContext
+                if (activity.isFinishing || activity.isDestroyed) {
+                    Log.w(TAG, "Activity closed before Razorpay checkout could open for order $orderId")
+                    return@onSuccess
+                }
                 activity.runOnUiThread {
+                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                     openCheckout(
                         activity = activity,
                         orderId = orderId,
@@ -428,25 +434,20 @@ object RazorpayPaymentManager {
                 }
             }.onFailure { e ->
                 Log.e(TAG, "Failed to create Razorpay order", e)
-                activity.runOnUiThread {
-                    val rawMsg = e.localizedMessage ?: "Order failed"
-                    val friendlyMsg = when {
-                        rawMsg.contains("UNAUTHENTICATED", ignoreCase = true) || rawMsg.contains("Sign-in required", ignoreCase = true) ->
-                            "Please sign in again to recharge your wallet."
-                        rawMsg.contains("AppCheck", ignoreCase = true) || rawMsg.contains("Too many attempts", ignoreCase = true) ->
-                            "Security verification busy. Please wait a moment and try again."
-                        else -> rawMsg
-                    }
-                    val emitted = _paymentEvents.tryEmit(
-                        PaymentResultEvent.Error(amount, -1, friendlyMsg)
-                    )
-                    if (!emitted) {
-                        Toast.makeText(
-                            activity,
-                            "Could not start payment: $friendlyMsg",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
+                val appContext = activity.applicationContext
+                val rawMsg = e.localizedMessage ?: "Order failed"
+                val friendlyMsg = when {
+                    rawMsg.contains("UNAUTHENTICATED", ignoreCase = true) || rawMsg.contains("Sign-in required", ignoreCase = true) ->
+                        "Please sign in again to recharge your wallet."
+                    rawMsg.contains("AppCheck", ignoreCase = true) || rawMsg.contains("Too many attempts", ignoreCase = true) ->
+                        "Security verification busy. Please wait a moment and try again."
+                    else -> rawMsg
+                }
+                val emitted = _paymentEvents.tryEmit(
+                    PaymentResultEvent.Error(amount, -1, friendlyMsg)
+                )
+                if (!emitted) {
+                    showToastOnMain(appContext, "Could not start payment: $friendlyMsg")
                 }
             }
         }

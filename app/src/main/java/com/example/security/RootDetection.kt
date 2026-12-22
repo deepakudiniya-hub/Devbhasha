@@ -251,8 +251,12 @@ object RootDetection {
     private fun checkWritableSystemPaths(): Boolean {
         val paths = arrayOf("/system", "/system/bin", "/vendor", "/sbin")
         for (path in paths) {
-            val dir = File(path)
-            if (dir.exists() && dir.canWrite()) return true
+            try {
+                val dir = File(path)
+                if (dir.exists() && dir.canWrite()) return true
+            } catch (_: Exception) {
+                // Ignore restricted system paths
+            }
         }
         return false
     }
@@ -301,13 +305,16 @@ object RootDetection {
     }
 
     private fun getSystemProperty(name: String): String? {
+        var process: Process? = null
         return try {
-            val process = Runtime.getRuntime().exec(arrayOf("getprop", name))
+            process = Runtime.getRuntime().exec(arrayOf("getprop", name))
             BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
                 reader.readLine()?.trim()
             }
         } catch (_: Exception) {
             null
+        } finally {
+            process?.destroy()
         }
     }
 

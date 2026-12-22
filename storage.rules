@@ -79,9 +79,16 @@ service firebase.storage {
     }
 
     // Public app content (card art etc.): anyone reads, admin writes.
-    match /public/{allPaths=**} {
+    // Top-level files and non-banner folders allow up to 10 MB; banners/ stays capped at 2 MB.
+    // (Overlapping Storage match blocks are OR'd, so /public/banners must not overlap a 10 MB match.)
+    match /public/{file} {
       allow read: if true;
       allow write: if isAdmin() && isImage(10);
+    }
+
+    match /public/{folder}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin() && folder != 'banners' && isImage(10);
     }
 
     match /public/banners/{file} {

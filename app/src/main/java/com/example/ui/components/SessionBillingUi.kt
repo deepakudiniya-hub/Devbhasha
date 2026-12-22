@@ -85,8 +85,11 @@ class SessionController internal constructor(
             if (needsConfirm) {
                 confirmInFlight = true
                 scope.launch {
-                    SessionBilling.confirmConnection(sessionId)
-                    confirmInFlight = false
+                    try {
+                        SessionBilling.confirmConnection(sessionId)
+                    } finally {
+                        confirmInFlight = false
+                    }
                 }
             }
         }
@@ -174,8 +177,18 @@ fun rememberSessionController(
 
     DisposableEffect(controller.sessionId) {
         val listener = controller.sessionId.takeIf { it.isNotBlank() }?.let { id ->
-            com.example.utils.FirestoreProvider.get().collection("sessions").document(id)
-                .addSnapshotListener { snapshot, _ -> if (snapshot != null && snapshot.exists()) controller.applySnapshot(snapshot) }
+            runCatching {
+                com.example.utils.FirestoreProvider.get().collection("sessions").document(id)
+                    .addSnapshotListener { snapshot, error ->
+                        if (error != null) {
+                            android.util.Log.w("SessionBillingUi", "Session snapshot error for $id: ${error.message}")
+                            return@addSnapshotListener
+                        }
+                        if (snapshot != null && snapshot.exists()) controller.applySnapshot(snapshot)
+                    }
+            }.onFailure {
+                android.util.Log.e("SessionBillingUi", "Failed to attach session listener for $id", it)
+            }.getOrNull()
         }
         onDispose { listener?.remove() }
     }

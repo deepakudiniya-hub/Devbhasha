@@ -52,7 +52,7 @@ class CommunityDreamRepository(context: Context) {
                     val firestoreCode = (error as? FirebaseFirestoreException)?.code?.name ?: "UNKNOWN"
                     Log.e(
                         TAG,
-                        "Public dreams listener failed [code=$firestoreCode, uid=$currentUserId]: ${error.message}",
+                        "Public dreams listener failed [code=$firestoreCode]: ${error.message}",
                         error
                     )
                     trySend(Result.failure(error))
@@ -137,6 +137,7 @@ class CommunityDreamRepository(context: Context) {
     fun observeComments(dreamId: String): Flow<List<DreamCommentItem>> = callbackFlow {
         val commentsRef = dreamsCollection.document(dreamId).collection("comments")
             .orderBy("timestamp", Query.Direction.ASCENDING)
+            .limit(100)
 
         val listener = commentsRef.addSnapshotListener { snapshot, error ->
             if (error != null) {

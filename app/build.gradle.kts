@@ -22,8 +22,8 @@ val versionProps = Properties().apply {
     }
 }
 
-val currentVersionCode = (versionProps.getProperty("versionCode")?.toIntOrNull() ?: 49)
-val versionMajor = (versionProps.getProperty("versionMajor")?.toIntOrNull() ?: 49)
+val currentVersionCode = (versionProps.getProperty("versionCode")?.toIntOrNull() ?: 51)
+val versionMajor = (versionProps.getProperty("versionMajor")?.toIntOrNull() ?: 51)
 val versionMinor = (versionProps.getProperty("versionMinor")?.toIntOrNull() ?: 0)
 val versionPatch = (versionProps.getProperty("versionPatch")?.toIntOrNull() ?: 0)
 val currentVersionName = "$versionMajor.$versionMinor.$versionPatch"
@@ -113,6 +113,7 @@ android {
       isCrunchPngs = false
       ndk {
         abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        debugSymbolLevel = "SYMBOL_TABLE"
       }
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")

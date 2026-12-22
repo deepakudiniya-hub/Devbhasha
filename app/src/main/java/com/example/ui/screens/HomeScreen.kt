@@ -339,9 +339,6 @@ fun HomeScreen(
                 is PaymentResultEvent.PendingSync -> {
                     showToast(event.message)
                 }
-                is PaymentResultEvent.PendingSync -> {
-                    showToast(event.message)
-                }
                 is PaymentResultEvent.Error -> {
                     showToast("Payment Error: ${event.errorMessage}")
                 }
