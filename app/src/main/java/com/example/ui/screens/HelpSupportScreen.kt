@@ -24,9 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.components.DevLogoIcon
 import com.example.utils.FirestoreProvider
 import com.example.utils.UserSession
@@ -61,26 +63,11 @@ fun HelpSupportScreen(
     var submitErrorMessage by remember { mutableStateOf<String?>(null) }
 
     val faqs = listOf(
-        Pair(
-            "1. मेरा व्यक्तिगत डेटा कितना सुरक्षित है? (How secure is my personal data?)",
-            "देव भाषा (Dev Bhasha) में आपका डेटा DPDP Act 2023 और उद्योग-मानक सुरक्षा मानकों के अनुरूप एन्क्रिप्टेड रूप में Firebase (Google Cloud) पर सुरक्षित रखा जाता है। डेटा केवल आध्यात्मिक परामर्श और वैध ऐप सेवाओं के लिए उपयोग होता है।"
-        ),
-        Pair(
-            "2. क्या मैं अपनी सहमति (Consent) कभी भी वापस ले सकता हूँ? (Can I withdraw my consent anytime?)",
-            "हाँ, आप ऐप की 'प्रोफ़ाइल -> मेरा डेटा / सहमति वापस लें' सेटिंग्स से कभी भी अपनी सहमति वापस ले सकते हैं। सहमति वापस लेने पर आपका खाता और डेटा सुरक्षा नियमों के तहत प्रबंधित किया जाता है।"
-        ),
-        Pair(
-            "3. मेरा खाता और डेटा कैसे डिलीट किया जा सकता है? (How to delete my account and data?)",
-            "आप प्रोफ़ाइल स्क्रीन में दिए गए 'खाता हटाएं' विकल्प से अपना खाता, Firestore डेटा और संबद्ध स्टोरेज फाइलें स्थायी रूप से हटा सकते हैं।"
-        ),
-        Pair(
-            "4. शिकायत निवारण अधिकारी (Grievance Officer) से कैसे संपर्क करें?",
-            "डेटा सुरक्षा या गोपनीयता संबंधी किसी भी शिकायत के लिए आप सीधे हमारे ग्रिवांस अधिकारी को support@devbhasha.com पर ईमेल भेज सकते हैं।"
-        ),
-        Pair(
-            "5. डेटा प्रोसेसर कौन हैं? (Who are the data processors?)",
-            "हम क्लाउड स्टोरेज और बुनियादी ढांचे के लिए Google Firebase / Google Cloud को अधिकृत डेटा प्रोसेसर के रूप में उपयोग करते हैं जो उच्चतम सुरक्षा का पालन करते हैं।"
-        )
+        Pair(stringResource(R.string.help_faq_q1), stringResource(R.string.help_faq_a1)),
+        Pair(stringResource(R.string.help_faq_q2), stringResource(R.string.help_faq_a2)),
+        Pair(stringResource(R.string.help_faq_q3), stringResource(R.string.help_faq_a3)),
+        Pair(stringResource(R.string.help_faq_q4), stringResource(R.string.help_faq_a4)),
+        Pair(stringResource(R.string.help_faq_q5), stringResource(R.string.help_faq_a5))
     )
 
     val filteredFaqs = remember(searchQuery) {
@@ -105,7 +92,7 @@ fun HelpSupportScreen(
                         DevLogoIcon(size = 32.dp, showGlow = false)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "सहायता एवं डेटा सुरक्षा FAQ",
+                            text = stringResource(R.string.help_topbar_title),
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
                             color = MaterialTheme.colorScheme.onBackground
@@ -116,7 +103,7 @@ fun HelpSupportScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.profile_back_cd),
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
@@ -131,6 +118,8 @@ fun HelpSupportScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingVals)
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -154,20 +143,20 @@ fun HelpSupportScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Help,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.cd_help),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(26.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "देव भाषा सहायता केंद्र (Help & Support)",
+                                    text = stringResource(R.string.help_center_title),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "हमारे सहायता दल से तुरंत संपर्क करें",
+                                    text = stringResource(R.string.help_center_subtitle),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -193,7 +182,10 @@ fun HelpSupportScreen(
                                             try {
                                                 val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$supportCall"))
                                                 context.startActivity(intent)
-                                            } catch (_: Exception) {}
+                                            } catch (e: Exception) {
+                                                com.example.utils.CrashlyticsUtils.logNonFatal(e)
+                                                submitErrorMessage = e.localizedMessage ?: context.getString(R.string.help_call_error)
+                                            }
                                         }
                                         .padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -202,14 +194,14 @@ fun HelpSupportScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
                                             imageVector = Icons.Default.Call,
-                                            contentDescription = null,
+                                            contentDescription = stringResource(R.string.cd_call),
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column {
                                             Text(
-                                                text = "कॉल करें (Call Support)",
+                                                text = stringResource(R.string.help_call_support_label),
                                                 fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                                             )
@@ -222,7 +214,7 @@ fun HelpSupportScreen(
                                         }
                                     }
                                     Text(
-                                        text = "कॉल करें",
+                                        text = stringResource(R.string.help_call_action),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
@@ -249,7 +241,10 @@ fun HelpSupportScreen(
                                                 val url = "https://api.whatsapp.com/send?phone=${supportWhatsapp.replace("+", "").replace(" ", "")}"
                                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
                                                 context.startActivity(intent)
-                                            } catch (_: Exception) {}
+                                            } catch (e: Exception) {
+                                                com.example.utils.CrashlyticsUtils.logNonFatal(e)
+                                                submitErrorMessage = e.localizedMessage ?: context.getString(R.string.help_whatsapp_error)
+                                            }
                                         }
                                         .padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -258,14 +253,14 @@ fun HelpSupportScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
                                             imageVector = Icons.Default.Chat,
-                                            contentDescription = null,
+                                            contentDescription = stringResource(R.string.cd_chat),
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column {
                                             Text(
-                                                text = "WhatsApp सहायता",
+                                                text = stringResource(R.string.help_whatsapp_label),
                                                 fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                                             )
@@ -278,7 +273,7 @@ fun HelpSupportScreen(
                                         }
                                     }
                                     Text(
-                                        text = "संदेश भेजें",
+                                        text = stringResource(R.string.help_whatsapp_action),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
@@ -320,14 +315,14 @@ fun HelpSupportScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         imageVector = Icons.Default.Email,
-                                        contentDescription = null,
+                                        contentDescription = stringResource(R.string.cd_email),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column {
                                         Text(
-                                            text = "सपोर्ट ईमेल (Support Email)",
+                                            text = stringResource(R.string.help_email_label),
                                             fontSize = 11.sp,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
@@ -340,7 +335,7 @@ fun HelpSupportScreen(
                                     }
                                 }
                                 Text(
-                                    text = "ईमेल भेजें",
+                                    text = stringResource(R.string.help_email_action),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
@@ -351,7 +346,7 @@ fun HelpSupportScreen(
                         if (emailCopiedNotice) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "ईमेल पता क्लिपबोर्ड पर कॉपी हो गया: $supportEmail",
+                                text = stringResource(R.string.help_email_copied, supportEmail),
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium
@@ -376,20 +371,20 @@ fun HelpSupportScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Send,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.cd_send),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "सपोर्ट फॉर्म (Send to support@devbhasha.com)",
+                                    text = stringResource(R.string.help_form_title),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Firebase के माध्यम से सीधे हमारी सहायता टीम को संदेश भेजें",
+                                    text = stringResource(R.string.help_form_subtitle),
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -403,7 +398,7 @@ fun HelpSupportScreen(
                             value = supportSubject,
                             onValueChange = { supportSubject = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("विषय / Subject (उदा. वॉलेट / डेटा सुरक्षा)") },
+                            label = { Text(stringResource(R.string.help_form_subject_label)) },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp)
                         )
@@ -417,20 +412,20 @@ fun HelpSupportScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(120.dp),
-                            label = { Text("संदेश / Message लिखें...") },
+                            label = { Text(stringResource(R.string.help_form_message_label)) },
                             shape = RoundedCornerShape(12.dp)
                         )
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        if (submitSuccessMessage != null) {
+                        submitSuccessMessage?.let { successMsg ->
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.primaryContainer,
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
-                                    text = submitSuccessMessage!!,
+                                    text = successMsg,
                                     modifier = Modifier.padding(10.dp),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -440,14 +435,14 @@ fun HelpSupportScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                         }
 
-                        if (submitErrorMessage != null) {
+                        submitErrorMessage?.let { errMsg ->
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
-                                    text = submitErrorMessage!!,
+                                    text = errMsg,
                                     modifier = Modifier.padding(10.dp),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
@@ -460,12 +455,12 @@ fun HelpSupportScreen(
                         Button(
                             onClick = {
                                 if (supportSubject.isBlank() || supportMessage.isBlank()) {
-                                    submitErrorMessage = "कृपया विषय और संदेश दोनों भरें।"
+                                    submitErrorMessage = context.getString(R.string.help_form_missing_fields)
                                     return@Button
                                 }
                                 val authUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
                                 if (authUid.isNullOrBlank()) {
-                                    submitErrorMessage = "सहायता टिकट भेजने के लिए कृपया पहले साइन इन करें (Please sign in to submit a support ticket)।"
+                                    submitErrorMessage = context.getString(R.string.help_form_sign_in_required)
                                     return@Button
                                 }
                                 isSubmitting = true
@@ -489,7 +484,7 @@ fun HelpSupportScreen(
                                             .add(ticketData)
                                             .addOnSuccessListener {
                                                 isSubmitting = false
-                                                val successMsg = "आपका संदेश सफलतापर्वक support@devbhasha.com के लिए दर्ज हो गया है!"
+                                                val successMsg = context.getString(R.string.help_form_success)
                                                 submitSuccessMessage = successMsg
                                                 supportSubject = ""
                                                 supportMessage = ""
@@ -499,11 +494,11 @@ fun HelpSupportScreen(
                                             }
                                             .addOnFailureListener { e ->
                                                 isSubmitting = false
-                                                submitErrorMessage = "संदेश भेजने में Error: ${e.localizedMessage}"
+                                                submitErrorMessage = context.getString(R.string.help_form_error_prefix, e.localizedMessage.orEmpty())
                                             }
                                     } catch (e: Exception) {
                                         isSubmitting = false
-                                        submitErrorMessage = "Error: ${e.localizedMessage}"
+                                        submitErrorMessage = context.getString(R.string.help_form_error_prefix, e.localizedMessage.orEmpty())
                                     }
                                 }
                             },
@@ -524,11 +519,11 @@ fun HelpSupportScreen(
                                     strokeWidth = 2.dp
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("भेजा जा रहा है...")
+                                Text(stringResource(R.string.help_form_sending))
                             } else {
                                 Icon(imageVector = Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("support@devbhasha.com पर भेजें", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.help_form_send_cta), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -544,13 +539,13 @@ fun HelpSupportScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Security,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.cd_security),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "डेटा सुरक्षा एवं गोपनीयता FAQ (Data Protection FAQs)",
+                            text = stringResource(R.string.help_faq_section_title),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
@@ -564,7 +559,7 @@ fun HelpSupportScreen(
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             Text(
-                                text = "FAQ में खोजें (जैसे डेटा, सहमति, डिलीट)...",
+                                text = stringResource(R.string.help_faq_search_hint),
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                             )
@@ -609,14 +604,17 @@ fun HelpSupportScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "कोई संबंधित प्रश्न नहीं मिला (No matching FAQ found)",
+                            text = stringResource(R.string.help_faq_empty),
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             } else {
-                items(filteredFaqs.size) { index ->
+                items(
+                    count = filteredFaqs.size,
+                    key = { index -> "faq_${index}_${filteredFaqs[index].first.hashCode()}" }
+                ) { index ->
                     val (question, answer) = filteredFaqs[index]
                     val isExpanded = expandedFaqIndex == index
 
@@ -647,7 +645,7 @@ fun HelpSupportScreen(
                                 )
                                 Icon(
                                     imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(if (isExpanded) R.string.cd_collapse else R.string.cd_expand),
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }

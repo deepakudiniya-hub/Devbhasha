@@ -7,12 +7,16 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import java.security.KeyStore
-import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Production-grade Encrypted Storage backed by Android KeyStore (AES-256-GCM).
@@ -45,18 +49,36 @@ class EncryptedSessionStorage(private val context: Context) {
 
     // Ephemeral memory-only secure fallback map when KeyStore corruption or runtime exception occurs
     private val memoryFallbackMap = ConcurrentHashMap<String, String>()
-    private var isKeyStoreHealthy = true
+    private val isKeyStoreHealthy = AtomicBoolean(true)
+    private val keyLock = Any()
+
+    @Volatile
+    private var cachedMasterKey: SecretKey? = null
+
+    private val warmupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
-        ensureMasterKey()
+        warmUpAsync()
     }
 
     /**
-     * Ensures an AES-256 master key exists in the Android KeyStore.
-     * Marks isKeyStoreHealthy = false on failure, engaging memory-only fallback.
+     * Warms up the Android KeyStore master key off the main thread so cold start
+     * never blocks on Binder / hardware keystore calls.
      */
-    private fun ensureMasterKey() {
-        try {
+    fun warmUpAsync() {
+        warmupScope.launch {
+            runCatching { getSecretKey() }
+                .onFailure { Log.e(TAG, "Background KeyStore warm-up failed", it) }
+        }
+    }
+
+    /**
+     * Ensures an AES-256 master key exists in the Android KeyStore and returns it.
+     * Caller must hold [keyLock]. Marks isKeyStoreHealthy = false on failure.
+     */
+    private fun loadOrCreateMasterKeyLocked(): SecretKey? {
+        cachedMasterKey?.let { return it }
+        return try {
             val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
             if (!keyStore.containsAlias(KEY_ALIAS)) {
                 val keyGenerator = KeyGenerator.getInstance(
@@ -77,10 +99,19 @@ class EncryptedSessionStorage(private val context: Context) {
                 keyGenerator.generateKey()
                 Log.d(TAG, "Hardware-backed master key generated successfully in KeyStore")
             }
-            isKeyStoreHealthy = true
-        } catch (e: Exception) {
-            Log.e(TAG, "Critical Security Error: KeyStore initialization failed. Engaging memory-only fallback.", e)
-            isKeyStoreHealthy = false
+            val entry = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+            val key = entry?.secretKey
+            if (key != null) {
+                cachedMasterKey = key
+                isKeyStoreHealthy.set(true)
+            } else {
+                isKeyStoreHealthy.set(false)
+            }
+            key
+        } catch (t: Throwable) {
+            Log.e(TAG, "Critical Security Error: KeyStore initialization failed. Engaging memory-only fallback.", t)
+            isKeyStoreHealthy.set(false)
+            null
         }
     }
 
@@ -91,21 +122,9 @@ class EncryptedSessionStorage(private val context: Context) {
     }
 
     private fun getSecretKey(): SecretKey? {
-        return try {
-            val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-            if (!keyStore.containsAlias(KEY_ALIAS)) {
-                ensureMasterKey()
-            }
-            val entry = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
-            val key = entry?.secretKey
-            if (key != null) {
-                isKeyStoreHealthy = true
-            }
-            key
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to retrieve SecretKey from KeyStore. Switching to ephemeral AES-256 key.", e)
-            isKeyStoreHealthy = false
-            null
+        cachedMasterKey?.let { return it }
+        return synchronized(keyLock) {
+            loadOrCreateMasterKeyLocked()
         }
     }
 
@@ -152,7 +171,8 @@ class EncryptedSessionStorage(private val context: Context) {
                 return encryptWithKey(plainText, secretKey)
             } catch (e: Exception) {
                 Log.e(TAG, "KeyStore encryption exception encountered. Using ephemeral in-memory AES-256-GCM key.", e)
-                isKeyStoreHealthy = false
+                cachedMasterKey = null
+                isKeyStoreHealthy.set(false)
             }
         }
         return try {
@@ -169,7 +189,8 @@ class EncryptedSessionStorage(private val context: Context) {
     fun decrypt(encryptedBase64: String): String {
         if (encryptedBase64.isEmpty()) return ""
         if (encryptedBase64.startsWith("MEM_FALLBACK:")) {
-            return encryptedBase64.removePrefix("MEM_FALLBACK:")
+            Log.w(TAG, "Rejecting legacy unencrypted MEM_FALLBACK entry")
+            return ""
         }
 
         val secretKey = getSecretKey()
@@ -192,7 +213,7 @@ class EncryptedSessionStorage(private val context: Context) {
     fun putSecureString(key: String, value: String) {
         val encrypted = encrypt(value)
         if (encrypted.isEmpty()) return
-        if (!isKeyStoreHealthy) {
+        if (!isKeyStoreHealthy.get()) {
             memoryFallbackMap[key] = encrypted
         } else {
             prefs.edit().putString(key, encrypted).apply()
@@ -206,9 +227,10 @@ class EncryptedSessionStorage(private val context: Context) {
         }
         val stored = prefs.getString(key, null) ?: return defaultValue
         if (stored.startsWith("MEM_FALLBACK:")) {
-            val migrated = stored.removePrefix("MEM_FALLBACK:")
-            putSecureString(key, migrated)
-            return migrated
+            // Clear insecure legacy plaintext entry rather than returning unencrypted data.
+            prefs.edit().remove(key).apply()
+            Log.w(TAG, "Cleared legacy unencrypted entry for key '$key'")
+            return defaultValue
         }
         val decrypted = decrypt(stored)
         return if (decrypted.isNotEmpty()) decrypted else defaultValue

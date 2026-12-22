@@ -22,11 +22,11 @@ val versionProps = Properties().apply {
     }
 }
 
-val currentVersionCode = (versionProps.getProperty("versionCode")?.toIntOrNull() ?: 43)
-val versionMajor = (versionProps.getProperty("versionMajor")?.toIntOrNull() ?: 43)
+val currentVersionCode = (versionProps.getProperty("versionCode")?.toIntOrNull() ?: 45)
+val versionMajor = (versionProps.getProperty("versionMajor")?.toIntOrNull() ?: 45)
 val versionMinor = (versionProps.getProperty("versionMinor")?.toIntOrNull() ?: 0)
 val versionPatch = (versionProps.getProperty("versionPatch")?.toIntOrNull() ?: 0)
-val currentVersionName = if (versionPatch > 0) "$versionMajor.$versionMinor.$versionPatch" else "$versionMajor.$versionMinor"
+val currentVersionName = "$versionMajor.$versionMinor.$versionPatch"
 
 val rootDebugKeystore = file("${rootDir}/debug.keystore")
 val rootDebugKeystoreB64 = file("${rootDir}/debug.keystore.base64")
@@ -50,8 +50,8 @@ android {
     applicationId = "com.aistudio.devbhasha.kxmpzq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 43
-    versionName = "43.0.1"
+    versionCode = currentVersionCode
+    versionName = currentVersionName
     
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -83,10 +83,19 @@ android {
         keyAlias = configuredKeyAlias ?: "upload"
         keyPassword = releaseKeyPwd
       } else {
-        storeFile = if (rootDebugKeystore.exists()) rootDebugKeystore else defaultDebug.storeFile
-        storePassword = defaultDebug.storePassword
-        keyAlias = defaultDebug.keyAlias
-        keyPassword = defaultDebug.keyPassword
+        // Never silently sign a release build with debug credentials.
+        val isReleaseSigningRequested = gradle.startParameter.taskNames.any { name ->
+          val lower = name.lowercase()
+          lower.endsWith("assemblerelease") ||
+            lower.endsWith("bundlerelease") ||
+            lower.endsWith("packagerelease") ||
+            lower.endsWith("validatesigningrelease")
+        }
+        if (isReleaseSigningRequested) {
+          throw GradleException(
+            "Release signing credentials are missing. Set KEYSTORE_PATH, STORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD (or DEVBHASHA_KEYSTORE_* equivalents) before building a release variant."
+          )
+        }
       }
     }
     create("debugConfig") {
@@ -112,7 +121,7 @@ android {
       matchingFallbacks += listOf("release")
 
       configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
-        mappingFileUploadEnabled = false
+        mappingFileUploadEnabled = true
       }
     }
     debug {
@@ -146,8 +155,8 @@ android {
     includeInBundle = true
   }
   lint {
-    checkReleaseBuilds = false
-    abortOnError = false
+    checkReleaseBuilds = true
+    abortOnError = true
   }
 }
 
@@ -156,6 +165,10 @@ android {
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
+}
+
+configurations.all {
+  exclude(group = "androidx.privacysandbox.ads")
 }
 
 // Some unused dependencies are commented out below instead of being removed.
@@ -175,10 +188,12 @@ dependencies {
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.core.splashscreen)
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
+  implementation(libs.androidx.work.runtime.ktx)
   // implementation(libs.androidx.navigation.compose)
   // implementation(libs.androidx.room.ktx)
   // implementation(libs.androidx.room.runtime)

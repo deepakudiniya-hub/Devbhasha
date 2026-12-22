@@ -61,11 +61,14 @@ object SafetyAndCrisisManager {
         try {
             val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:14416"))
             context.startActivity(intent)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            CrashlyticsUtils.logNonFatal(e)
             try {
                 val fallbackIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:18008914416"))
                 context.startActivity(fallbackIntent)
-            } catch (_: Exception) {}
+            } catch (fallbackErr: Exception) {
+                CrashlyticsUtils.logNonFatal(fallbackErr)
+            }
         }
     }
 }

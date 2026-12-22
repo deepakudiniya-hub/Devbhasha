@@ -31,7 +31,7 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       const p=provider.data(), u=user.data() || {};
       if (!eligibleProvider(p)) throw new E('failed-precondition','Provider is not approved and available.');
       if (p.acceptedAgreementVersion !== (c.agreementVersion || '2.0')) throw new E('failed-precondition','Provider agreement is pending.');
-      if (u.blocked || u.disabled || u.deletionPending) throw new E('permission-denied','Account unavailable.');
+      if (u.blocked || u.disabled || u.deletionPending || u.suspended || u.isSuspended || String(u.status || '').trim().toLowerCase() === 'suspended' || String(u.accountStatus || '').trim().toLowerCase() === 'suspended') throw new E('permission-denied','Account unavailable.');
       if (a.exists || b.exists) throw new E('failed-precondition','A participant already has a pending or active session.');
       const balance = Number.isSafeInteger(u.walletBalance) ? u.walletBalance : 0;
       const isFreeTrial = type === 'DREAM_CHAT' && !!trial && !trialSnap.exists;
@@ -76,7 +76,7 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       for (const participant of [seekerId,providerId]) tx.create(lock(participant),{sessionId,createdAt:stamp()});
       if (reservedPaise>0) {
         tx.set(userRef,{walletBalance:F.increment(-reservedPaise),reservedBalance:F.increment(reservedPaise)},{merge:true});
-        tx.create(ledger(seekerId,sessionId,'hold'),{uid:seekerId,sessionId,amountPaise:-reservedPaise,purpose:'session_hold',createdAt:stamp()});
+        tx.create(ledger(seekerId,sessionId,'hold'),{uid:seekerId,sessionId,amountPaise:-reservedPaise,type:'session_hold',purpose:'session_hold',ref:`session_${sessionId}_hold`,createdAt:stamp()});
       }
       const chatDoc={sessionId,chatId:sessionId,seekerId,providerId,sadhakId:providerId,participants:s.participants,
         seekerName:s.seekerName,providerName:s.providerName,sadhakName:s.providerName,type,status:'pending',createdAt:stamp(),
@@ -112,9 +112,10 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       }
       if (s.status!=='pending' || ms(s.acceptBy)<=Date.now()) throw new E('failed-precondition','Session is no longer awaiting acceptance.');
       if(['DREAM_CALL','CALL_PER_MIN','SESSION_30'].includes(s.type)) {
-        tx.update(ref,{status:'accepted',providerAccepted:true,acceptedAt:stamp()});
+        const graceUntil=T.fromMillis(Date.now()+120000);
+        tx.update(ref,{status:'accepted',providerAccepted:true,acceptedAt:stamp(),endsAt:graceUntil,settleAfter:graceUntil});
         tx.set(db.doc(`chats/${sessionId}`),{status:'active',updatedAt:stamp()},{merge:true});
-        return {...response(s),status:'accepted'};
+        return {...response(s),status:'accepted',endsAt:ms(graceUntil)};
       }
       const nowMs=Date.now(), endsAt=T.fromMillis(nowMs+s.durationMinutes*60000), warnAt=T.fromMillis(nowMs+Math.max(0,(s.durationMinutes-1))*60000);
       tx.update(ref,{status:'active',providerAccepted:true,acceptedAt:stamp(),startedAt:stamp(),endsAt,warnAt,settleAfter:endsAt});
@@ -157,7 +158,7 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
         tx.get(db.doc(`active_calls/${sessionId}`)),s.trialClaimPath?tx.get(db.doc(s.trialClaimPath)):null]);
       const r=settlement(s,Date.now());
       if (s.reservedPaise>0) tx.set(db.doc(`users/${s.seekerId}`),{walletBalance:F.increment(r.refund),reservedBalance:F.increment(-s.reservedPaise)},{merge:true});
-      if(r.refund>0) tx.create(ledger(s.seekerId,sessionId,'release'),{uid:s.seekerId,sessionId,amountPaise:r.refund,purpose:'session_hold_release',createdAt:stamp()});
+      if(r.refund>0) tx.create(ledger(s.seekerId,sessionId,'release'),{uid:s.seekerId,sessionId,amountPaise:r.refund,type:'refund',purpose:'session_hold_release',ref:`session_${sessionId}_release`,createdAt:stamp()});
       if(!prior.exists && r.payout>0) {
         tx.create(pTx,{id:pTx.id,type:'session_earning',sessionId,seekerId:s.seekerId,amountPaise:r.payout,grossPaise:r.payout?r.charged:0,status:'completed',timestamp:stamp()});
         tx.set(db.doc(`providers/${s.providerId}/wallet/summary`),{balance:F.increment(r.payout),totalEarnings:F.increment(r.payout),updatedAt:stamp()},{merge:true});

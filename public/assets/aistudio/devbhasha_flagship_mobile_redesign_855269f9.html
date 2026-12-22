@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Devbhasha — Flagship Mobile Redesign</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,400&family=Tiro+Devanagari+Hindi:ital@0;1&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      --ivory: #FAF7F2;
+      --surface: #FFFDF9;
+      --surface-soft: #F3ECE0;
+      --surface-warm: #EDE2D2;
+      --saffron: #C2410C;
+      --saffron-deep: #9A3412;
+      --saffron-tint: #FDEEE6;
+      --ink: #1C1917;
+      --ink-muted: #57534E;
+      --hairline: #E5DACB;
+      --sage: #1F5D3B;
+      --sage-dot: #2E7D52;
+      --sage-tint: #E8F4ED;
+      --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      background: #E8E0D4;
+      color: var(--ink);
+      font-family: 'Hind', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-display { font-family: 'Lora', Georgia, serif; }
+    .lang-hi .font-display {
+      font-family: 'Tiro Devanagari Hindi', 'Hind', serif;
+      letter-spacing: 0 !important;
+      line-height: 1.3 !important;
+    }
+
+    .phone-shell {
+      width: 100%;
+      max-width: 396px;
+      height: 800px;
+      max-height: 89vh;
+      background: var(--ivory);
+      border-radius: 40px;
+      border: 8px solid #1C1917;
+      box-shadow: 0 28px 70px rgba(28, 25, 23, 0.22), 0 6px 20px rgba(28, 25, 23, 0.12);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    @media (max-width: 440px) {
+      .phone-shell {
+        border-radius: 0;
+        border: none;
+        height: 100vh;
+        max-height: 100vh;
+        box-shadow: none;
+      }
+      body { background: var(--ivory); }
+    }
+
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .tactile {
+      transition: transform 0.2s var(--spring), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .tactile:active { transform: scale(0.96); }
+
+    button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--saffron);
+      outline-offset: 2px;
+    }
+
+    .elevated-card {
+      background: var(--surface);
+      border: 1px solid rgba(229, 218, 203, 0.85);
+      box-shadow: 0 6px 20px rgba(28, 25, 23, 0.05), 0 1px 3px rgba(28, 25, 23, 0.04);
+    }
+
+    .hero-card {
+      background: linear-gradient(155deg, #FFFDF9 0%, #F7EDE0 60%, #F3E4D2 100%);
+      border: 1px solid rgba(226, 206, 184, 0.9);
+      box-shadow: 0 10px 26px rgba(154, 52, 18, 0.08), 0 2px 6px rgba(28, 25, 23, 0.04);
+    }
+
+    .promo-card {
+      background: linear-gradient(135deg, #7C2D12 0%, #B4380A 50%, #D9531E 100%);
+      box-shadow: 0 12px 28px rgba(154, 52, 18, 0.28), 0 2px 6px rgba(28, 25, 23, 0.12);
+    }
+
+    .floating-dock {
+      background: rgba(255, 253, 249, 0.97);
+      border: 1px solid #E5DACB;
+      box-shadow: 0 12px 30px rgba(28, 25, 23, 0.14), 0 2px 6px rgba(28, 25, 23, 0.05);
+    }
+
+    .nav-btn {
+      border-radius: 999px;
+      color: var(--ink-muted);
+      transition: background-color 0.22s ease, color 0.22s ease, padding 0.28s var(--spring), transform 0.18s var(--spring);
+    }
+    .nav-btn:active { transform: scale(0.92); }
+    .nav-btn.active {
+      background: var(--saffron);
+      color: #FFFDF9;
+      padding-left: 16px;
+      padding-right: 16px;
+      box-shadow: 0 6px 14px rgba(194, 65, 12, 0.28);
+    }
+    .nav-btn .nav-label {
+      max-width: 0;
+      opacity: 0;
+      overflow: hidden;
+      margin-left: 0;
+      white-space: nowrap;
+      transition: max-width 0.24s ease, opacity 0.18s ease, margin-left 0.24s ease;
+    }
+    .nav-btn.active .nav-label {
+      max-width: 84px;
+      opacity: 1;
+      margin-left: 6px;
+      font-weight: 600;
+    }
+
+    .sheet-backdrop { transition: opacity 0.22s ease; }
+    .sheet-panel { transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    .sheet-hidden { pointer-events: none; visibility: hidden; }
+    .sheet-hidden .sheet-backdrop { opacity: 0; }
+    .sheet-hidden .sheet-panel { transform: translateY(100%); }
+    .sheet-open { pointer-events: auto; visibility: visible; }
+    .sheet-open .sheet-backdrop { opacity: 1; }
+    .sheet-open .sheet-panel { transform: translateY(0); }
+
+    .toast {
+      position: absolute;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: #1C1917;
+      color: #FAF7F2;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      white-space: nowrap;
+      z-index: 60;
+      box-shadow: 0 10px 24px rgba(28, 25, 23, 0.25);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .drishti-card {
+      background: linear-gradient(155deg, #FFFDF9 0%, #FAF1E6 100%);
+      border-left: 3px solid var(--saffron);
+    }
+
+    .progress-fill {
+      transition: width 0.45s var(--spring);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start py-4 sm:py-6 px-2 sm:px-4">
+
+  <!-- External Preview Controls (Cleanly outside the app viewport) -->
+  <div class="w-full max-w-[396px] mb-3 px-1 flex flex-wrap items-center justify-between gap-2">
+    <span class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#57534E]">Devbhasha · Preview</span>
+    <div class="flex items-center gap-1.5">
+      <button id="toggleOnlineBtn" type="button"
+        class="px-2.5 py-1.5 rounded-full text-[11.5px] font-semibold border border-[#D4C5B2] bg-[#FFFDF9] text-[#1C1917] tactile">
+        State: 2 Online
+      </button>
+      <button id="toggleBannerBtn" type="button"
+        class="px-2.5 py-1.5 rounded-full text-[11.5px] font-semibold border border-[#D4C5B2] bg-[#FFFDF9] text-[#1C1917] tactile">
+        Banner: Offer
+      </button>
+      <button id="toggleLangBtn" type="button"
+        class="px-2.5 py-1.5 rounded-full text-[11.5px] font-semibold border border-[#C2410C] bg-[#FDEEE6] text-[#C2410C] tactile">
+        EN / हिं
+      </button>
+    </div>
+  </div>
+
+  <!-- Phone Frame -->
+  <div id="phoneShell" class="phone-shell" role="application" aria-label="Devbhasha Mobile App Prototype">
+
+    <!-- Status Bar -->
+    <div class="flex items-center justify-between px-6 pt-3 pb-1 text-[11px] font-semibold text-[#1C1917] bg-[#FAF7F2] shrink-0">
+      <span>9:02</span>
+      <div class="flex items-center gap-1.5">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+        <svg width="16" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="17" height="10" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/></svg>
+      </div>
+    </div>
+
+    <!-- ============ TAB 1: HOME ============ -->
+    <div id="view-home" class="flex-1 flex flex-col overflow-hidden">
+      <main class="flex-1 overflow-y-auto hide-scrollbar px-4 pt-2 pb-28 space-y-5">
+
+        <!-- Header -->
+        <header class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p id="hmEyebrow" class="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#C2410C]">Namaste, Deepak</p>
+            <h1 id="hmBrand" class="font-display text-[26px] font-semibold text-[#1C1917] leading-tight tracking-[-0.02em]">Devbhasha</h1>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="walletBtn" type="button" aria-label="Wallet balance"
+              class="min-h-[44px] pl-3 pr-1.5 rounded-full elevated-card flex items-center gap-2 tactile">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+              <span id="walletVal" class="text-[13px] font-bold text-[#1C1917]">₹0</span>
+              <span class="w-7 h-7 rounded-full bg-[#C2410C] text-white flex items-center justify-center">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </span>
+            </button>
+            <button id="profileBtn" type="button" aria-label="Profile"
+              class="w-11 h-11 rounded-full bg-[#FDEEE6] border border-[#E4C2AE] text-[#9A3412] font-display font-bold text-[15px] flex items-center justify-center tactile">
+              D
+            </button>
+          </div>
+        </header>
+
+        <!-- Search Pill -->
+        <div class="relative">
+          <svg class="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#57534E" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="hmSearchInput" type="search" placeholder="Search Sadhaks or life topics..."
+            class="w-full h-12 pl-10 pr-4 rounded-full bg-[#F3ECE0] border border-transparent text-[13.5px] text-[#1C1917] placeholder:text-[#57534E] focus:bg-[#FFFDF9] focus:border-[#C2410C] transition" />
+        </div>
+
+        <!-- Hero Daily Guidance Card (Rich editorial centerpiece with sacred SVG arc) -->
+        <section aria-label="Daily guidance" class="hero-card relative overflow-hidden rounded-[26px] p-4">
+          <svg class="absolute -right-6 -top-6 w-36 h-36 opacity-[0.14] pointer-events-none" viewBox="0 0 120 120" fill="none" stroke="#C2410C" stroke-width="1.2">
+            <circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="38" stroke-dasharray="4 4"/><circle cx="60" cy="60" r="24"/>
+            <path d="M60 8 L60 112 M8 60 L112 60" opacity="0.6"/>
+          </svg>
+          <div class="relative z-10">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span id="hmPanchang" class="text-[11px] font-bold uppercase tracking-[0.08em] text-[#C2410C]">Today · Margashirsha Shukla</span>
+              <button id="hmReadMoreBtn" type="button" class="text-[12px] font-semibold text-[#C2410C] hover:underline">Read full</button>
+            </div>
+            <p id="hmShlokQuote" class="font-display text-[17px] leading-[1.42] text-[#1C1917] font-medium mb-3">
+              "Quiet reflection brings clarity before action."
+            </p>
+            <p id="hmShlokDetail" class="hidden text-[12.5px] leading-[1.55] text-[#57534E] mb-3 bg-[#FFFDF9]/80 rounded-xl p-2.5 border border-[#E5DACB]">
+              Pause for two minutes of steady breath this morning and choose one calm intention before checking messages.
+            </p>
+            <div class="flex items-center gap-2">
+              <button id="hmAskDreamBtn" type="button"
+                class="h-10 px-4 rounded-full bg-[#1C1917] text-[#FAF7F2] text-[12.5px] font-semibold inline-flex items-center gap-1.5 tactile">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <span id="hmAskDreamLabel">Share a Dream</span>
+              </button>
+              <button id="hmDailyUpayBtn" type="button"
+                class="h-10 px-3.5 rounded-full bg-[#FFFDF9] border border-[#E5DACB] text-[#1C1917] text-[12.5px] font-semibold tactile">
+                <span id="hmDailyUpayLabel">Today's Upay</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Verified Sadhaks (Moved UP above banner for trust & instant discovery) -->
+        <section aria-label="Verified Sadhaks">
+          <div class="flex items-end justify-between mb-2.5">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 id="hmSadhakHeading" class="font-display text-[20px] font-semibold text-[#1C1917] leading-tight">Verified Sadhaks</h2>
+                <span id="hmOnlinePill" class="text-[11px] font-semibold text-[#1F5D3B] bg-[#E8F4ED] px-2 py-0.5 rounded-full">2 Online</span>
+              </div>
+              <p id="hmSadhakSub" class="text-[12px] text-[#57534E] mt-0.5">Private 1-on-1 guidance · No fear, no upsell</p>
+            </div>
+            <button id="hmSeeAllBtn" type="button" class="min-h-[36px] px-2 text-[12.5px] font-semibold text-[#C2410C] inline-flex items-center gap-1 tactile">
+              <span id="hmSeeAllLabel">See all</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+          </div>
+          <div id="hmSadhakStrip"></div>
+        </section>
+
+        <!-- Flagship Banner Slot (Layered saffron craft OR clean policy-safe AdMob card) -->
+        <section aria-label="Featured offer or sponsor">
+          <div id="hmBannerSlot"></div>
+        </section>
+
+        <!-- Explore by Life Topic (Scrollable pills — zero Hindi clipping) -->
+        <section aria-label="Explore by life topic">
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 id="hmTopicHeading" class="font-display text-[20px] font-semibold text-[#1C1917]">Explore by Topic</h2>
+            <button id="hmClearTopicBtn" type="button" class="hidden text-[12px] font-semibold text-[#C2410C]">Clear</button>
+          </div>
+          <div id="hmTopicStrip" class="flex items-stretch gap-2.5 overflow-x-auto hide-scrollbar pb-1 -mx-4 px-4"></div>
+          <div id="hmTopicPreview" class="hidden mt-3 rounded-[20px] elevated-card p-3.5"></div>
+        </section>
+
+        <!-- Two Rich Bento Pillars (With live counts) -->
+        <section aria-label="Core pillars" class="grid grid-cols-2 gap-3 pb-2">
+          <button id="hmPillarDreams" type="button" class="text-left rounded-[24px] p-4 elevated-card flex flex-col justify-between min-h-[138px] tactile"
+            style="background: linear-gradient(155deg, #FFFDF9 0%, #FDEEE6 100%);">
+            <div class="flex items-center justify-between">
+              <span class="w-10 h-10 rounded-2xl bg-[#FFFDF9] text-[#C2410C] flex items-center justify-center shadow-sm">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              </span>
+              <span id="hmDreamBadge" class="text-[11px] font-bold text-[#9A3412] bg-[#FFFDF9]/80 px-2 py-0.5 rounded-full">3 new</span>
+            </div>
+            <div>
+              <div id="hmPillarDreamTitle" class="font-display text-[16px] font-semibold text-[#1C1917]">Sapna Vichar</div>
+              <p id="hmPillarDreamSub" class="text-[12px] text-[#57534E] leading-snug mt-0.5">Read Sadhak Drishti on dreams</p>
+            </div>
+          </button>
+
+          <button id="hmPillarRemedies" type="button" class="text-left rounded-[24px] p-4 elevated-card flex flex-col justify-between min-h-[138px] tactile"
+            style="background: linear-gradient(155deg, #FFFDF9 0%, #E8F4ED 100%);">
+            <div class="flex items-center justify-between">
+              <span class="w-10 h-10 rounded-2xl bg-[#FFFDF9] text-[#1F5D3B] flex items-center justify-center shadow-sm">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22c4-3 7-7 7-12a7 7 0 1 0-14 0c0 5 3 9 7 12z"/><path d="M12 14v8"/></svg>
+              </span>
+              <span id="hmRemedyBadge" class="text-[11px] font-bold text-[#1F5D3B] bg-[#FFFDF9]/80 px-2 py-0.5 rounded-full">1 / 4</span>
+            </div>
+            <div>
+              <div id="hmPillarRemedyTitle" class="font-display text-[16px] font-semibold text-[#1C1917]">Saral Upay</div>
+              <p id="hmPillarRemedySub" class="text-[12px] text-[#57534E] leading-snug mt-0.5">2-min calm daily habits</p>
+            </div>
+          </button>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- ============ TAB 2: SADHAKS ============ -->
+    <div id="view-sadhaks" class="hidden flex-1 flex-col overflow-hidden bg-[#FAF7F2]">
+      <header class="px-4 pt-2 pb-3 border-b border-[#E5DACB] shrink-0 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h1 id="sdTitle" class="font-display text-[26px] font-semibold text-[#1C1917] leading-tight">Verified Sadhaks</h1>
+            <p id="sdSub" class="text-[12px] text-[#57534E]">Tap any Sadhak for full profile &amp; session options</p>
+          </div>
+          <span id="sdOnlineBadge" class="shrink-0 text-[11px] font-semibold text-[#1F5D3B] bg-[#E8F4ED] px-2.5 py-1 rounded-full">2 Online</span>
+        </div>
+        <div class="relative">
+          <svg class="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#57534E" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="sdSearchInput" type="search" placeholder="Search name, specialty, or language..."
+            class="w-full h-11 pl-10 pr-4 rounded-full bg-[#F3ECE0] text-[13px] text-[#1C1917] placeholder:text-[#57534E] focus:outline-none focus:bg-[#FFFDF9] focus:ring-1 focus:ring-[#C2410C]" />
+        </div>
+        <div id="sdFilterStrip" class="flex items-center gap-2 overflow-x-auto hide-scrollbar"></div>
+      </header>
+      <div class="flex-1 overflow-y-auto hide-scrollbar px-4 pt-3 pb-28 space-y-3">
+        <div id="sdList" class="space-y-3"></div>
+        <p id="sdNote" class="text-[11px] text-[#57534E] text-center pt-1 pb-2">Sample profiles shown for design preview.</p>
+      </div>
+    </div>
+
+    <!-- ============ TAB 3: DREAMS (SAPNA VICHAR) ============ -->
+    <div id="view-dreams" class="hidden flex-1 flex-col overflow-hidden bg-[#FAF7F2]">
+      <header class="px-4 pt-2 pb-2.5 border-b border-[#E5DACB] shrink-0">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h1 id="drTitle" class="font-display text-[26px] font-semibold text-[#1C1917] leading-tight">Sapna Vichar</h1>
+            <p id="drSub" class="text-[12px] text-[#57534E]">Real seekers · Verified Sadhak Drishti</p>
+          </div>
+          <button id="drSavedBtn" type="button" aria-label="Saved dreams"
+            class="w-11 h-11 rounded-full elevated-card flex items-center justify-center text-[#57534E] tactile">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          </button>
+        </div>
+        <div id="drFilterStrip" class="flex items-center gap-2 overflow-x-auto hide-scrollbar mt-2.5"></div>
+      </header>
+      <div class="flex-1 overflow-y-auto hide-scrollbar px-4 pt-3 pb-40 space-y-3">
+        <div id="drList" class="space-y-3"></div>
+        <p id="drDisclaimer" class="text-[11px] text-[#57534E] text-center py-2">This is spiritual guidance, not medical or legal advice.</p>
+      </div>
+
+      <!-- Extended FAB cleanly spaced above dock -->
+      <button id="drOpenComposerBtn" type="button"
+        class="absolute bottom-[92px] right-4 z-20 h-12 px-5 rounded-[18px] bg-[#C2410C] text-[#FFFDF9] text-[13.5px] font-semibold inline-flex items-center gap-2 tactile"
+        style="box-shadow: 0 10px 24px rgba(194, 65, 12, 0.32);">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+        <span id="drFabLabel">Share Dream</span>
+      </button>
+    </div>
+
+    <!-- ============ TAB 4: REMEDIES (SARAL UPAY) ============ -->
+    <div id="view-remedies" class="hidden flex-1 flex-col overflow-hidden bg-[#FAF7F2]">
+      <header class="px-4 pt-2 pb-3 border-b border-[#E5DACB] shrink-0 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h1 id="rmTitle" class="font-display text-[26px] font-semibold text-[#1C1917] leading-tight">Saral Upay</h1>
+            <p id="rmSub" class="text-[12px] text-[#57534E]">Simple daily habits · Tap any card for steps</p>
+          </div>
+          <span id="rmCountPill" class="shrink-0 text-[11.5px] font-bold text-[#9A3412] bg-[#FDEEE6] px-2.5 py-1 rounded-full">1 / 4 Done</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-[#EDE2D2] overflow-hidden">
+          <div id="rmProgressFill" class="progress-fill h-full rounded-full bg-[#C2410C]" style="width: 25%;"></div>
+        </div>
+        <div id="rmFilterStrip" class="flex items-center gap-2 overflow-x-auto hide-scrollbar"></div>
+      </header>
+      <div class="flex-1 overflow-y-auto hide-scrollbar px-4 pt-3 pb-28 space-y-3">
+        <div id="rmList" class="space-y-3"></div>
+        <p id="rmDisclaimer" class="text-[11px] text-[#57534E] text-center py-2">This is spiritual guidance, not medical or legal advice.</p>
+      </div>
+    </div>
+
+    <!-- ============ FLOATING DOCK NAVIGATION ============ -->
+    <div class="pointer-events-none absolute bottom-0 inset-x-0 h-20 bg-gradient-to-t from-[#FAF7F2] via-[#FAF7F2]/85 to-transparent"></div>
+    <nav aria-label="Primary navigation" class="floating-dock absolute bottom-3.5 inset-x-4 rounded-full p-1.5 flex items-center justify-between z-20">
+      <button type="button" data-tab="home" class="nav-btn active h-12 min-w-[48px] px-3 flex items-center justify-center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+        <span class="nav-label text-[12.5px]" data-nav="home">Home</span>
+      </button>
+      <button type="button" data-tab="sadhaks" class="nav-btn h-12 min-w-[48px] px-3 flex items-center justify-center relative">
+        <span class="relative flex">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="7" r="3.5"/><path d="M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6"/></svg>
+          <span id="navDot" class="w-2 h-2 rounded-full bg-[#2E7D52] border border-[#FFFDF9] absolute -top-0.5 -right-1"></span>
+        </span>
+        <span class="nav-label text-[12.5px]" data-nav="sadhaks">Sadhaks</span>
+      </button>
+      <button type="button" data-tab="dreams" class="nav-btn h-12 min-w-[48px] px-3 flex items-center justify-center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <span class="nav-label text-[12.5px]" data-nav="dreams">Dreams</span>
+      </button>
+      <button type="button" data-tab="remedies" class="nav-btn h-12 min-w-[48px] px-3 flex items-center justify-center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22c4-3 7-7 7-12a7 7 0 1 0-14 0c0 5 3 9 7 12z"/><path d="M12 14v8"/></svg>
+        <span class="nav-label text-[12.5px]" data-nav="remedies">Remedies</span>
+      </button>
+    </nav>
+
+    <!-- ============ UNIVERSAL DETAIL SHEET (Profile / Dream Thread / Remedy Steps / Wallet) ============ -->
+    <div id="detailSheet" class="sheet-hidden absolute inset-0 z-40 flex flex-col justify-end">
+      <div id="detailBackdrop" class="sheet-backdrop absolute inset-0 bg-[#1C1917]/45"></div>
+      <div class="sheet-panel relative bg-[#FFFDF9] rounded-t-[28px] border-t border-[#E5DACB] max-h-[88%] flex flex-col shadow-2xl">
+        <div class="w-10 h-1 rounded-full bg-[#D8CBB9] mx-auto mt-3 mb-1 shrink-0"></div>
+        <div class="flex items-center justify-between px-5 py-2.5 border-b border-[#E5DACB] shrink-0">
+          <h2 id="detailTitle" class="font-display text-[19px] font-semibold text-[#1C1917] truncate">Details</h2>
+          <button id="detailCloseBtn" type="button" aria-label="Close"
+            class="w-11 h-11 -mr-2 rounded-full flex items-center justify-center text-[#57534E] hover:bg-[#F3ECE0] tactile">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+        <div id="detailBody" class="overflow-y-auto hide-scrollbar px-5 py-4 space-y-4"></div>
+      </div>
+    </div>
+
+    <!-- Toast (Always at top — zero collision with dock or FAB) -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script>
+    const state = {
+      lang: 'en',
+      tab: 'home',
+      isOnline: true,
+      bannerMode: 'offer',
+      wallet: 0,
+      shlokOpen: false,
+      search: '',
+      topicId: null,
+      sdFilter: 'all',
+      sdSearch: '',
+      drFilter: 'all',
+      drSavedOnly: false,
+      rmFilter: 'all'
+    };
+
+    const topics = [
+      { id: 'family', en: 'Family', hi: 'परिवार', guideEn: 'Calm listening and one shared evening prayer bring steadiness at home.', guideHi: 'शांत संवाद और संध्या की साझा प्रार्थना घर में स्थिरता लाती है।', icon: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/>' },
+      { id: 'peace', en: 'Peace', hi: 'शांति', guideEn: 'Start with 2 minutes of slow exhalations before deciding what needs your energy today.', guideHi: 'दिन की शुरुआत 2 मिनट गहरी श्वास से करें और शांत मन से प्राथमिकता तय करें।', icon: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>' },
+      { id: 'wealth', en: 'Work', hi: 'कर्म', guideEn: 'Focus on steady effort and clean intention rather than anxious outcomes.', guideHi: 'चिंता की जगह नियमित प्रयास और स्वच्छ संकल्प पर ध्यान दें।', icon: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>' },
+      { id: 'health', en: 'Wellbeing', hi: 'स्वास्थ्य', guideEn: 'Gentle morning sunlight and warm water support a grounded daily rhythm.', guideHi: 'प्रातः सूर्य प्रकाश और गुनगुना जल दैनिक संतुलन में सहायक हैं।', icon: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>' },
+      { id: 'ancestors', en: 'Ancestors', hi: 'पितृ', guideEn: 'Quiet gratitude and offering water at dawn honor family roots with simplicity.', guideHi: 'प्रातः शांत कृतज्ञता और जल अर्पण से पारिवारिक मूल का सम्मान करें।', icon: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/>' }
+    ];
+
+    const sadhaks = [
+      {
+        id: 'sd1', initials: 'RS', nameEn: 'Acharya Ramesh Shastri', nameHi: 'आचार्य रमेश शास्त्री',
+        specEn: 'Sapna Vichar · Vedic Guidance', specHi: 'स्वप्न विचार · वैदिक मार्गदर्शन',
+        langEn: 'Hindi, English', langHi: 'हिंदी, अंग्रेज़ी', expEn: '12 yrs experience', expHi: '12 वर्ष अनुभव',
+        rating: '4.9', sessions: '1,240+', chatRate: 15, callRate: 20, onlineBase: true, tags: ['sapna', 'family'],
+        bioEn: 'Specializes in calm, non-superstitious dream reflection and practical daily routines rooted in traditional Vedic perspective.',
+        bioHi: 'पारंपरिक वैदिक दृष्टि से शांत, भय-मुक्त स्वप्न चिंतन और सरल दैनिक दिनचर्या में विशेषज्ञ।'
+      },
+      {
+        id: 'sd2', initials: 'MG', nameEn: 'Sadhvi Maa Gayatri', nameHi: 'साध्वी माँ गायत्री',
+        specEn: 'Saral Upay · Family Peace', specHi: 'सरल उपाय · पारिवारिक शांति',
+        langEn: 'Hindi', langHi: 'हिंदी', expEn: '9 yrs experience', expHi: '9 वर्ष अनुभव',
+        rating: '4.8', sessions: '860+', chatRate: 12, callRate: 18, onlineBase: true, tags: ['upay', 'family'],
+        bioEn: 'Guides families toward simple, zero-cost sankalp habits and peaceful communication without expensive rituals.',
+        bioHi: 'बिना महंगे अनुष्ठानों के परिवारों को सरल संकल्प और शांत संवाद की दिशा देती हैं।'
+      },
+      {
+        id: 'sd3', initials: 'DS', nameEn: 'Pt. Devendra Shastri', nameHi: 'पं. देवेंद्र शास्त्री',
+        specEn: 'Dream Symbols · Calm Inquiry', specHi: 'स्वप्न प्रतीक · शांत विमर्श',
+        langEn: 'Hindi, Sanskrit', langHi: 'हिंदी, संस्कृत', expEn: '15 yrs experience', expHi: '15 वर्ष अनुभव',
+        rating: '4.9', sessions: '1,510+', chatRate: 18, callRate: 24, onlineBase: false, tags: ['sapna', 'upay'],
+        bioEn: 'Deep study of classical dream symbolism and contemplative clarity for life transitions.',
+        bioHi: 'शास्त्रीय स्वप्न प्रतीकों और जीवन के महत्वपूर्ण निर्णयों में शांत स्पष्टता के अनुभवी।'
+      }
+    ];
+
+    const dreams = [
+      {
+        id: 'd1', author: 'Rohan Sharma', cityEn: 'Jaipur', cityHi: 'जयपुर', timeEn: '2h ago', timeHi: '2 घंटे पहले',
+        tag: 'temple', tagEn: 'Temple', tagHi: 'मंदिर', likes: 18, liked: false, saved: false,
+        textEn: 'I dreamed of walking calmly inside an old stone temple at sunrise while distant bells echoed softly. I woke up feeling strangely peaceful.',
+        textHi: 'मैंने सपने में सूर्योदय के समय एक शांत पत्थर के मंदिर में प्रवेश किया जहाँ दूर से घंटियों की ध्वनि आ रही थी। उठने पर मन बहुत हल्का लगा।',
+        sadhakId: 'sd1',
+        drishtiEn: 'Temple bells at dawn often reflect inner readiness for steadiness. Keep your morning unhurried for the next three days and notice what brings you quiet focus.',
+        drishtiHi: 'प्रातःकाल मंदिर की ध्वनि मन की स्थिरता और नई शुरुआत की तत्परता का संकेत मानी जाती है। अगले तीन दिन सुबह बिना हड़बड़ी के एक शांत संकल्प के साथ बिताएँ।',
+        replies: [
+          { by: 'Anjali Verma', textEn: 'Had a similar temple dream last month—morning meditation really helped.' }
+        ]
+      },
+      {
+        id: 'd2', author: 'Priya Nair', cityEn: 'Lucknow', cityHi: 'लखनऊ', timeEn: '5h ago', timeHi: '5 घंटे पहले',
+        tag: 'water', tagEn: 'River', tagHi: 'नदी', likes: 12, liked: true, saved: true,
+        textEn: 'I saw a clear flowing river beside a village ghat. I sat quietly on the steps watching small lamps float past without fear.',
+        textHi: 'सपने में एक स्वच्छ बहती नदी और शांत घाट दिखा। मैं सीढ़ियों पर बैठकर बहते दीपों को देख रही थी, मन में कोई भय नहीं था।',
+        sadhakId: 'sd2',
+        drishtiEn: 'Calm clear water symbolizes emotional clearing. It suggests you are releasing old worries naturally—trust simple routines this week.',
+        drishtiHi: 'स्वच्छ शांत जल भावनात्मक स्पष्टता का प्रतीक है। यह दर्शाता है कि पुरानी चिंताएँ स्वाभाविक रूप से शांत हो रही हैं।',
+        replies: []
+      },
+      {
+        id: 'd3', author: 'Vikram Joshi', cityEn: 'New Delhi', cityHi: 'नई दिल्ली', timeEn: 'Yesterday', timeHi: 'कल',
+        tag: 'ancestors', tagEn: 'Ancestors', tagHi: 'पितृ', likes: 24, liked: false, saved: false,
+        textEn: 'My late grandfather smiled quietly from a sunlit courtyard and handed me a copper glass of water.',
+        textHi: 'मेरे स्वर्गीय दादाजी धूप भरे आँगन में मुस्कुराते हुए खड़े थे और उन्होंने मुझे ताँबे के लोटे में जल दिया।',
+        sadhakId: 'sd3',
+        drishtiEn: 'A smiling elder offering water is a deeply comforting memory image of gratitude and family grounding. Offer quiet remembrance this morning with zero fear.',
+        drishtiHi: 'मुस्कुराते हुए पूर्वज द्वारा जल देना कृतज्ञता और पारिवारिक संबल की शांत स्मृति है। आज प्रातः श्रद्धापूर्वक स्मरण करें, किसी भय की आवश्यकता नहीं।',
+        replies: []
+      }
+    ];
+
+    const remedies = [
+      {
+        id: 'r1', cat: 'morning', durEn: '2 min', durHi: '2 मिनट', done: true,
+        titleEn: 'Morning Deep Breath & Gratitude', titleHi: 'प्रातः शांत श्वास और कृतज्ञता',
+        subEn: 'Ground your mind before touching the phone', subHi: 'फ़ोन देखने से पहले मन को स्थिर करें',
+        whyEn: 'Helps lower morning rush and sets a calm emotional anchor for the entire day.',
+        whyHi: 'सुबह की हड़बड़ी कम करता है और पूरे दिन के लिए शांत मानसिक आधार बनाता है।',
+        stepsEn: ['Sit upright near natural light.', 'Take 5 slow breaths (4 sec in, 6 sec out).', 'Mentally express gratitude for one person or blessing.'],
+        stepsHi: ['प्राकृतिक प्रकाश के पास सीधे बैठें।', '5 धीमी गहरी श्वास लें (4 सेकंड भीतर, 6 सेकंड बाहर)।', 'मन ही मन किसी एक व्यक्ति या कृपा के लिए आभार मानें।']
+      },
+      {
+        id: 'r2', cat: 'morning', durEn: '1 min', durHi: '1 मिनट', done: false,
+        titleEn: 'Copper Cup Warm Water', titleHi: 'ताँबे के पात्र का जल',
+        subEn: 'Simple hydration aligned with morning stillness', subHi: 'शांत प्रातः शुरुआत के लिए सरल नियम',
+        whyEn: 'Pairs a healthy hydration cue with mindful awareness right after waking.',
+        whyHi: 'जागने के तुरंत बाद सचेत और स्वस्थ शुरुआत में सहायक।',
+        stepsEn: ['Drink one glass of room-temp or warm water slowly.', 'Avoid scrolling while finishing the glass.'],
+        stepsHi: ['एक गिलास गुनगुना या सामान्य जल धीरे-धीरे पिएँ।', 'जल पीते समय मोबाइल स्क्रीन से दूर रहें।']
+      },
+      {
+        id: 'r3', cat: 'evening', durEn: '3 min', durHi: '3 मिनट', done: false,
+        titleEn: 'Evening Diya & Quiet Silence', titleHi: 'संध्या दीप और 2 मिनट मौन',
+        subEn: 'Transition softly from work to family rest', subHi: 'काम से पारिवारिक विश्राम की ओर शांत संक्रमण',
+        whyEn: 'Creates a clear sensory boundary at sunset so work worries stay outside rest time.',
+        whyHi: 'सूर्यास्त पर शांत वातावरण बनाकर दिन की थकान और चिंताओं को विराम देता है।',
+        stepsEn: ['Light a small diya or lamp in a calm corner.', 'Sit quietly for 2 minutes without speaking.', 'Let go of one unfinished worry until tomorrow.'],
+        stepsHi: ['घर के शांत कोने में एक छोटा दीपक प्रज्वलित करें।', '2 मिनट बिना बोले शांति से बैठें।', 'किसी एक अधूरी चिंता को कल पर छोड़ दें।']
+      },
+      {
+        id: 'r4', cat: 'family', durEn: '5 min', durHi: '5 मिनट', done: false,
+        titleEn: 'Phone-Free Evening Conversation', titleHi: 'बिना फ़ोन के संध्या संवाद',
+        subEn: 'Listen without interrupting one family member', subHi: 'परिवार के एक सदस्य की बात शांत मन से सुनें',
+        whyEn: 'Builds trust and warmth at home more effectively than any complex ritual.',
+        whyHi: 'घर में विश्वास और अपनापन बढ़ाने का सबसे सरल और सच्चा उपाय।',
+        stepsEn: ['Keep phones face-down for 5 minutes.', 'Ask how their day truly felt.', 'Listen fully before giving advice.'],
+        stepsHi: ['5 मिनट के लिए फ़ोन अलग रखें।', 'पूछें कि आज उनका दिन कैसा महसूस हुआ।', 'सलाह देने से पहले पूरी बात शांत मन से सुनें।']
+      }
+    ];
+
+    const L = () => state.lang === 'hi';
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function openSheet(title, htmlContent) {
+      document.getElementById('detailTitle').textContent = title;
+      document.getElementById('detailBody').innerHTML = htmlContent;
+      const sh = document.getElementById('detailSheet');
+      sh.classList.remove('sheet-hidden');
+      sh.classList.add('sheet-open');
+    }
+    function closeSheet() {
+      const sh = document.getElementById('detailSheet');
+      sh.classList.remove('sheet-open');
+      sh.classList.add('sheet-hidden');
+    }
+    document.getElementById('detailCloseBtn').addEventListener('click', closeSheet);
+    document.getElementById('detailBackdrop').addEventListener('click', closeSheet);
+
+    function getEffectiveSadhaks() {
+      return sadhaks.map(s => ({ ...s, online: state.isOnline ? s.onlineBase : false }));
+    }
+
+    function switchTab(tab) {
+      state.tab = tab;
+      ['home', 'sadhaks', 'dreams', 'remedies'].forEach(t => {
+        const el = document.getElementById(`view-${t}`);
+        el.classList.toggle('hidden', t !== tab);
+        el.classList.toggle('flex', t === tab);
+      });
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      renderAll();
+    }
+
+    function openWalletSheet() {
+      const hi = L();
+      openSheet(hi ? 'देवभाषा वॉलेट' : 'Devbhasha Wallet', `
+        <div class="rounded-[24px] p-5 promo-card text-[#FFFDF9] relative overflow-hidden">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#FDEEE6]">${hi ? 'उपलब्ध बैलेंस' : 'Available Balance'}</p>
+          <p class="font-display text-[32px] font-semibold mt-1">₹${state.wallet}</p>
+          <p class="text-[12px] text-[#FDEEE6] mt-1">${hi ? 'पहले ₹199+ रिचार्ज पर ₹100 कैशबैक' : '₹100 cashback on first ₹199+ recharge'}</p>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          ${[199, 299, 499].map(amt => `
+            <button type="button" data-add-amt="${amt}" class="h-11 rounded-2xl elevated-card text-[13.5px] font-bold text-[#1C1917] tactile">+ ₹${amt}</button>
+          `).join('')}
+        </div>
+        <p class="text-[11.5px] text-[#57534E] text-center">${hi ? 'यह सुरक्षित डेमो वॉलेट प्रीव्यू है। वास्तविक भुगतान नहीं होगा।' : 'Safe preview wallet — no real payment is charged.'}</p>
+      `);
+      document.querySelectorAll('[data-add-amt]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const amt = parseInt(btn.dataset.addAmt, 10);
+          const bonus = state.wallet === 0 && amt >= 199 ? 100 : 0;
+          state.wallet += amt + bonus;
+          closeSheet();
+          renderHome();
+          showToast(bonus ? (hi ? `₹${amt} + ₹${bonus} कैशबैक जुड़ा` : `Added ₹${amt} + ₹${bonus} cashback`) : `Added ₹${amt}`);
+        });
+      });
+    }
+
+    function openSadhakDetail(sadhakId, focusMode) {
+      const hi = L();
+      const s = getEffectiveSadhaks().find(x => x.id === sadhakId) || getEffectiveSadhaks()[0];
+      const name = hi ? s.nameHi : s.nameEn;
+      const spec = hi ? s.specHi : s.specEn;
+      const bio = hi ? s.bioHi : s.bioEn;
+      const langs = hi ? s.langHi : s.langEn;
+      const exp = hi ? s.expHi : s.expEn;
+
+      openSheet(hi ? 'साधक प्रोफ़ाइल' : 'Sadhak Profile', `
+        <div class="flex items-center gap-3.5">
+          <div class="relative w-16 h-16 rounded-full bg-[#FDEEE6] border-2 border-[#E4C2AE] text-[#9A3412] font-display font-bold text-[20px] flex items-center justify-center shrink-0">
+            ${s.initials}
+            ${s.online ? '<span class="w-4 h-4 rounded-full bg-[#2E7D52] border-2 border-[#FFFDF9] absolute bottom-0 right-0"></span>' : ''}
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h3 class="font-display text-[19px] font-semibold text-[#1C1917] leading-tight truncate">${name}</h3>
+            </div>
+            <p class="text-[12.5px] text-[#57534E]">${spec}</p>
+            <span class="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[#1F5D3B] bg-[#E8F4ED] px-2 py-0.5 rounded-full">
+              ${s.online ? (hi ? 'अभी ऑनलाइन' : 'Online now') : (hi ? 'सत्र में व्यस्त' : 'In session')} · ${s.rating} ★
+            </span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="rounded-2xl bg-[#F3ECE0] p-2.5"><div class="text-[13px] font-bold text-[#1C1917]">${s.sessions}</div><div class="text-[10.5px] text-[#57534E]">${hi ? 'सत्र' : 'Sessions'}</div></div>
+          <div class="rounded-2xl bg-[#F3ECE0] p-2.5"><div class="text-[13px] font-bold text-[#1C1917]">${exp.split(' ')[0]} ${hi ? 'वर्ष' : 'yrs'}</div><div class="text-[10.5px] text-[#57534E]">${hi ? 'अनुभव' : 'Exp.'}</div></div>
+          <div class="rounded-2xl bg-[#F3ECE0] p-2.5"><div class="text-[13px] font-bold text-[#1C1917]">KYC</div><div class="text-[10.5px] text-[#1F5D3B] font-semibold">${hi ? 'सत्यापित' : 'Verified'}</div></div>
+        </div>
+
+        <p class="text-[13.5px] leading-relaxed text-[#1C1917]">${bio}</p>
+        <p class="text-[12px] text-[#57534E] bg-[#F3ECE0] rounded-xl px-3 py-2">${hi ? 'भाषाएँ:' : 'Languages:'} <strong class="text-[#1C1917]">${langs}</strong> · ${hi ? 'न भय, न अनावश्यक खर्च।' : 'No fear, no upsell guarantee.'}</p>
+
+        <div class="rounded-2xl border border-[#E5DACB] px-3.5 py-2.5 flex items-center justify-between">
+          <span class="text-[12.5px] text-[#57534E]">${hi ? 'आपका वॉलेट बैलेंस' : 'Your wallet balance'}</span>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-[#1C1917]">₹${state.wallet}</span>
+            ${state.wallet < 100 ? `<button type="button" id="sdQuickTopupBtn" class="text-[12px] font-semibold text-[#C2410C] underline">${hi ? 'जोड़ें' : 'Add'}</button>` : ''}
+          </div>
+        </div>
+
+        ${s.online ? `
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" id="sdStartChatBtn" class="h-12 rounded-full bg-[#C2410C] text-[#FFFDF9] text-[13.5px] font-semibold tactile">${hi ? 'चैट' : 'Chat'} · ₹${s.chatRate}/m</button>
+            <button type="button" id="sdStartCallBtn" class="h-12 rounded-full bg-[#1C1917] text-[#FAF7F2] text-[13.5px] font-semibold tactile">${hi ? 'कॉल' : 'Call'} · ₹${s.callRate}/m</button>
+          </div>
+        ` : `
+          <button type="button" id="sdBookSlotBtn" class="w-full h-12 rounded-full bg-[#C2410C] text-[#FFFDF9] text-[14px] font-semibold tactile">${hi ? 'अगला उपलब्ध समय बुक करें' : 'Book Next Available Slot'}</button>
+        `}
+      `);
+
+      const topup = document.getElementById('sdQuickTopupBtn');
+      if (topup) topup.addEventListener('click', openWalletSheet);
+      const chatBtn = document.getElementById('sdStartChatBtn');
+      if (chatBtn) chatBtn.addEventListener('click', () => {
+        if (state.wallet === 0) return openWalletSheet();
+        closeSheet();
+        showToast(hi ? 'निजी चैट जुड़ रही है' : 'Connecting private chat');
+      });
+      const callBtn = document.getElementById('sdStartCallBtn');
+      if (callBtn) callBtn.addEventListener('click', () => {
+        if (state.wallet === 0) return openWalletSheet();
+        closeSheet();
+        showToast(hi ? 'निजी वॉइस कॉल जुड़ रही है' : 'Connecting private voice call');
+      });
+      const bookBtn = document.getElementById('sdBookSlotBtn');
+      if (bookBtn) bookBtn.addEventListener('click', () => {
+        closeSheet();
+        showToast(hi ? 'समय अनुरोध भेज दिया गया' : 'Slot request confirmed');
+      });
+    }
+
+    function openDreamDetail(dreamId) {
+      const hi = L();
+      const d = dreams.find(x => x.id === dreamId);
+      if (!d) return;
+      const s = sadhaks.find(x => x.id === d.sadhakId) || sadhaks[0];
+
+      openSheet(hi ? 'स्वप्न विवरण और दृष्टि' : 'Dream Thread & Drishti', `
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-[14px] font-semibold text-[#1C1917]">${d.author}</p>
+            <p class="text-[11.5px] text-[#57534E]">${hi ? d.cityHi : d.cityEn} · ${hi ? d.timeHi : d.timeEn}</p>
+          </div>
+          <span class="text-[11px] font-semibold text-[#9A3412] bg-[#FDEEE6] px-2.5 py-0.5 rounded-full">${hi ? d.tagHi : d.tagEn}</span>
+        </div>
+        <p class="text-[14px] leading-[1.6] text-[#1C1917]">${hi ? d.textHi : d.textEn}</p>
+
+        <div class="drishti-card rounded-2xl p-3.5 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-[0.06em] text-[#C2410C]">${hi ? 'सत्यापित साधक दृष्टि' : 'Verified Sadhak Drishti'}</span>
+            <span class="text-[11px] font-semibold text-[#1F5D3B]">${hi ? s.nameHi : s.nameEn}</span>
+          </div>
+          <p class="text-[13.5px] leading-[1.55] text-[#1C1917]">${hi ? d.drishtiHi : d.drishtiEn}</p>
+          <button type="button" id="drOpenSadhakBtn" class="pt-1 text-[12.5px] font-semibold text-[#C2410C] hover:underline">
+            ${hi ? '1:1 पूछा में विस्तार से पूछें →' : 'Ask deeper in 1:1 Poocha →'}
+          </button>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-[12px] font-bold uppercase tracking-[0.06em] text-[#57534E]">${hi ? 'समुदाय संवाद' : 'Community Replies'} (${d.replies.length})</p>
+          <div id="drRepliesBox" class="space-y-2">
+            ${d.replies.length ? d.replies.map(r => `<div class="rounded-xl bg-[#F3ECE0] px-3 py-2 text-[12.5px]"><strong class="text-[#1C1917]">${r.by}:</strong> <span class="text-[#1C1917]">${r.textEn}</span></div>`).join('') : `<p class="text-[12px] text-[#57534E]">${hi ? 'अपना शांत विचार साझा करने वाले पहले साधक बनें।' : 'Be the first to share a calm reflection.'}</p>`}
+          </div>
+          <div class="flex items-center gap-2 pt-1">
+            <input id="drReplyInput" type="text" placeholder="${hi ? 'अपना विचार लिखें...' : 'Write a calm reply...'}" class="flex-1 h-11 px-3.5 rounded-full bg-[#F3ECE0] text-[13px] text-[#1C1917] placeholder:text-[#57534E] focus:outline-none focus:bg-[#FFFDF9] focus:ring-1 focus:ring-[#C2410C]" />
+            <button id="drReplySendBtn" type="button" class="h-11 px-4 rounded-full bg-[#1C1917] text-[#FAF7F2] text-[12.5px] font-semibold tactile">${hi ? 'भेजें' : 'Send'}</button>
+          </div>
+        </div>
+      `);
+
+      document.getElementById('drOpenSadhakBtn').addEventListener('click', () => {
+        openSadhakDetail(s.id, 'chat');
+      });
+      document.getElementById('drReplySendBtn').addEventListener('click', () => {
+        const val = document.getElementById('drReplyInput').value.trim();
+        if (!val) return;
+        d.replies.push({ by: 'Deepak Udiniya', textEn: val });
+        openDreamDetail(d.id);
+        renderDreams();
+        showToast(hi ? 'उत्तर जोड़ा गया' : 'Reply posted');
+      });
+    }
+
+    function openDreamComposer() {
+      const hi = L();
+      openSheet(hi ? 'अपना स्वप्न साझा करें' : 'Share Your Dream', `
+        <div class="flex items-center justify-between bg-[#F3ECE0] rounded-2xl px-3.5 py-2.5">
+          <div>
+            <p class="text-[13px] font-semibold text-[#1C1917]">Deepak Udiniya</p>
+            <p class="text-[11px] text-[#57534E]">${hi ? 'नई दिल्ली · वास्तविक पहचान' : 'New Delhi · Real named seeker'}</p>
+          </div>
+          <span class="text-[11px] font-semibold text-[#1F5D3B] bg-[#E8F4ED] px-2 py-0.5 rounded-full">${hi ? 'सत्यापित' : 'Verified'}</span>
+        </div>
+        <textarea id="dcText" rows="4" maxlength="450" placeholder="${hi ? 'आपने सपने में क्या देखा और कैसा महसूस हुआ...' : 'Describe what you saw and how it felt...'}"
+          class="w-full rounded-2xl bg-[#FAF7F2] border border-[#E5DACB] p-3.5 text-[13.5px] text-[#1C1917] placeholder:text-[#57534E] focus:outline-none focus:border-[#C2410C] resize-none"></textarea>
+        <p class="text-[11.5px] text-[#57534E]">${hi ? 'सार्वजनिक पोस्ट · साधक दृष्टि प्रायः 24 घंटे में मिलती है।' : 'Public post · Verified Sadhak reply usually within 24 hours.'}</p>
+        <button id="dcSubmitBtn" type="button" class="w-full h-12 rounded-full bg-[#C2410C] text-[#FFFDF9] text-[14px] font-semibold tactile">${hi ? 'साधक दृष्टि के लिए पोस्ट करें' : 'Post for Sadhak Drishti'}</button>
+        <button id="dcPrivBtn" type="button" class="w-full h-10 rounded-full text-[12.5px] font-semibold text-[#C2410C] hover:bg-[#FDEEE6]">${hi ? 'निजता चाहिए? 1:1 पूछा में पूछें →' : 'Prefer privacy? Ask in 1:1 Poocha →'}</button>
+      `);
+      document.getElementById('dcSubmitBtn').addEventListener('click', () => {
+        const txt = document.getElementById('dcText').value.trim();
+        if (txt.length < 10) return showToast(hi ? 'कृपया थोड़ा विस्तार से लिखें' : 'Please write at least 10 characters');
+        dreams.unshift({
+          id: 'd-' + Date.now(), author: 'Deepak Udiniya', cityEn: 'New Delhi', cityHi: 'नई दिल्ली',
+          timeEn: 'Just now', timeHi: 'अभी-अभी', tag: 'temple', tagEn: 'Reflection', tagHi: 'चिंतन',
+          likes: 0, liked: false, saved: false, textEn: txt, textHi: txt, sadhakId: 'sd1',
+          drishtiEn: 'Awaiting Verified Sadhak Drishti. You usually receive a calm response within 24 hours.',
+          drishtiHi: 'सत्यापित साधक दृष्टि की प्रतीक्षा है। प्रायः 24 घंटे में शांत उत्तर प्राप्त होता है।',
+          replies: []
+        });
+        closeSheet();
+        renderDreams();
+        renderHome();
+        showToast(hi ? 'स्वप्न साझा हो गया' : 'Dream posted');
+      });
+      document.getElementById('dcPrivBtn').addEventListener('click', () => {
+        switchTab('sadhaks');
+        openSadhakDetail('sd1', 'chat');
+      });
+    }
+
+    function openRemedyDetail(remedyId) {
+      const hi = L();
+      const r = remedies.find(x => x.id === remedyId);
+      if (!r) return;
+      const steps = hi ? r.stepsHi : r.stepsEn;
+
+      openSheet(hi ? 'सरल उपाय विधि' : 'Saral Upay Steps', `
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] font-bold uppercase text-[#1F5D3B] bg-[#E8F4ED] px-2.5 py-0.5 rounded-full">${hi ? r.durHi : r.durEn}</span>
+          <span class="text-[11px] font-semibold text-[#57534E]">${r.done ? (hi ? 'आज पूर्ण' : 'Completed today') : (hi ? 'आज बाकी' : 'Pending today')}</span>
+        </div>
+        <h3 class="font-display text-[20px] font-semibold text-[#1C1917] leading-snug">${hi ? r.titleHi : r.titleEn}</h3>
+        <p class="text-[13px] text-[#57534E] leading-relaxed">${hi ? r.whyHi : r.whyEn}</p>
+        <div class="space-y-2.5">
+          ${steps.map((st, idx) => `
+            <div class="flex items-start gap-3 bg-[#F3ECE0] rounded-2xl p-3">
+              <span class="w-6 h-6 rounded-full bg-[#C2410C] text-[#FFFDF9] text-[12px] font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+              <p class="text-[13.5px] text-[#1C1917] leading-snug">${st}</p>
+            </div>
+          `).join('')}
+        </div>
+        <button id="rmToggleDoneBtn" type="button" class="w-full h-12 rounded-full ${r.done ? 'bg-[#E8F4ED] text-[#1F5D3B]' : 'bg-[#C2410C] text-[#FFFDF9]'} text-[14px] font-semibold tactile">
+          ${r.done ? (hi ? 'पूर्ण चिह्नित है (हटाएँ)' : 'Marked Done (Undo)') : (hi ? 'आज पूर्ण चिह्नित करें' : 'Mark as Done Today')}
+        </button>
+      `);
+      document.getElementById('rmToggleDoneBtn').addEventListener('click', () => {
+        r.done = !r.done;
+        closeSheet();
+        renderRemedies();
+        renderHome();
+        showToast(r.done ? (hi ? 'बहुत सुंदर, आज का अभ्यास पूर्ण' : 'Marked done for today') : (hi ? 'अपडेट हो गया' : 'Updated'));
+      });
+    }
+
+    function renderHome() {
+      const hi = L();
+      document.getElementById('phoneShell').classList.toggle('lang-hi', hi);
+      document.getElementById('walletVal').textContent = `₹${state.wallet}`;
+      document.getElementById('hmEyebrow').textContent = hi ? 'नमस्ते, दीपक' : 'Namaste, Deepak';
+      document.getElementById('hmBrand').textContent = hi ? 'देवभाषा' : 'Devbhasha';
+      document.getElementById('hmSearchInput').placeholder = hi ? 'साधक या जीवन विषय खोजें...' : 'Search Sadhaks or life topics...';
+      document.getElementById('hmPanchang').textContent = hi ? 'आज · मार्गशीर्ष शुक्ल' : 'Today · Margashirsha Shukla';
+      document.getElementById('hmShlokQuote').textContent = hi ? '"शांत चिंतन से कर्म में स्पष्टता आती है।"' : '"Quiet reflection brings clarity before action."';
+      document.getElementById('hmShlokDetail').textContent = hi ? 'आज सुबह 2 मिनट धीमी श्वास लें और फ़ोन देखने से पहले एक शांत संकल्प तय करें।' : 'Pause for two minutes of steady breath this morning and choose one calm intention before checking messages.';
+      document.getElementById('hmShlokDetail').classList.toggle('hidden', !state.shlokOpen);
+      document.getElementById('hmReadMoreBtn').textContent = state.shlokOpen ? (hi ? 'कम' : 'Less') : (hi ? 'पूरा पढ़ें' : 'Read full');
+      document.getElementById('hmAskDreamLabel').textContent = hi ? 'स्वप्न साझा करें' : 'Share a Dream';
+      document.getElementById('hmDailyUpayLabel').textContent = hi ? 'आज का उपाय' : "Today's Upay";
+
+      const list = getEffectiveSadhaks();
+      const online = list.filter(s => s.online);
+      document.getElementById('navDot').classList.toggle('hidden', online.length === 0);
+      document.getElementById('toggleOnlineBtn').textContent = `State: ${online.length} Online`;
+      document.getElementById('toggleBannerBtn').textContent = state.bannerMode === 'offer' ? 'Banner: Offer' : 'Banner: Ad';
+
+      document.getElementById('hmSadhakHeading').textContent = hi ? 'सत्यापित साधक' : 'Verified Sadhaks';
+      document.getElementById('hmSadhakSub').textContent = hi ? 'निजी 1-on-1 मार्गदर्शन · न भय, न अनावश्यक खर्च' : 'Private 1-on-1 guidance · No fear, no upsell';
+      document.getElementById('hmSeeAllLabel').textContent = hi ? 'सभी देखें' : 'See all';
+      const pill = document.getElementById('hmOnlinePill');
+      if (online.length > 0) {
+        pill.textContent = `${online.length} ${hi ? 'ऑनलाइन' : 'Online'}`;
+        pill.className = 'text-[11px] font-semibold text-[#1F5D3B] bg-[#E8F4ED] px-2 py-0.5 rounded-full';
+      } else {
+        pill.textContent = hi ? 'सत्र में व्यस्त' : 'In session';
+        pill.className = 'text-[11px] font-semibold text-[#57534E] bg-[#EDE2D2] px-2 py-0.5 rounded-full';
+      }
+
+      const strip = document.getElementById('hmSadhakStrip');
+      if (online.length > 0) {
+        strip.innerHTML = `<div class="flex gap-3 overflow-x-auto hide-scrollbar pb-1 -mx-4 px-4">${online.map(s => `
+          <article data-hm-sadhak="${s.id}" class="shrink-0 w-[240px] rounded-[22px] elevated-card p-3.5 cursor-pointer tactile">
+            <div class="flex items-center gap-2.5 mb-2.5">
+              <div class="relative w-11 h-11 rounded-full bg-[#FDEEE6] border border-[#E4C2AE] text-[#9A3412] font-display font-bold text-[14px] flex items-center justify-center shrink-0">
+                ${s.initials}<span class="w-3 h-3 rounded-full bg-[#2E7D52] border-2 border-[#FFFDF9] absolute bottom-0 right-0"></span>
+              </div>
+              <div class="min-w-0">
+                <p class="text-[13.5px] font-semibold text-[#1C1917] truncate">${hi ? s.nameHi : s.nameEn}</p>
+                <p class="text-[11.5px] text-[#57534E] truncate">${hi ? s.specHi : s.specEn}</p>
+              </div>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-[12px] font-semibold text-[#1C1917]">₹${s.chatRate}/min · ${s.rating} ★</span>
+              <span class="h-8 px-3 rounded-full bg-[#C2410C] text-[#FFFDF9] text-[11.5px] font-semibold inline-flex items-center">${hi ? 'चैट करें' : 'Chat'}</span>
+            </div>
+          </article>
+        `).join('')}</div>`;
+      } else {
+        strip.innerHTML = `<div class="rounded-[22px] elevated-card px-4 py-3.5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-[13.5px] font-semibold text-[#1C1917]">${hi ? 'सभी साधक अभी सत्र में व्यस्त हैं' : 'All Sadhaks are in sessions'}</p>
+            <p class="text-[12px] text-[#57534E]">${hi ? 'बाद के लिए समय बुक करें।' : 'Browse profiles or reserve a slot.'}</p>
+          </div>
+          <button id="hmBrowseOfflineBtn" type="button" class="shrink-0 h-9 px-3.5 rounded-full bg-[#FDEEE6] text-[#C2410C] text-[12px] font-semibold tactile">${hi ? 'सूची' : 'Browse'}</button>
+        </div>`;
+        document.getElementById('hmBrowseOfflineBtn').addEventListener('click', () => switchTab('sadhaks'));
+      }
+      strip.querySelectorAll('[data-hm-sadhak]').forEach(el => {
+        el.addEventListener('click', () => openSadhakDetail(el.dataset.hmSadhak));
+      });
+
+      // Flagship Banner
+      const bannerEl = document.getElementById('hmBannerSlot');
+      if (state.bannerMode === 'offer') {
+        bannerEl.innerHTML = `
+          <div class="promo-card relative overflow-hidden rounded-[26px] p-4 text-[#FFFDF9] flex items-center justify-between gap-3">
+            <svg class="absolute -right-8 -bottom-10 w-40 h-40 opacity-[0.16] pointer-events-none" viewBox="0 0 120 120" fill="none" stroke="#FFFDF9" stroke-width="1.5">
+              <circle cx="60" cy="60" r="50"/><circle cx="60" cy="60" r="36"/><circle cx="60" cy="60" r="22" stroke-dasharray="3 3"/>
+            </svg>
+            <div class="relative z-10 min-w-0">
+              <span class="inline-block text-[10px] font-bold uppercase tracking-[0.08em] px-2 py-0.5 rounded-full bg-[#FFFDF9]/20 mb-1.5">${hi ? 'प्रथम रिचार्ज ऑफ़र' : 'First Recharge Offer'}</span>
+              <div class="font-display text-[21px] font-semibold leading-tight">${hi ? '₹100 कैशबैक पाएं' : '₹100 Cashback'}</div>
+              <p class="text-[11.5px] text-[#FDEEE6] mt-0.5">${hi ? 'न्यूनतम रिचार्ज ₹199 · पहले सत्र पर मान्य' : 'Min. recharge ₹199 · Valid on first session'}</p>
+            </div>
+            <button id="hmBannerBtn" type="button" class="relative z-10 shrink-0 h-10 px-4 rounded-full bg-[#FFFDF9] text-[#9A3412] text-[12.5px] font-bold shadow-md tactile">${hi ? 'रिचार्ज' : 'Claim'}</button>
+          </div>`;
+        document.getElementById('hmBannerBtn').addEventListener('click', openWalletSheet);
+      } else {
+        bannerEl.innerHTML = `
+          <div class="rounded-[20px] bg-[#FFFFFF] border border-[#E5DACB] px-4 py-3 h-[100px] flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 mb-0.5">
+                <span class="text-[10.5px] font-bold uppercase px-1.5 rounded bg-[#F3ECE0] text-[#57534E] border border-[#E5DACB]">Ad</span>
+                <span class="text-[11px] text-[#57534E] truncate">Partner · AdMob Native</span>
+              </div>
+              <div class="text-[13.5px] font-semibold text-[#1C1917] truncate">${hi ? 'हाथ से बने पीतल दीये व धूप' : 'Handcrafted Brass Diya & Dhoop'}</div>
+              <div class="text-[11.5px] text-[#57534E] truncate">${hi ? 'प्रातः आरती सामग्री, भारत भर में डिलीवरी।' : 'Calm morning essentials across India.'}</div>
+            </div>
+            <div class="flex flex-col items-end justify-between h-full shrink-0">
+              <span title="AdChoices" class="w-5 h-5 rounded-full bg-[#F3ECE0] text-[#57534E] text-[10px] font-bold flex items-center justify-center">i</span>
+              <button id="hmBannerBtn" type="button" class="h-8 px-3.5 rounded-full border border-[#D4C5B2] text-[#1C1917] text-[12px] font-semibold tactile">${hi ? 'देखें' : 'Visit'}</button>
+            </div>
+          </div>`;
+        document.getElementById('hmBannerBtn').addEventListener('click', () => showToast(hi ? 'बाहरी विज्ञापन लिंक' : 'Opening sponsored partner'));
+      }
+
+      // Topics
+      document.getElementById('hmTopicHeading').textContent = hi ? 'विषय के अनुसार देखें' : 'Explore by Topic';
+      const q = state.search.trim().toLowerCase();
+      const filteredTopics = topics.filter(t => !q || t.en.toLowerCase().includes(q) || t.hi.includes(q));
+      const tStrip = document.getElementById('hmTopicStrip');
+      tStrip.innerHTML = filteredTopics.length ? filteredTopics.map(t => {
+        const active = state.topicId === t.id;
+        return `<button type="button" data-topic="${t.id}" class="shrink-0 min-w-[88px] h-11 px-3.5 rounded-full border text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 tactile ${active ? 'bg-[#C2410C] border-[#C2410C] text-[#FFFDF9]' : 'bg-[#FFFDF9] border-[#E5DACB] text-[#1C1917]'}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${t.icon}</svg>
+          <span>${hi ? t.hi : t.en}</span>
+        </button>`;
+      }).join('') : `<div class="flex items-center gap-2 text-[12.5px] text-[#57534E] px-1">${hi ? 'कोई विषय नहीं मिला' : 'No matching topics'} <button type="button" id="hmResetSearch" class="text-[#C2410C] font-semibold underline">${hi ? 'हटाएँ' : 'Clear'}</button></div>`;
+      const rst = document.getElementById('hmResetSearch');
+      if (rst) rst.addEventListener('click', () => { state.search = ''; document.getElementById('hmSearchInput').value = ''; renderHome(); });
+      tStrip.querySelectorAll('[data-topic]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.topicId = state.topicId === btn.dataset.topic ? null : btn.dataset.topic;
+          renderHome();
+        });
+      });
+
+      const tp = document.getElementById('hmTopicPreview');
+      const clr = document.getElementById('hmClearTopicBtn');
+      const selTopic = topics.find(t => t.id === state.topicId);
+      tp.classList.toggle('hidden', !selTopic);
+      clr.classList.toggle('hidden', !selTopic);
+      if (selTopic) {
+        tp.innerHTML = `<p class="text-[13px] font-bold text-[#9A3412] mb-1">${hi ? selTopic.hi : selTopic.en}</p><p class="text-[13px] text-[#1C1917] leading-relaxed">${hi ? selTopic.guideHi : selTopic.guideEn}</p>`;
+      }
+
+      // Bento Pillar badges
+      const doneCount = remedies.filter(r => r.done).length;
+      document.getElementById('hmDreamBadge').textContent = `${dreams.length} ${hi ? 'नए' : 'new'}`;
+      document.getElementById('hmRemedyBadge').textContent = `${doneCount} / ${remedies.length}`;
+      document.getElementById('hmPillarDreamTitle').textContent = hi ? 'स्वप्न विचार' : 'Sapna Vichar';
+      document.getElementById('hmPillarDreamSub').textContent = hi ? 'सपनों पर साधक दृष्टि पढ़ें' : 'Read Sadhak Drishti on dreams';
+      document.getElementById('hmPillarRemedyTitle').textContent = hi ? 'सरल उपाय' : 'Saral Upay';
+      document.getElementById('hmPillarRemedySub').textContent = hi ? '2 मिनट के शांत दैनिक अभ्यास' : '2-min calm daily habits';
+
+      // Dock labels
+      const navMap = hi ? { home: 'होम', sadhaks: 'साधक', dreams: 'स्वप्न', remedies: 'उपाय' } : { home: 'Home', sadhaks: 'Sadhaks', dreams: 'Dreams', remedies: 'Remedies' };
+      document.querySelectorAll('[data-nav]').forEach(el => { el.textContent = navMap[el.dataset.nav]; });
+    }
+
+    function renderSadhaks() {
+      const hi = L();
+      const list = getEffectiveSadhaks();
+      const onlineCount = list.filter(s => s.online).length;
+      document.getElementById('sdTitle').textContent = hi ? 'सत्यापित साधक' : 'Verified Sadhaks';
+      document.getElementById('sdSub').textContent = hi ? 'पूरी प्रोफ़ाइल और सत्र के लिए किसी साधक को चुनें' : 'Tap any Sadhak for full profile & session options';
+      document.getElementById('sdSearchInput').placeholder = hi ? 'नाम, विषय या भाषा खोजें...' : 'Search name, specialty, or language...';
+      document.getElementById('sdOnlineBadge').textContent = `${onlineCount} ${hi ? 'ऑनलाइन' : 'Online'}`;
+      document.getElementById('sdNote').textContent = hi ? 'डिज़ाइन प्रीव्यू के लिए नमूना प्रोफ़ाइल।' : 'Sample profiles shown for design preview.';
+
+      const filters = hi
+        ? [['all', 'सभी'], ['online', 'ऑनलाइन'], ['sapna', 'स्वप्न'], ['upay', 'उपाय'], ['family', 'परिवार']]
+        : [['all', 'All'], ['online', 'Online'], ['sapna', 'Dreams'], ['upay', 'Remedies'], ['family', 'Family']];
+      const fEl = document.getElementById('sdFilterStrip');
+      fEl.innerHTML = filters.map(([id, lbl]) => `
+        <button type="button" data-sd-f="${id}" class="shrink-0 h-9 px-3.5 rounded-full text-[12px] font-semibold border tactile ${state.sdFilter === id ? 'bg-[#C2410C] border-[#C2410C] text-[#FFFDF9]' : 'bg-[#FFFDF9] border-[#E5DACB] text-[#57534E]'}">${lbl}</button>
+      `).join('');
+      fEl.querySelectorAll('[data-sd-f]').forEach(b => b.addEventListener('click', () => { state.sdFilter = b.dataset.sdF; renderSadhaks(); }));
+
+      const q = state.sdSearch.trim().toLowerCase();
+      const rows = list.filter(s => {
+        if (state.sdFilter === 'online' && !s.online) return false;
+        if (state.sdFilter !== 'all' && state.sdFilter !== 'online' && !s.tags.includes(state.sdFilter)) return false;
+        if (q && !(s.nameEn + s.nameHi + s.specEn + s.langEn).toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const box = document.getElementById('sdList');
+      if (!rows.length) {
+        box.innerHTML = `<div class="rounded-[22px] elevated-card p-6 text-center space-y-2.5"><p class="text-[13px] text-[#57534E]">${hi ? 'कोई साधक नहीं मिला।' : 'No matching Sadhaks found.'}</p><button type="button" id="sdResetBtn" class="h-9 px-4 rounded-full bg-[#FDEEE6] text-[#C2410C] text-[12.5px] font-semibold">${hi ? 'फ़िल्टर रीसेट करें' : 'Reset filters'}</button></div>`;
+        document.getElementById('sdResetBtn').addEventListener('click', () => { state.sdFilter = 'all'; state.sdSearch = ''; document.getElementById('sdSearchInput').value = ''; renderSadhaks(); });
+        return;
+      }
+
+      box.innerHTML = rows.map(s => `
+        <article data-sd-card="${s.id}" class="rounded-[24px] elevated-card p-4 cursor-pointer tactile">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="relative w-13 h-13 w-[52px] h-[52px] rounded-full bg-[#FDEEE6] border border-[#E4C2AE] text-[#9A3412] font-display font-bold text-[16px] flex items-center justify-center shrink-0">
+                ${s.initials}${s.online ? '<span class="w-3.5 h-3.5 rounded-full bg-[#2E7D52] border-2 border-[#FFFDF9] absolute bottom-0 right-0"></span>' : ''}
+              </div>
+              <div class="min-w-0">
+                <p class="font-display text-[16px] font-semibold text-[#1C1917] truncate">${hi ? s.nameHi : s.nameEn}</p>
+                <p class="text-[12px] text-[#57534E] truncate">${hi ? s.specHi : s.specEn}</p>
+                <p class="text-[11.5px] text-[#57534E] mt-0.5">${hi ? s.expHi : s.expEn} · ${s.rating} ★</p>
+              </div>
+            </div>
+            <span class="shrink-0 text-[10.5px] font-semibold ${s.online ? 'text-[#1F5D3B] bg-[#E8F4ED]' : 'text-[#57534E] bg-[#EDE2D2]'} px-2 py-0.5 rounded-full">${s.online ? (hi ? 'ऑनलाइन' : 'Online') : (hi ? 'व्यस्त' : 'Busy')}</span>
+          </div>
+          <div class="mt-3 pt-3 border-t border-[#F0E7D9] flex items-center justify-between gap-2">
+            <span class="text-[12px] font-semibold text-[#1C1917]">₹${s.chatRate}/m ${hi ? 'चैट' : 'Chat'} · ₹${s.callRate}/m ${hi ? 'कॉल' : 'Call'}</span>
+            <span class="h-8 px-3.5 rounded-full ${s.online ? 'bg-[#C2410C] text-[#FFFDF9]' : 'bg-[#FDEEE6] text-[#C2410C]'} text-[12px] font-semibold inline-flex items-center">${s.online ? (hi ? 'संपर्क करें' : 'Connect') : (hi ? 'समय बुक' : 'Book slot')}</span>
+          </div>
+        </article>
+      `).join('');
+      box.querySelectorAll('[data-sd-card]').forEach(el => el.addEventListener('click', () => openSadhakDetail(el.dataset.sdCard)));
+    }
+
+    function renderDreams() {
+      const hi = L();
+      document.getElementById('drTitle').textContent = hi ? 'स्वप्न विचार' : 'Sapna Vichar';
+      document.getElementById('drSub').textContent = hi ? 'वास्तविक साधक · सत्यापित दृष्टि' : 'Real seekers · Verified Sadhak Drishti';
+      document.getElementById('drFabLabel').textContent = hi ? 'स्वप्न साझा करें' : 'Share Dream';
+      document.getElementById('drDisclaimer').textContent = hi ? 'यह आध्यात्मिक मार्गदर्शन है, मेडिकल या कानूनी सलाह नहीं।' : 'This is spiritual guidance, not medical or legal advice.';
+
+      const filters = hi
+        ? [['all', 'सभी'], ['temple', 'मंदिर'], ['water', 'नदी'], ['ancestors', 'पितृ']]
+        : [['all', 'All'], ['temple', 'Temple'], ['water', 'River'], ['ancestors', 'Ancestors']];
+      const fEl = document.getElementById('drFilterStrip');
+      fEl.innerHTML = filters.map(([id, lbl]) => `
+        <button type="button" data-dr-f="${id}" class="shrink-0 h-9 px-3.5 rounded-full text-[12px] font-semibold border tactile ${state.drFilter === id ? 'bg-[#C2410C] border-[#C2410C] text-[#FFFDF9]' : 'bg-[#FFFDF9] border-[#E5DACB] text-[#57534E]'}">${lbl}</button>
+      `).join('');
+      fEl.querySelectorAll('[data-dr-f]').forEach(b => b.addEventListener('click', () => { state.drFilter = b.dataset.drF; renderDreams(); }));
+
+      const rows = dreams.filter(d => (!state.drSavedOnly || d.saved) && (state.drFilter === 'all' || d.tag === state.drFilter));
+      const box = document.getElementById('drList');
+      if (!rows.length) {
+        box.innerHTML = `<div class="rounded-[22px] elevated-card p-6 text-center text-[13px] text-[#57534E]">${hi ? 'इस फ़िल्टर में कोई स्वप्न नहीं है।' : 'No dreams in this view yet.'}</div>`;
+        return;
+      }
+
+      box.innerHTML = rows.map(d => {
+        const s = sadhaks.find(x => x.id === d.sadhakId) || sadhaks[0];
+        return `<article data-dr-open="${d.id}" class="rounded-[24px] elevated-card p-4 space-y-2.5 cursor-pointer tactile">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="text-[13.5px] font-semibold text-[#1C1917]">${d.author}</p>
+              <p class="text-[11px] text-[#57534E]">${hi ? d.cityHi : d.cityEn} · ${hi ? d.timeHi : d.timeEn}</p>
+            </div>
+            <span class="text-[11px] font-semibold text-[#9A3412] bg-[#FDEEE6] px-2.5 py-0.5 rounded-full">${hi ? d.tagHi : d.tagEn}</span>
+          </div>
+          <p class="text-[13.5px] leading-[1.55] text-[#1C1917]">${hi ? d.textHi : d.textEn}</p>
+          <div class="drishti-card rounded-xl p-3">
+            <p class="text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#C2410C] mb-0.5">${hi ? s.nameHi : s.nameEn}</p>
+            <p class="text-[12.5px] leading-[1.5] text-[#1C1917]">${hi ? d.drishtiHi : d.drishtiEn}</p>
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <div class="flex items-center gap-4">
+              <button type="button" data-dr-like="${d.id}" class="min-h-[36px] text-[12px] font-semibold ${d.liked ? 'text-[#C2410C]' : 'text-[#57534E]'}">${hi ? 'प्रणाम' : 'Pranam'} (${d.likes})</button>
+              <span class="text-[12px] font-medium text-[#57534E]">${hi ? 'संवाद' : 'Discuss'} (${d.replies.length})</span>
+            </div>
+            <button type="button" data-dr-save="${d.id}" class="min-h-[36px] text-[12px] font-semibold ${d.saved ? 'text-[#C2410C]' : 'text-[#57534E]'}">${d.saved ? (hi ? 'सहेजा' : 'Saved') : (hi ? 'सहेजें' : 'Save')}</button>
+          </div>
+        </article>`;
+      }).join('');
+
+      box.querySelectorAll('[data-dr-open]').forEach(el => el.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        openDreamDetail(el.dataset.drOpen);
+      }));
+      box.querySelectorAll('[data-dr-like]').forEach(btn => btn.addEventListener('click', () => {
+        const d = dreams.find(x => x.id === btn.dataset.drLike);
+        d.liked = !d.liked;
+        d.likes += d.liked ? 1 : -1;
+        renderDreams();
+      }));
+      box.querySelectorAll('[data-dr-save]').forEach(btn => btn.addEventListener('click', () => {
+        const d = dreams.find(x => x.id === btn.dataset.drSave);
+        d.saved = !d.saved;
+        renderDreams();
+        showToast(d.saved ? (hi ? 'स्वप्न सहेजा गया' : 'Saved dream') : (hi ? 'हटाया गया' : 'Removed from saved'));
+      }));
+    }
+
+    function renderRemedies() {
+      const hi = L();
+      const doneCount = remedies.filter(r => r.done).length;
+      document.getElementById('rmTitle').textContent = hi ? 'सरल उपाय' : 'Saral Upay';
+      document.getElementById('rmSub').textContent = hi ? 'विधि देखने के लिए किसी भी कार्ड पर टैप करें' : 'Simple daily habits · Tap any card for steps';
+      document.getElementById('rmCountPill').textContent = `${doneCount} / ${remedies.length} ${hi ? 'पूर्ण' : 'Done'}`;
+      document.getElementById('rmProgressFill').style.width = `${Math.round((doneCount / remedies.length) * 100)}%`;
+      document.getElementById('rmDisclaimer').textContent = hi ? 'यह आध्यात्मिक मार्गदर्शन है, मेडिकल या कानूनी सलाह नहीं।' : 'This is spiritual guidance, not medical or legal advice.';
+
+      const filters = hi
+        ? [['all', 'सभी'], ['morning', 'प्रातः'], ['evening', 'संध्या'], ['family', 'परिवार']]
+        : [['all', 'All'], ['morning', 'Morning'], ['evening', 'Evening'], ['family', 'Family']];
+      const fEl = document.getElementById('rmFilterStrip');
+      fEl.innerHTML = filters.map(([id, lbl]) => `
+        <button type="button" data-rm-f="${id}" class="shrink-0 h-9 px-3.5 rounded-full text-[12px] font-semibold border tactile ${state.rmFilter === id ? 'bg-[#C2410C] border-[#C2410C] text-[#FFFDF9]' : 'bg-[#FFFDF9] border-[#E5DACB] text-[#57534E]'}">${lbl}</button>
+      `).join('');
+      fEl.querySelectorAll('[data-rm-f]').forEach(b => b.addEventListener('click', () => { state.rmFilter = b.dataset.rmF; renderRemedies(); }));
+
+      const rows = remedies.filter(r => state.rmFilter === 'all' || r.cat === state.rmFilter);
+      const box = document.getElementById('rmList');
+      box.innerHTML = rows.map(r => `
+        <article data-rm-open="${r.id}" class="rounded-[22px] elevated-card p-4 flex items-center gap-3.5 cursor-pointer tactile ${r.done ? 'bg-[#F6FBF8] border-[#CFE5D8]' : ''}">
+          <button type="button" data-rm-check="${r.id}" aria-label="Toggle remedy complete"
+            class="w-10 h-10 rounded-full border-2 flex items-center justify-center shrink-0 tactile ${r.done ? 'bg-[#2E7D52] border-[#2E7D52] text-[#FFFDF9]' : 'border-[#C9BAA6] text-transparent bg-[#FAF7F2]'}">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </button>
+          <div class="min-w-0 flex-1">
+            <p class="font-display text-[15.5px] font-semibold text-[#1C1917] leading-snug ${r.done ? 'line-through opacity-70' : ''}">${hi ? r.titleHi : r.titleEn}</p>
+            <p class="text-[12px] text-[#57534E] truncate mt-0.5">${hi ? r.subHi : r.subEn}</p>
+          </div>
+          <span class="shrink-0 text-[11px] font-semibold text-[#57534E] bg-[#F3ECE0] px-2.5 py-1 rounded-full">${hi ? r.durHi : r.durEn}</span>
+        </article>
+      `).join('');
+
+      box.querySelectorAll('[data-rm-open]').forEach(el => el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-rm-check]')) return;
+        openRemedyDetail(el.dataset.rmOpen);
+      }));
+      box.querySelectorAll('[data-rm-check]').forEach(btn => btn.addEventListener('click', () => {
+        const r = remedies.find(x => x.id === btn.dataset.rmCheck);
+        r.done = !r.done;
+        renderRemedies();
+        renderHome();
+      }));
+    }
+
+    function renderAll() {
+      renderHome();
+      renderSadhaks();
+      renderDreams();
+      renderRemedies();
+    }
+
+    // Event bindings
+    document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    document.getElementById('toggleOnlineBtn').addEventListener('click', () => { state.isOnline = !state.isOnline; renderAll(); });
+    document.getElementById('toggleBannerBtn').addEventListener('click', () => { state.bannerMode = state.bannerMode === 'offer' ? 'ad' : 'offer'; renderHome(); });
+    document.getElementById('toggleLangBtn').addEventListener('click', () => { state.lang = state.lang === 'en' ? 'hi' : 'en'; renderAll(); });
+    document.getElementById('walletBtn').addEventListener('click', openWalletSheet);
+    document.getElementById('profileBtn').addEventListener('click', () => showToast(L() ? 'दीपक · नई दिल्ली प्रोफ़ाइल' : 'Deepak · New Delhi profile'));
+    document.getElementById('hmSearchInput').addEventListener('input', e => { state.search = e.target.value; renderHome(); });
+    document.getElementById('hmReadMoreBtn').addEventListener('click', () => { state.shlokOpen = !state.shlokOpen; renderHome(); });
+    document.getElementById('hmAskDreamBtn').addEventListener('click', openDreamComposer);
+    document.getElementById('hmDailyUpayBtn').addEventListener('click', () => switchTab('remedies'));
+    document.getElementById('hmSeeAllBtn').addEventListener('click', () => switchTab('sadhaks'));
+    document.getElementById('hmClearTopicBtn').addEventListener('click', () => { state.topicId = null; renderHome(); });
+    document.getElementById('hmPillarDreams').addEventListener('click', () => switchTab('dreams'));
+    document.getElementById('hmPillarRemedies').addEventListener('click', () => switchTab('remedies'));
+    document.getElementById('sdSearchInput').addEventListener('input', e => { state.sdSearch = e.target.value; renderSadhaks(); });
+    document.getElementById('drSavedBtn').addEventListener('click', () => {
+      state.drSavedOnly = !state.drSavedOnly;
+      document.getElementById('drSavedBtn').classList.toggle('text-[#C2410C]', state.drSavedOnly);
+      renderDreams();
+    });
+    document.getElementById('drOpenComposerBtn').addEventListener('click', openDreamComposer);
+
+    renderAll();
+  </script>
+</body>
+</html>

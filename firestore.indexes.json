@@ -279,6 +279,20 @@
       ]
     },
     {
+      "collectionGroup": "consultation_requests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "userId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "payout_requests",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
@@ -413,6 +427,20 @@
         {
           "fieldPath": "sessionId",
           "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "notification_log",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "audience",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "sentAt",
+          "order": "DESCENDING"
         }
       ]
     }

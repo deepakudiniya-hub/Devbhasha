@@ -1,13 +1,17 @@
 package com.example.utils
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.google.firebase.auth.FirebaseAuth
@@ -19,16 +23,15 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         val userSession = UserSession(applicationContext)
-        val existingToken = userSession.getFcmToken()
+        userSession.setFcmToken(token)
 
-        // Sync only if token is actually new
-        if (token != existingToken) {
-            userSession.setFcmToken(token)
-
-            // Sync token with Firestore for logged in user
-            val currentUid = FirebaseAuth.getInstance().currentUser?.uid ?: userSession.getUserId()
-            if (currentUid.isNotBlank()) {
-                UserManager.updateFcmToken(currentUid, token)
+        val currentUid = FirebaseAuth.getInstance().currentUser?.takeIf { !it.isAnonymous }?.uid
+        if (!currentUid.isNullOrBlank()) {
+            UserManager.updateFcmToken(currentUid, token)
+        }
+        if (!DeviceUtils.isEmulator()) {
+            runCatching {
+                com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("all_users")
             }
         }
     }
@@ -47,12 +50,13 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     companion object {
+        private const val TAG = "MyFirebaseMessaging"
         const val CHANNEL_ID_GENERIC = "consultation_notifications"
 
-        private fun showGenericNotification(context: Context, title: String, body: String, link: String = "") {
-            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
+        fun ensureNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    ?: return
                 val channel = NotificationChannel(
                     CHANNEL_ID_GENERIC,
                     "Consultation & App Notifications",
@@ -60,6 +64,23 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 )
                 notificationManager.createNotificationChannel(channel)
             }
+        }
+
+        private fun showGenericNotification(context: Context, title: String, body: String, link: String = "") {
+            ensureNotificationChannel(context)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                Log.w(TAG, "Skipping notification: POST_NOTIFICATIONS permission not granted")
+                return
+            }
+
+            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return
 
             val intent = Intent(context, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -79,11 +100,17 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 .setSmallIcon(R.drawable.ic_spiritual_om)
                 .setContentTitle(title)
                 .setContentText(body)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setColor(Color.parseColor("#D97706"))
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
 
-            notificationManager.notify((System.currentTimeMillis() % 10000).toInt(), notificationBuilder.build())
+            try {
+                notificationManager.notify((System.currentTimeMillis() % 10000).toInt(), notificationBuilder.build())
+            } catch (se: SecurityException) {
+                Log.w(TAG, "Notification blocked by SecurityException: ${se.message}")
+                CrashlyticsUtils.logNonFatal(se)
+            }
         }
     }
 }

@@ -6,6 +6,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.example.R
 import java.security.KeyStore
 
 /**
@@ -74,18 +75,35 @@ object BiometricSecurityManager {
         }
     }
 
+    private fun createKeyStoreCryptoObject(): BiometricPrompt.CryptoObject? {
+        return try {
+            val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+            val entry = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+            val secretKey = entry?.secretKey ?: return null
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, secretKey)
+            BiometricPrompt.CryptoObject(cipher)
+        } catch (e: Exception) {
+            Log.e(TAG, "Unable to create KeyStore CryptoObject", e)
+            null
+        }
+    }
+
     /**
-     * Launches BiometricPrompt enforcing BIOMETRIC_STRONG + DEVICE_CREDENTIAL
+     * Launches BiometricPrompt enforcing BIOMETRIC_STRONG (with KeyStore CryptoObject binding)
      * after validating the hardware-backed AndroidKeyStore master key.
-     * Hooks onAuthenticationSucceeded directly into execution path for AES-256-GCM token decryption.
+     * Hooks onAuthenticationSucceeded directly into execution path for AES-256-GCM token decryption
+     * and fails closed if token decryption fails.
      */
     fun authenticate(
         activity: FragmentActivity,
-        title: String = "सुरक्षा सत्यापन (Security Verification)",
-        subtitle: String = "संवेदनशील कार्य हेतु पहचान सत्यापित करें",
+        title: String? = null,
+        subtitle: String? = null,
         encryptedTokenToDecrypt: String? = null,
         onResult: (AuthResult) -> Unit
     ) {
+        val resolvedTitle = title ?: activity.getString(R.string.biometric_title)
+        val resolvedSubtitle = subtitle ?: activity.getString(R.string.biometric_subtitle)
         // Pre-flight check: initialize EncryptedSessionStorage and verify hardware key alias exists
         if (!verifyMasterKeyExists(activity)) {
             Log.e(TAG, "Authentication rejected: AndroidKeyStore master key '$KEY_ALIAS' is missing or uninitialized.")
@@ -103,10 +121,14 @@ object BiometricSecurityManager {
                     try {
                         val storage = EncryptedSessionStorage.getInstance(activity)
                         val decrypted = storage.decrypt(encryptedTokenToDecrypt)
-                        onResult(AuthResult.AuthenticatedWithToken(decrypted))
+                        if (decrypted.isBlank()) {
+                            onResult(AuthResult.Error(-2, "Token decryption failed: empty or corrupted payload"))
+                        } else {
+                            onResult(AuthResult.AuthenticatedWithToken(decrypted))
+                        }
                     } catch (e: Exception) {
                         Log.e(TAG, "Token decryption failed inside onAuthenticationSucceeded callback", e)
-                        onResult(AuthResult.Success)
+                        onResult(AuthResult.Error(-2, "Token decryption failed"))
                     }
                 } else {
                     onResult(AuthResult.Success)
@@ -126,21 +148,33 @@ object BiometricSecurityManager {
 
             override fun onAuthenticationFailed() {
                 super.onAuthenticationFailed()
-                onResult(AuthResult.Failure("बायोमेट्रिक मिलान असफल रहा। कृपया पुनः प्रयास करें।"))
+                onResult(AuthResult.Failure(activity.getString(R.string.biometric_auth_failed)))
             }
         }
 
-        // Strict configuration enforcing BIOMETRIC_STRONG combined with DEVICE_CREDENTIAL
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(title)
-            .setSubtitle(subtitle)
-            .setAllowedAuthenticators(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            )
-            .build()
-
         val biometricPrompt = BiometricPrompt(activity, executor, callback)
-        biometricPrompt.authenticate(promptInfo)
+        val cryptoObject = createKeyStoreCryptoObject()
+        val canUseStrongBiometric = BiometricManager.from(activity)
+            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+
+        if (cryptoObject != null && canUseStrongBiometric) {
+            val cryptoPromptInfo = BiometricPrompt.PromptInfo.Builder()
+                .setTitle(resolvedTitle)
+                .setSubtitle(resolvedSubtitle)
+                .setNegativeButtonText(activity.getString(R.string.biometric_cancel))
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .build()
+            biometricPrompt.authenticate(cryptoPromptInfo, cryptoObject)
+        } else {
+            val fallbackPromptInfo = BiometricPrompt.PromptInfo.Builder()
+                .setTitle(resolvedTitle)
+                .setSubtitle(resolvedSubtitle)
+                .setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                )
+                .build()
+            biometricPrompt.authenticate(fallbackPromptInfo)
+        }
     }
 }

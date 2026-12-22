@@ -16,7 +16,8 @@ data class SadhakCommentSnippet(
 data class PublicDreamItem(
     val dreamId: String = "",
     val userId: String = "",
-    val authorName: String = "Anonymous",
+    val authorName: String = "Seeker",
+    val authorCity: String = "",
     val dreamText: String = "",
     val tags: List<String> = emptyList(),
     val timestamp: Long = System.currentTimeMillis(),

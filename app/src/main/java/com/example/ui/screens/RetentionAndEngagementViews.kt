@@ -25,10 +25,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.models.SadhakItem
 import com.example.ui.theme.*
 import com.example.utils.UserSession
@@ -62,21 +64,21 @@ fun BentoEditorialHoroscopeCard(
     )
 
     val horoscopeData = mapOf(
-        "mesh" to Pair("आज का दिन ऊर्जावान रहेगा। कार्यक्षेत्र में सफलता और मान-सम्मान की प्राप्ति होगी। परिवार का सहयोग मिलेगा।", "Red / लाल • अंक: 9"),
-        "vrishabh" to Pair("धन लाभ के योग बन रहे हैं। निवेश में सावधानी बरतें। स्वास्थ्य उत्तम रहेगा, यात्रा टालें।", "White / सफेद • अंक: 6"),
-        "mithun" to Pair("विद्यार्थियों के लिए उत्तम समय है। नए संपर्क बनेंगे जो भविष्य में लाभ देंगे। मानसिक शांति बनाए रखें।", "Green / हरा • अंक: 5"),
-        "kark" to Pair("भावनात्मक स्थिरता रखें। पारिवारिक मामलों में धैर्य से काम लें। व्यवसाय में गति आएगी।", "Yellow / पीला • अंक: 2"),
-        "simha" to Pair("नेतृत्व क्षमता उभरेगी। उच्च अधिकारियों का सहयोग मिलेगा। आर्थिक स्थिति मजबूत होगी।", "Gold / सुनहरा • अंक: 1"),
-        "kanya" to Pair("व्यापार में नए अवसर मिलेंगे। पुराने मित्रों से मुलाकात मन प्रसन्न करेगी। खानपान का ध्यान रखें।", "Blue / नीला • अंक: 3"),
-        "tula" to Pair("दांपत्य जीवन में मधुरता आएगी। साझेदारी के कार्यों में लाभ होगा। रचनात्मक कार्यों में रुचि बढ़ेगी।", "Pink / गुलाबी • अंक: 7"),
-        "vrischika" to Pair("अचानक धन लाभ या रुका हुआ पैसा मिलने के योग हैं। स्वास्थ्य के प्रति सचेत रहें।", "Maroon / गहरा लाल • अंक: 8"),
-        "dhanu" to Pair("धार्मिक और आध्यात्मिक कार्यों में मन लगेगा। लंबी यात्रा के योग हैं। भाग्य का पूरा साथ मिलेगा।", "Golden / सुनहरा • अंक: 3"),
-        "makar" to Pair("कड़ी मेहनत का फल मिलेगा। करियर में प्रमोशन या नई जिम्मेदारी मिल सकती है। धैर्य रखें।", "Grey / स्लेटी • अंक: 4"),
-        "kumbh" to Pair("मित्रों का सहयोग प्राप्त होगा। रचनात्मक कार्यों से आय में वृद्धि होगी। स्वास्थ्य सामान्य रहेगा।", "Cyan / आसमानी • अंक: 11"),
-        "meen" to Pair("मन में सकारात्मक विचार आएंगे। परिवार के साथ आनंददायक समय बीतेगा। निवेश लाभकारी रहेगा।", "Yellow / पीला • अंक: 3")
+        "mesh" to Pair("आज का दिन ऊर्जावान रहेगा। कार्यक्षेत्र में सफलता और मान-सम्मान की प्राप्ति होगी। परिवार का सहयोग मिलेगा।", "लाल • अंक: 9"),
+        "vrishabh" to Pair("धन लाभ के योग बन रहे हैं। निवेश में सावधानी बरतें। स्वास्थ्य उत्तम रहेगा, यात्रा टालें।", "सफेद • अंक: 6"),
+        "mithun" to Pair("विद्यार्थियों के लिए उत्तम समय है। नए संपर्क बनेंगे जो भविष्य में लाभ देंगे। मानसिक शांति बनाए रखें।", "हरा • अंक: 5"),
+        "kark" to Pair("भावनात्मक स्थिरता रखें। पारिवारिक मामलों में धैर्य से काम लें। व्यवसाय में गति आएगी।", "पीला • अंक: 2"),
+        "simha" to Pair("नेतृत्व क्षमता उभरेगी। उच्च अधिकारियों का सहयोग मिलेगा। आर्थिक स्थिति मजबूत होगी।", "सुनहरा • अंक: 1"),
+        "kanya" to Pair("व्यापार में नए अवसर मिलेंगे। पुराने मित्रों से मुलाकात मन प्रसन्न करेगी। खानपान का ध्यान रखें।", "नीला • अंक: 3"),
+        "tula" to Pair("दांपत्य जीवन में मधुरता आएगी। साझेदारी के कार्यों में लाभ होगा। रचनात्मक कार्यों में रुचि बढ़ेगी।", "गुलाबी • अंक: 7"),
+        "vrischika" to Pair("अचानक धन लाभ या रुका हुआ पैसा मिलने के योग हैं। स्वास्थ्य के प्रति सचेत रहें।", "गहरा लाल • अंक: 8"),
+        "dhanu" to Pair("धार्मिक और आध्यात्मिक कार्यों में मन लगेगा। लंबी यात्रा के योग हैं। भाग्य का पूरा साथ मिलेगा।", "सुनहरा • अंक: 3"),
+        "makar" to Pair("कड़ी मेहनत का फल मिलेगा। करियर में प्रमोशन या नई जिम्मेदारी मिल सकती है। धैर्य रखें।", "स्लेटी • अंक: 4"),
+        "kumbh" to Pair("मित्रों का सहयोग प्राप्त होगा। रचनात्मक कार्यों से आय में वृद्धि होगी। स्वास्थ्य सामान्य रहेगा।", "आसमानी • अंक: 11"),
+        "meen" to Pair("मन में सकारात्मक विचार आएंगे। परिवार के साथ आनंददायक समय बीतेगा। निवेश लाभकारी रहेगा।", "पीला • अंक: 3")
     )
 
-    val currentInfo = horoscopeData[selectedRashi] ?: Pair("आज का दिन मंगलमय रहेगा।", "Saffron / केसरिया • अंक: 1")
+    val currentInfo = horoscopeData[selectedRashi] ?: Pair("आज का दिन मंगलमय रहेगा।", "केसरिया • अंक: 1")
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -104,7 +106,7 @@ fun BentoEditorialHoroscopeCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isHindi) "दैनिक राशिफल (Daily Horoscope)" else "Daily Horoscope",
+                        text = stringResource(R.string.horoscope_daily_title),
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
                         color = MaterialTheme.colorScheme.onSurface
@@ -115,7 +117,7 @@ fun BentoEditorialHoroscopeCard(
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                 ) {
                     Text(
-                        text = "आज",
+                        text = stringResource(R.string.horoscope_today_badge),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -146,7 +148,7 @@ fun BentoEditorialHoroscopeCard(
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = Color.White
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                 }
@@ -202,6 +204,7 @@ fun BentoEditorialPromoBanner(
     var promoCodeInput by remember { mutableStateOf("") }
     val context = LocalContext.current
 
+    val colorScheme = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = Color.Transparent,
@@ -212,7 +215,7 @@ fun BentoEditorialPromoBanner(
             .clip(RoundedCornerShape(22.dp))
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF8B0000), Color(0xFFD4AF37))
+                    listOf(colorScheme.primary, colorScheme.secondary)
                 )
             )
             .clickable { showDialog = true }
@@ -227,39 +230,39 @@ fun BentoEditorialPromoBanner(
             Column(modifier = Modifier.weight(1f)) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Color.White.copy(alpha = 0.2f)
+                    color = colorScheme.onPrimary.copy(alpha = 0.2f)
                 ) {
                     Text(
-                        text = "स्वागत ऑफर (Welcome Offer)",
+                        text = stringResource(R.string.promo_badge),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        color = Color.White,
+                        color = colorScheme.onPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "पहला परामर्श बिल्कुल मुफ़्त! (First Call Free)",
-                    color = Color.White,
+                    text = stringResource(R.string.promo_headline),
+                    color = colorScheme.onPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "कूपन कोड 'WELCOME100' या 'FIRSTFREE' का उपयोग करें",
-                    color = Color.White.copy(alpha = 0.85f),
+                    text = stringResource(R.string.promo_subtitle),
+                    color = colorScheme.onPrimary.copy(alpha = 0.85f),
                     fontSize = 12.sp
                 )
             }
             Surface(
                 shape = CircleShape,
-                color = Color.White,
+                color = colorScheme.surface,
                 modifier = Modifier.size(40.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Filled.CardGiftcard,
-                        contentDescription = "Claim Offer",
-                        tint = Color(0xFF8B0000),
+                        contentDescription = stringResource(R.string.promo_claim_cd),
+                        tint = colorScheme.primary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -270,10 +273,10 @@ fun BentoEditorialPromoBanner(
     if (showDialog) {
         AlertDialog(
             onDismissRequest = { showDialog = false },
-            title = { Text("प्रोमो कोड लागू करें (Apply Promo Code)") },
+            title = { Text(stringResource(R.string.promo_dialog_title)) },
             text = {
-                Column {
-                    Text("अपना कूपन कोड दर्ज करें (जैसे: WELCOME100, FIRSTFREE):", fontSize = 13.sp)
+                Column(modifier = Modifier.imePadding()) {
+                    Text(stringResource(R.string.promo_dialog_prompt), fontSize = 13.sp)
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = promoCodeInput,
@@ -288,21 +291,30 @@ fun BentoEditorialPromoBanner(
                 Button(
                     onClick = {
                         if (promoCodeInput.isNotBlank()) {
-                            onApplyCode(promoCodeInput.trim())
-                            Toast.makeText(context, "कूपन '${promoCodeInput.uppercase()}' सफलतापूर्वक लागू हुआ!", Toast.LENGTH_SHORT).show()
+                            val code = promoCodeInput.trim()
+                            onApplyCode(code)
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.promo_applied_toast, code.uppercase()),
+                                Toast.LENGTH_SHORT
+                            ).show()
                             promoCodeInput = ""
                             showDialog = false
                         } else {
-                            Toast.makeText(context, "कृपया वैध कूपन कोड दर्ज करें", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.promo_invalid_toast),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     }
                 ) {
-                    Text("लागू करें (Apply)")
+                    Text(stringResource(R.string.promo_dialog_apply))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDialog = false }) {
-                    Text("रद्द करें")
+                    Text(stringResource(R.string.promo_dialog_cancel))
                 }
             }
         )
@@ -346,7 +358,7 @@ fun BentoEditorialReferAndEarn(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "रेफर करें और ₹50 पाएं (Refer & Earn)",
+                        text = stringResource(R.string.refer_earn_title),
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
                         color = MaterialTheme.colorScheme.onSurface
@@ -354,7 +366,7 @@ fun BentoEditorialReferAndEarn(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "मित्रों को ऐप पर आमंत्रित करें और प्रत्येक सफल जॉइनिंग पर ₹50 वॉलेट बोनस प्राप्त करें।",
+                    text = stringResource(R.string.refer_earn_subtitle),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -365,9 +377,9 @@ fun BentoEditorialReferAndEarn(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(start = 10.dp, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
                             text = referralCode,
@@ -375,19 +387,26 @@ fun BentoEditorialReferAndEarn(
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        Icon(
-                            imageVector = Icons.Filled.ContentCopy,
-                            contentDescription = "Copy code",
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clickable {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val clip = ClipData.newPlainText("Referral Code", referralCode)
-                                    clipboard.setPrimaryClip(clip)
-                                    Toast.makeText(context, "रेफरल कोड कॉपी हो गया: $referralCode", Toast.LENGTH_SHORT).show()
-                                },
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        IconButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val clip = ClipData.newPlainText("Referral Code", referralCode)
+                                clipboard.setPrimaryClip(clip)
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.refer_code_copied, referralCode),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentCopy,
+                                contentDescription = stringResource(R.string.refer_copy_cd),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }
@@ -406,22 +425,29 @@ fun WaitlistDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("प्रतीक्षा सूची (Join Waitlist)") },
+        title = { Text(stringResource(R.string.waitlist_title)) },
         text = {
             Column {
-                Text("${sadhak.nameHi.ifBlank { sadhak.nameEn }} वर्तमान में व्यस्त (Busy/Offline) हैं।", fontSize = 14.sp)
+                Text(
+                    stringResource(R.string.waitlist_busy_body, sadhak.nameHi.ifBlank { sadhak.nameEn }),
+                    fontSize = 14.sp
+                )
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("जैसे ही साधक ऑनलाइन आएंगे, आपको तुरंत पुश नोटिफिकेशन (Push Notification) मिल जाएगी।", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(R.string.waitlist_notify_body),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         },
         confirmButton = {
             Button(onClick = onConfirm) {
-                Text("नोटिफ़ाई मी (Notify Me)")
+                Text(stringResource(R.string.waitlist_notify_cta))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("रद्द करें")
+                Text(stringResource(R.string.waitlist_cancel))
             }
         }
     )

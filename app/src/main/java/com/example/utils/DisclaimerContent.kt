@@ -1,8 +1,9 @@
 package com.example.utils
 
 object DisclaimerContent {
-    const val GRIEVANCE_OFFICER_NAME = "[Grievance Officer Name]"
+    const val GRIEVANCE_OFFICER_NAME = "Kapil Udiniya"
     const val GRIEVANCE_EMAIL = "support@devbhasha.com"
+    const val GRIEVANCE_RESPONSE_SLA = "within 48 hours"
 
     const val HINDI_INTRO = "Devbhasha ek digital platform hai jo users ko swatantra Sadhakon se jodta hai aur aadhyatmik, dharmik aur sanskritik jaankari deta hai."
 

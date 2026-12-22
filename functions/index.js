@@ -114,7 +114,11 @@ const QUESTION_PRICE_PAISE = 5100;
 
 const SESSION_TYPES = ["DREAM_CHAT", "DREAM_CALL", "CHAT_PER_MIN", "CALL_PER_MIN", "SESSION_30"];
 const CALL_TYPES = ["DREAM_CALL", "CALL_PER_MIN", "SESSION_30"]; // types that may get an Agora token
+const MIN_RECHARGE_PAISE = 10000; // ₹100 minimum recharge
 const MAX_RECHARGE_PAISE = 500000; // ₹5,000 cap per recharge
+const FIRST_RECHARGE_MIN_PAISE = 19900; // ₹199 minimum recharge for first-recharge cashback
+const FIRST_RECHARGE_BONUS_PAISE = 10000; // ₹100 cashback on first eligible recharge >= ₹199
+const MIN_REFERRAL_QUALIFYING_PAISE = 10000; // ₹100 minimum recharge to trigger referral bonus
 const REFERRAL_BONUS_PAISE = 10000; // ₹100 referral bonus for referee and referrer (on first paid recharge)
 const SETTLE_GRACE_MS = 2 * 60 * 1000; // sweeper settles sessions 2 min after they expire
 
@@ -149,9 +153,57 @@ function requireAdmin(request) {
   }
 }
 
+const MAX_ADMIN_REFUND_PAISE = 1000000; // ₹10,000 hard cap per admin refund
+const MAX_CLAWBACK_PAISE = 500000; // ₹5,000 hard cap per clawback
+const BROADCAST_RATE_LIMIT_PER_HOUR = 10;
+
+function isProviderBlocked(p) {
+  if (!p) return true;
+  const acct = String(p.accountStatus || "").trim().toLowerCase();
+  const status = String(p.status || "").trim().toLowerCase();
+  return p.disabled === true || p.blocked === true || p.suspended === true ||
+    p.isSuspended === true || p.deletionPending === true ||
+    acct === "suspended" || status === "suspended";
+}
+
+function requireRole(request, allowedRoles) {
+  requireAdmin(request);
+  const rawRole = typeof request.auth.token.role === "string"
+    ? request.auth.token.role.trim().toLowerCase()
+    : "";
+  // Legacy bootstrap admins provisioned via setAdmin.js hold { admin: true } with no role claim;
+  // treat them as super_admin so existing admins are never locked out while explicit roles are strictly enforced.
+  const callerRole = rawRole || (request.auth.token.admin === true ? "super_admin" : "");
+  if (!Array.isArray(allowedRoles) || !allowedRoles.includes(callerRole)) {
+    throw new HttpsError("permission-denied", `Insufficient role privileges. Required: ${allowedRoles.join(", ")}`);
+  }
+  return callerRole;
+}
+
+function validateNotificationUrl(rawUrl, fieldName, allowDeepLink = false) {
+  const value = String(rawUrl || "").trim();
+  if (!value) return "";
+  if (value.length > 1000) {
+    throw new HttpsError("invalid-argument", `${fieldName} cannot exceed 1000 characters.`);
+  }
+  if (allowDeepLink && /^devbhasha:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+$/.test(value)) {
+    return value;
+  }
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new HttpsError("invalid-argument", `${fieldName} must be a valid https:// URL.`);
+  }
+  if (parsed.protocol !== "https:") {
+    throw new HttpsError("invalid-argument", `${fieldName} must use https:// scheme.`);
+  }
+  return value;
+}
+
 function requireRechargePaise(value) {
   const paise = Number(value);
-  if (!Number.isInteger(paise) || paise <= 0 || paise > MAX_RECHARGE_PAISE) {
+  if (!Number.isInteger(paise) || paise < MIN_RECHARGE_PAISE || paise > MAX_RECHARGE_PAISE) {
     throw new HttpsError("invalid-argument", "Invalid amount.");
   }
   return paise;
@@ -159,7 +211,7 @@ function requireRechargePaise(value) {
 
 function requireId(value, name) {
   const s = typeof value === "string" ? value.trim() : "";
-  if (!s || s.length > 128 || s.includes("/")) {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(s)) {
     throw new HttpsError("invalid-argument", `Invalid ${name}.`);
   }
   return s;
@@ -228,11 +280,13 @@ exports.verifyRazorpayAndCredit = onCall({ secrets: RAZORPAY_SECRETS }, async (r
   if (!orderId || !paymentId || !signature) {
     throw new HttpsError("invalid-argument", "Missing payment fields.");
   }
+  const safeOrderId = requireId(orderId, "orderId");
+  const safePaymentId = requireId(paymentId, "paymentId");
 
   // 1. Verify the signature: HMAC-SHA256("orderId|paymentId", key_secret).
   const expected = crypto
     .createHmac("sha256", RAZORPAY_KEY_SECRET.value())
-    .update(`${orderId}|${paymentId}`)
+    .update(`${safeOrderId}|${safePaymentId}`)
     .digest("hex");
   const expectedBuf = Buffer.from(expected, "utf8");
   const givenBuf = Buffer.from(String(signature), "utf8");
@@ -242,12 +296,15 @@ exports.verifyRazorpayAndCredit = onCall({ secrets: RAZORPAY_SECRETS }, async (r
     throw new HttpsError("permission-denied", "Invalid payment signature.");
   }
 
-  return creditCapturedPayment(uid, String(orderId), String(paymentId));
+  return creditCapturedPayment(uid, safeOrderId, safePaymentId);
 });
 
-async function creditCapturedPayment(uid, orderId, paymentId) {
+async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
+  const orderId = requireId(rawOrderId, "orderId");
+  const paymentId = requireId(rawPaymentId, "paymentId");
+
   // 2. The order must exist and belong to this user.
-  const orderRef = db.collection("paymentOrders").doc(String(orderId));
+  const orderRef = db.collection("paymentOrders").doc(orderId);
   const orderSnap = await orderRef.get();
   if (!orderSnap.exists) {
     throw new HttpsError("not-found", "Unknown order.");
@@ -256,13 +313,29 @@ async function creditCapturedPayment(uid, orderId, paymentId) {
   if (order.uid !== uid) {
     throw new HttpsError("permission-denied", "Order does not belong to this user.");
   }
-  if (!Number.isInteger(order.amountPaise) || order.amountPaise <= 0) {
+  if (!Number.isInteger(order.amountPaise) || order.amountPaise < MIN_RECHARGE_PAISE || order.amountPaise > MAX_RECHARGE_PAISE) {
     throw new HttpsError("failed-precondition", "Corrupt order amount.");
+  }
+  if (order.status === "paid") {
+    if (order.paymentId && order.paymentId !== paymentId) {
+      throw new HttpsError("already-exists", "Order already credited.");
+    }
+    const userSnap = await db.collection("users").doc(uid).get();
+    const storedBonus = Number.isInteger(order.firstRechargeBonusPaise) ? order.firstRechargeBonusPaise : 0;
+    const storedReferral = Number.isInteger(order.referralBonusPaise) ? order.referralBonusPaise : 0;
+    return {
+      alreadyProcessed: true,
+      balancePaise: balancePaiseOf(userSnap),
+      creditedPaise: order.amountPaise + storedBonus + storedReferral,
+      rechargePaise: order.amountPaise,
+      bonusPaise: storedBonus,
+      referralBonusPaise: storedReferral,
+    };
   }
 
   // 3. Confirm with Razorpay that the payment is captured and the amount matches.
   //    "authorized" is NOT accepted: an authorized payment can still be voided.
-  const payment = await razorpayClient().payments.fetch(String(paymentId));
+  const payment = await razorpayClient().payments.fetch(paymentId);
   if (payment.order_id !== orderId) {
     throw new HttpsError("permission-denied", "Payment/order mismatch.");
   }
@@ -275,57 +348,122 @@ async function creditCapturedPayment(uid, orderId, paymentId) {
 
   // 4. Credit idempotently — a payment id is credited at most once.
   const userRef = db.collection("users").doc(uid);
-  const payRef = db.collection("payments").doc(String(paymentId));
+  const payRef = db.collection("payments").doc(paymentId);
+  const firstRechargeBonusRef = db.collection("walletLedger").doc(`${uid}_first_recharge_bonus`);
+  const priorRechargeQuery = db.collection("walletLedger")
+    .where("uid", "==", uid)
+    .where("purpose", "==", "recharge")
+    .limit(1);
   return db.runTransaction(async (tx) => {
     // ---- all reads first (Firestore transactions require reads before writes)
-    const [paySnap, userSnap, currentOrder] = await Promise.all([tx.get(payRef), tx.get(userRef), tx.get(orderRef)]);
+    const [paySnap, userSnap, currentOrder, bonusLedgerSnap, priorRechargeSnap] = await Promise.all([
+      tx.get(payRef),
+      tx.get(userRef),
+      tx.get(orderRef),
+      tx.get(firstRechargeBonusRef),
+      tx.get(priorRechargeQuery),
+    ]);
     if (paySnap.exists) {
+      const prevBonus = Number.isInteger(paySnap.get("firstRechargeBonusPaise")) ? paySnap.get("firstRechargeBonusPaise") : 0;
+      const prevReferral = Number.isInteger(paySnap.get("referralBonusPaise")) ? paySnap.get("referralBonusPaise") : 0;
       return {
         alreadyProcessed: true,
         balancePaise: balancePaiseOf(userSnap),
-        creditedPaise: order.amountPaise,
+        creditedPaise: order.amountPaise + prevBonus + prevReferral,
+        rechargePaise: order.amountPaise,
+        bonusPaise: prevBonus,
+        referralBonusPaise: prevReferral,
       };
     }
-    if(currentOrder.get('status')==='paid') {
-      if(currentOrder.get('paymentId')!==paymentId) throw new HttpsError('already-exists','Order already credited.');
+    if (currentOrder.get("status") === "paid") {
+      if (currentOrder.get("paymentId") !== paymentId) throw new HttpsError("already-exists", "Order already credited.");
+      const prevBonus = Number.isInteger(currentOrder.get("firstRechargeBonusPaise")) ? currentOrder.get("firstRechargeBonusPaise") : 0;
+      const prevReferral = Number.isInteger(currentOrder.get("referralBonusPaise")) ? currentOrder.get("referralBonusPaise") : 0;
       return {
         alreadyProcessed: true,
         balancePaise: balancePaiseOf(userSnap),
-        creditedPaise: order.amountPaise,
+        creditedPaise: order.amountPaise + prevBonus + prevReferral,
+        rechargePaise: order.amountPaise,
+        bonusPaise: prevBonus,
+        referralBonusPaise: prevReferral,
       };
     }
-    const referral = await readReferral(tx, uid, userSnap);
+    const userData = userSnap.exists ? userSnap.data() || {} : {};
+    const firstRechargeEligible =
+      order.amountPaise >= FIRST_RECHARGE_MIN_PAISE &&
+      userData.firstRechargeBonusClaimed !== true &&
+      userData.firstRechargeCompleted !== true &&
+      !bonusLedgerSnap.exists &&
+      priorRechargeSnap.empty;
+    const firstRechargeBonus = firstRechargeEligible ? FIRST_RECHARGE_BONUS_PAISE : 0;
+    const referral = await readReferral(tx, uid, userSnap, order.amountPaise);
 
     // ---- writes
+    const userPatch = {
+      walletBalance: FieldValue.increment(order.amountPaise + firstRechargeBonus),
+      firstRechargeCompleted: true,
+    };
+    if (firstRechargeBonus > 0) {
+      userPatch.firstRechargeBonusClaimed = true;
+    }
+    tx.set(userRef, userPatch, { merge: true });
+    tx.set(db.collection("walletLedger").doc(`${uid}_recharge_${paymentId}`), {
+      uid,
+      amountPaise: order.amountPaise,
+      type: "recharge",
+      purpose: "recharge",
+      ref: `recharge_${paymentId}`,
+      orderId,
+      paymentId,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    if (firstRechargeBonus > 0) {
+      tx.set(firstRechargeBonusRef, {
+        uid,
+        amountPaise: firstRechargeBonus,
+        type: "bonus",
+        purpose: "first_recharge_cashback",
+        ref: `first_recharge_bonus_${paymentId}`,
+        orderId,
+        paymentId,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    }
+    const referralBonus = applyReferral(tx, uid, referral);
     tx.set(payRef, {
       uid,
       orderId,
       paymentId,
       amountPaise: order.amountPaise,
+      firstRechargeBonusPaise: firstRechargeBonus,
+      referralBonusPaise: referralBonus,
       status: "credited",
       createdAt: FieldValue.serverTimestamp(),
     });
-    tx.set(userRef, { walletBalance: FieldValue.increment(order.amountPaise) }, { merge: true });
-    tx.set(db.collection("walletLedger").doc(`${uid}_recharge_${paymentId}`), {
-      uid,
-      amountPaise: order.amountPaise,
-      purpose: "recharge",
-      ref: `recharge_${paymentId}`,
-      createdAt: FieldValue.serverTimestamp(),
-    });
-    tx.set(orderRef, { status: "paid", paymentId }, { merge: true });
-    const referralBonus = applyReferral(tx, uid, referral);
+    tx.set(orderRef, {
+      status: "paid",
+      paymentId,
+      firstRechargeBonusPaise: firstRechargeBonus,
+      referralBonusPaise: referralBonus,
+    }, { merge: true });
 
+    const totalCredited = order.amountPaise + firstRechargeBonus + referralBonus;
     return {
       alreadyProcessed: false,
-      balancePaise: balancePaiseOf(userSnap) + order.amountPaise + referralBonus,
-      creditedPaise: order.amountPaise,
+      balancePaise: balancePaiseOf(userSnap) + totalCredited,
+      creditedPaise: totalCredited,
+      rechargePaise: order.amountPaise,
+      bonusPaise: firstRechargeBonus,
+      referralBonusPaise: referralBonus,
     };
   });
 }
 
 /** Read-only half of the referral reward (must run before any tx writes). */
-async function readReferral(tx, uid, userSnap) {
+async function readReferral(tx, uid, userSnap, amountPaise = 0) {
+  if (!Number.isInteger(amountPaise) || amountPaise < MIN_REFERRAL_QUALIFYING_PAISE) {
+    return { eligible: false };
+  }
   const userData = userSnap.exists ? userSnap.data() || {} : {};
   if (userData.referralBonusClaimed || !userData.referredBy) {
     return { eligible: false };
@@ -359,6 +497,7 @@ function applyReferral(tx, uid, referral) {
   tx.set(db.collection("walletLedger").doc(`${uid}_referral_reward`), {
     uid,
     amountPaise: REFERRAL_BONUS_PAISE,
+    type: "referral_bonus",
     purpose: "referral_welcome_bonus",
     ref: "referral_reward",
     createdAt: FieldValue.serverTimestamp(),
@@ -370,6 +509,7 @@ function applyReferral(tx, uid, referral) {
   tx.set(db.collection("walletLedger").doc(`${referrerId}_referral_earned_${uid}`), {
     uid: referrerId,
     amountPaise: REFERRAL_BONUS_PAISE,
+    type: "referral_bonus",
     purpose: "referral_earned",
     ref: `referral_earned_${uid}`,
     createdAt: FieldValue.serverTimestamp(),
@@ -433,7 +573,15 @@ exports.applyReferralCode = onCall(async (request) => {
 // ---------------------------------------------------------------------------
 
 const sessions = require('./sessions')({db,FieldValue,Timestamp,HttpsError,config:getServerConfig,id:requireId,uid:requireUid,channel:channelFor});
-exports.startSession = onCall(sessions.start);
+exports.startSession = onCall(async (request) => {
+  const result = await sessions.start(request);
+  if (result && result.sessionId) {
+    sendIncomingSessionPush(result.sessionId).catch((err) => {
+      console.warn(`[startSession] incoming push failed for ${result.sessionId}:`, err.message);
+    });
+  }
+  return result;
+});
 exports.confirmSessionConnection = onCall(sessions.confirm);
 exports.sendInitialSessionMessage = onCall(sessions.sendInitialMessage);
 
@@ -548,6 +696,7 @@ async function settleLegacySession(sessionId, endedBy) {
         tx.set(db.collection("walletLedger").doc(`${seekerId}_session_${sessionId}_end`), {
           uid: seekerId,
           amountPaise: -amountPaise,
+          type: "session_charge",
           purpose: `session_${s.type.toLowerCase()}`,
           ref: `session_${sessionId}_end`,
           sessionId,
@@ -559,9 +708,9 @@ async function settleLegacySession(sessionId, endedBy) {
     }
 
     const sadhakPayoutPaise = s.isFreeTrial
-      ? FREE_TRIAL.sadhakPayoutPaise
+      ? (s.providerAccepted === true && s.seekerParticipated === true && s.providerParticipated === true ? FREE_TRIAL.sadhakPayoutPaise : 0)
       : await sadhakPayoutFor(amountPaise);
-    const platformSharePaise = amountPaise - sadhakPayoutPaise;
+    const platformSharePaise = Math.max(0, amountPaise - sadhakPayoutPaise);
 
     const expireAt = Timestamp.fromMillis(nowMs + 365 * 24 * 60 * 60 * 1000);
     const update = {
@@ -661,23 +810,59 @@ async function resolveFcmTokens(uid, isProvider = true) {
     db.collection("users").doc(uid)
   ];
 
+  const addTokens = (val) => {
+    if (Array.isArray(val)) {
+      val.forEach(x => { if (typeof x === "string" && x.trim()) tokens.add(x.trim()); });
+    } else if (typeof val === "string" && val.trim()) {
+      tokens.add(val.trim());
+    }
+  };
+
   for (const ref of paths) {
     try {
       const snap = await ref.get();
       if (snap.exists) {
         const d = snap.data() || {};
-        const t = d.fcmToken || d.fcmTokens;
-        if (Array.isArray(t)) {
-          t.forEach(x => { if (typeof x === "string" && x.trim()) tokens.add(x.trim()); });
-        } else if (typeof t === "string" && t.trim()) {
-          tokens.add(t.trim());
-        }
+        addTokens(d.fcmToken);
+        addTokens(d.fcmTokens);
       }
     } catch (e) {
       // Ignore read errors
     }
   }
   return Array.from(tokens);
+}
+
+async function pruneInvalidFcmToken(docRef, invalidToken) {
+  if (!docRef || typeof invalidToken !== "string" || !invalidToken.trim()) return;
+  const target = invalidToken.trim();
+  try {
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(docRef);
+      if (!snap.exists) return;
+      const d = snap.data() || {};
+      const patch = {};
+      if (typeof d.fcmToken === "string") {
+        if (d.fcmToken.trim() === target) {
+          patch.fcmToken = FieldValue.delete();
+        }
+      } else if (Array.isArray(d.fcmToken) && d.fcmToken.includes(target)) {
+        patch.fcmToken = FieldValue.arrayRemove(target);
+      }
+      if (typeof d.fcmTokens === "string") {
+        if (d.fcmTokens.trim() === target) {
+          patch.fcmTokens = FieldValue.delete();
+        }
+      } else if (Array.isArray(d.fcmTokens) && d.fcmTokens.includes(target)) {
+        patch.fcmTokens = FieldValue.arrayRemove(target);
+      }
+      if (Object.keys(patch).length > 0) {
+        tx.update(docRef, patch);
+      }
+    });
+  } catch (_) {
+    // Best-effort stale token cleanup
+  }
 }
 
 async function sendPayoutNotification(providerId, title, body) {
@@ -695,10 +880,9 @@ async function sendPayoutNotification(providerId, title, body) {
         const err = resp.error;
         if (err && (err.code === "messaging/registration-token-not-registered" || err.code === "messaging/invalid-registration-token")) {
           const invalidToken = tokens[idx];
-          const removePayload = { fcmToken: FieldValue.arrayRemove(invalidToken), fcmTokens: FieldValue.arrayRemove(invalidToken) };
-          db.collection("providers").doc(providerId).collection("private").doc("device").update(removePayload).catch(() => {});
-          db.collection("providers").doc(providerId).update(removePayload).catch(() => {});
-          db.collection("sadhaks").doc(providerId).update(removePayload).catch(() => {});
+          pruneInvalidFcmToken(db.collection("providers").doc(providerId).collection("private").doc("device"), invalidToken).catch(() => {});
+          pruneInvalidFcmToken(db.collection("providers").doc(providerId), invalidToken).catch(() => {});
+          pruneInvalidFcmToken(db.collection("sadhaks").doc(providerId), invalidToken).catch(() => {});
         }
       }
     });
@@ -775,6 +959,7 @@ async function executeSettleQuestion(questionId) {
     tx.set(ledgerRef, {
       uid: userId,
       amountPaise: -chargePaise,
+      type: "question_charge",
       purpose: "question_charge",
       ref: `question_${questionId}`,
       providerId,
@@ -825,7 +1010,7 @@ exports.settleQuestion = onDocumentUpdated(
 
 // Admin-only manual retry (was callable by anyone for any question).
 exports.settleQuestionCallable = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
   const questionId = requireId((request.data || {}).questionId, "questionId");
   const res = await executeSettleQuestion(questionId);
   await logAdminAudit(request.auth.uid, "ADMIN_SETTLE_QUESTION", { questionId });
@@ -834,7 +1019,7 @@ exports.settleQuestionCallable = onCall(async (request) => {
 
 // Admin-only manual settle of a session (e.g. ops fixing a stuck one).
 exports.adminSettleSession = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
   const sessionId = requireId((request.data || {}).sessionId, "sessionId");
   const result = await settleSession(sessionId, `admin:${request.auth.uid}`);
   if (result.settled && !result.alreadySettled && result.sadhakPayoutPaise > 0) {
@@ -866,8 +1051,10 @@ exports.onQuestionRejected = onDocumentUpdated(
                 tx.set(refundRef, {
                     uid: userId,
                     amountPaise: after.chargedPaise,
+                    type: "refund",
                     purpose: "question_refund",
                     ref: `question_${questionId}_refund`,
+                    questionId,
                     createdAt: FieldValue.serverTimestamp(),
                 });
                 tx.update(db.collection("users").doc(userId), {
@@ -1032,7 +1219,7 @@ exports.requestPayout = onCall(async (request) => {
 });
 
 exports.adminGetPayoutDestination = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
   const data = request.data || {};
   const providerId = requireId(data.providerId, "providerId");
   const requestId = requireId(data.requestId, "requestId");
@@ -1044,11 +1231,28 @@ exports.adminGetPayoutDestination = onCall(async (request) => {
 });
 
 exports.adminProcessPayout = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
   const data = request.data || {};
   const providerId = requireId(data.providerId, "providerId");
   const requestId = requireId(data.requestId, "requestId");
-  const { action, utr, reason } = data;
+  const action = typeof data.action === "string" ? data.action.trim().toLowerCase() : "";
+  const utr = typeof data.utr === "string" ? data.utr.trim() : "";
+  const reason = typeof data.reason === "string" ? data.reason.trim() : "";
+  if (action === "paid") {
+    if (!utr || utr.length > 128) throw new HttpsError("invalid-argument", "Valid UTR required (max 128 chars).");
+  } else if (action === "rejected") {
+    if (!reason || reason.length > 500) throw new HttpsError("invalid-argument", "Valid reason required (max 500 chars).");
+  } else {
+    throw new HttpsError("invalid-argument", "Invalid action.");
+  }
+
+  // Fetch server config before starting the Firestore transaction to avoid external reads during retries.
+  const config = action === "paid" ? await getServerConfig() : null;
+  const tdsPercent = config && typeof config.tdsPercent === "number" ? config.tdsPercent : 0;
+  if (action === "paid" && (!Number.isFinite(tdsPercent) || tdsPercent < 0 || tdsPercent > 100)) {
+    throw new HttpsError("failed-precondition", "Invalid payout deductions.");
+  }
+
   const requestRef = db.collection("providers").doc(providerId).collection("payout_requests").doc(requestId);
   const walletRef = db.collection("providers").doc(providerId).collection("wallet").doc("summary");
   const txRef = db.collection("providers").doc(providerId).collection("transactions").doc(`payout_${requestId}`);
@@ -1063,17 +1267,15 @@ exports.adminProcessPayout = onCall(async (request) => {
     const amountPaise = reqData.amountPaise;
     const adminUid = request.auth.uid;
     const purgeAfter = Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    let notification = null;
 
     if (action === "paid") {
-      if (!utr) throw new HttpsError("invalid-argument", "UTR required.");
-      const config = await getServerConfig();
-      const tdsPercent = typeof config.tdsPercent === "number" ? config.tdsPercent : 0;
-      const platformFeePercent = typeof config.platformFeePercent === "number" ? config.platformFeePercent : 0;
-      if(!Number.isFinite(tdsPercent) || !Number.isFinite(platformFeePercent) || tdsPercent<0 || platformFeePercent<0 || tdsPercent+platformFeePercent>100) throw new HttpsError('failed-precondition','Invalid payout deductions.');
+      // Platform fee (40%) was already retained at session/question settlement time;
+      // Sadhak wallet balance is net of platform commission, so only statutory TDS applies at payout.
       const grossPaise = amountPaise;
       const tdsPaise = Math.round((grossPaise * tdsPercent) / 100);
-      const feePaise = Math.round((grossPaise * platformFeePercent) / 100);
-      const netPaise = grossPaise - tdsPaise - feePaise;
+      const feePaise = 0;
+      const netPaise = grossPaise - tdsPaise;
 
       tx.update(requestRef, {
         status: "paid",
@@ -1088,22 +1290,29 @@ exports.adminProcessPayout = onCall(async (request) => {
       tx.update(walletRef, { pendingPayout: FieldValue.increment(-amountPaise), totalPaidOut: FieldValue.increment(amountPaise) });
       tx.update(txRef, { status: "completed", utr, timestamp: FieldValue.serverTimestamp() });
       tx.update(destRef, { purgeAfter });
-      sendPayoutNotification(providerId, "Payout paid", `Payout of ₹${(netPaise/100).toFixed(2)} paid. UTR: ${utr}`).catch(() => {});
+      notification = {
+        title: "Payout paid",
+        body: `Payout of ₹${(netPaise / 100).toFixed(2)} paid. UTR: ${utr}`,
+      };
     } else if (action === "rejected") {
-      if (!reason) throw new HttpsError("invalid-argument", "Reason required.");
       tx.update(requestRef, { status: "rejected", reason, processedAt: FieldValue.serverTimestamp(), processedBy: adminUid });
       tx.update(walletRef, { balance: FieldValue.increment(amountPaise), pendingPayout: FieldValue.increment(-amountPaise) });
       tx.update(txRef, { status: "rejected", reason, timestamp: FieldValue.serverTimestamp() });
       tx.update(destRef, { purgeAfter });
-      sendPayoutNotification(providerId, "Payout rejected", `Payout rejected: ${reason}. Amount returned to your wallet.`).catch(() => {});
-    } else {
-      throw new HttpsError("invalid-argument", "Invalid action.");
+      notification = {
+        title: "Payout rejected",
+        body: `Payout rejected: ${reason}. Amount returned to your wallet.`,
+      };
     }
-    return { success: true };
+    return { success: true, notification };
   });
 
   if (payoutResult && payoutResult.success && !payoutResult.alreadyProcessed) {
-    await logAdminAudit(request.auth.uid, "ADMIN_PROCESS_PAYOUT", { providerId, requestId, action, utr, reason: reason || null });
+    if (payoutResult.notification) {
+      sendPayoutNotification(providerId, payoutResult.notification.title, payoutResult.notification.body).catch(() => {});
+    }
+    await logAdminAudit(request.auth.uid, "ADMIN_PROCESS_PAYOUT", { providerId, requestId, action, utr: utr || null, reason: reason || null });
+    return { success: true };
   }
   return payoutResult;
 });
@@ -1112,6 +1321,7 @@ exports.purgePayoutDestinations = onSchedule("every 24 hours", async () => {
     const now = Timestamp.now();
     const snapshot = await db.collectionGroup("requests")
         .where("purgeAfter", "<=", now)
+        .limit(200)
         .get();
     for (const doc of snapshot.docs) {
         await doc.ref.delete();
@@ -1146,7 +1356,7 @@ async function logAdminAudit(adminUid, action, details = {}) {
  * Admin: Set account status for seeker or sadhak (active or suspended).
  */
 exports.adminSetAccountStatus = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
   const data = request.data || {};
   const userId = requireId(data.userId, "userId");
   const role = typeof data.role === "string" ? data.role.trim().toLowerCase() : "";
@@ -1211,14 +1421,15 @@ exports.adminSetAccountStatus = onCall(async (request) => {
 
 /**
  * Admin: Set custom user claims for role management.
- * Allowed roles are exactly "super_admin", "admin", "developer", "operator", "support" and "none".
- * For any of the first five, set the custom claims { admin: true, role }.
+ * Only a super_admin may invoke adminSetRole.
+ * Allowed roles are "super_admin", "admin", "developer", "operator", "support" and "none".
+ * Only "super_admin" and "admin" receive { admin: true, role }.
+ * "developer", "operator", and "support" receive { role } without admin: true.
  * For "none", remove both admin and role.
- * Reject any other value.
- * An admin cannot change their own role.
+ * Calls revokeRefreshTokens(uid) after updating claims so role changes/demotions take effect immediately.
  */
 exports.adminSetRole = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin"]);
   const data = request.data || {};
   const uid = requireId(data.uid, "uid");
   const role = typeof data.role === "string" ? data.role.trim().toLowerCase() : "";
@@ -1242,12 +1453,16 @@ exports.adminSetRole = onCall(async (request) => {
   if (role === "none") {
     delete newClaims.admin;
     delete newClaims.role;
-  } else {
+  } else if (role === "super_admin" || role === "admin") {
     newClaims.admin = true;
+    newClaims.role = role;
+  } else {
+    delete newClaims.admin;
     newClaims.role = role;
   }
 
   await getAuth().setCustomUserClaims(uid, newClaims);
+  await getAuth().revokeRefreshTokens(uid);
 
   await logAdminAudit(request.auth.uid, "SET_ROLE", {
     uid,
@@ -1262,7 +1477,7 @@ exports.adminSetRole = onCall(async (request) => {
  * Admin: Instantly publish a verse.
  */
 exports.adminPublishVerseNow = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
   const data = request.data || {};
   // The admin panel has no verse picker: with no verseId, publish the next active verse.
   let verseId = typeof data.verseId === "string" && data.verseId.trim() ? data.verseId.trim() : "";
@@ -1316,29 +1531,58 @@ exports.adminPublishVerseNow = onCall(async (request) => {
  * Admin: Refund to user wallet in a transaction with idempotency key.
  */
 exports.adminRefundToWallet = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
   const data = request.data || {};
   const userId = requireId(data.userId, "userId");
   const amountPaise = Number(data.amountPaise);
-  if (!Number.isInteger(amountPaise) || amountPaise <= 0) {
-    throw new HttpsError("invalid-argument", "amountPaise must be a positive integer.");
+  if (!Number.isInteger(amountPaise) || amountPaise <= 0 || amountPaise > MAX_ADMIN_REFUND_PAISE) {
+    throw new HttpsError("invalid-argument", `amountPaise must be an integer between 1 and ${MAX_ADMIN_REFUND_PAISE}.`);
   }
   const referenceId = requireId(data.referenceId, "referenceId");
-  const referenceType = typeof data.referenceType === "string" ? data.referenceType : "admin_refund";
-  const reason = typeof data.reason === "string" ? data.reason : "Admin refund";
+  const referenceType = typeof data.referenceType === "string" ? data.referenceType.trim().toLowerCase() : "";
+  const REF_COLLECTION_MAP = {
+    payment: "payments",
+    order: "paymentOrders",
+    session: "sessions",
+    question: "questions",
+    support_ticket: "support_tickets",
+  };
+  if (!Object.prototype.hasOwnProperty.call(REF_COLLECTION_MAP, referenceType)) {
+    throw new HttpsError("invalid-argument", `referenceType must be one of: ${Object.keys(REF_COLLECTION_MAP).join(", ")}.`);
+  }
+  const reason = (typeof data.reason === "string" ? data.reason.trim() : "Admin refund").slice(0, 500) || "Admin refund";
 
   const userRef = db.collection("users").doc(userId);
+  const referenceRef = db.collection(REF_COLLECTION_MAP[referenceType]).doc(referenceId);
   const refundDocId = `refund_${referenceId}`;
   const ledgerRef = db.collection("walletLedger").doc(refundDocId);
   const refundRef = db.collection("refunds").doc(refundDocId);
 
   const result = await db.runTransaction(async (tx) => {
-    const [ledgerSnap, userSnap] = await Promise.all([tx.get(ledgerRef), tx.get(userRef)]);
+    const [ledgerSnap, userSnap, refSnap] = await Promise.all([
+      tx.get(ledgerRef),
+      tx.get(userRef),
+      tx.get(referenceRef),
+    ]);
     if (ledgerSnap.exists) {
       return { success: true, alreadyProcessed: true, refundId: refundDocId };
     }
     if (!userSnap.exists) {
       throw new HttpsError("not-found", "User not found.");
+    }
+    if (!refSnap.exists) {
+      throw new HttpsError("not-found", `Referenced ${referenceType} not found.`);
+    }
+    const refData = refSnap.data() || {};
+    const refOwner = refData.uid || refData.userId || refData.seekerId || "";
+    if (refOwner !== userId) {
+      throw new HttpsError("permission-denied", `Referenced ${referenceType} does not belong to this user.`);
+    }
+    if (referenceType !== "support_ticket") {
+      const maxSourceAmount = Number(refData.amountPaise ?? refData.chargedPaise ?? refData.charged ?? 0);
+      if (!Number.isInteger(maxSourceAmount) || maxSourceAmount <= 0 || amountPaise > maxSourceAmount) {
+        throw new HttpsError("failed-precondition", `Refund amount exceeds the referenced ${referenceType} amount.`);
+      }
     }
 
     const nowTs = FieldValue.serverTimestamp();
@@ -1365,13 +1609,15 @@ exports.adminRefundToWallet = onCall(async (request) => {
     return { success: true, refundId: refundDocId, creditedPaise: amountPaise };
   });
 
-  await logAdminAudit(request.auth.uid, "REFUND_TO_WALLET", {
-    userId,
-    amountPaise,
-    referenceId,
-    referenceType,
-    reason,
-  });
+  if (result && result.success && !result.alreadyProcessed) {
+    await logAdminAudit(request.auth.uid, "REFUND_TO_WALLET", {
+      userId,
+      amountPaise,
+      referenceId,
+      referenceType,
+      reason,
+    });
+  }
 
   return result;
 });
@@ -1398,14 +1644,18 @@ function providerLanguages(provData) {
 }
 
 exports.adminReviewSadhak = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
   const data = request.data || {};
   const providerId = requireId(data.providerId, "providerId");
   const decisionUpper = typeof data.decision === "string" ? data.decision.trim().toUpperCase() : "";
   if (decisionUpper !== "APPROVED" && decisionUpper !== "REJECTED") {
     throw new HttpsError("invalid-argument", "decision must be 'APPROVED' or 'REJECTED'.");
   }
-  const reason = typeof data.reason === "string" ? data.reason.trim() : "";
+  const rawReason = typeof data.reason === "string" ? data.reason.trim() : "";
+  if (rawReason.length > 1000) {
+    throw new HttpsError("invalid-argument", "Reason must be 1000 characters or fewer.");
+  }
+  const reason = rawReason;
   if (decisionUpper === "REJECTED" && !reason) {
     throw new HttpsError("invalid-argument", "Rejection reason is required.");
   }
@@ -1577,14 +1827,16 @@ exports.adminReviewSadhak = onCall(async (request) => {
  * Rate limit: 10 broadcasts (topics) per hour.
  */
 exports.adminSendNotification = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
   const data = request.data || {};
   const title = String(data.title || "").trim();
   const body = String(data.body || "").trim();
-  const imageUrl = String(data.imageUrl || "").trim();
-  const link = String(data.link || "").trim();
-  const audience = String(data.audience || "");
-  const targetId = String(data.targetId || "").trim();
+  const imageUrl = validateNotificationUrl(data.imageUrl, "imageUrl", false);
+  const link = validateNotificationUrl(data.link, "link", true);
+  const audience = String(data.audience || "").trim();
+  const targetId = (audience === "user" || audience === "sadhak")
+    ? requireId(data.targetId, "targetId")
+    : "";
 
   if (!title || title.length > 60) throw new HttpsError("invalid-argument", "Title required (max 60).");
   if (!body || body.length > 200) throw new HttpsError("invalid-argument", "Body required (max 200).");
@@ -1592,17 +1844,23 @@ exports.adminSendNotification = onCall(async (request) => {
     throw new HttpsError("invalid-argument", "Invalid audience.");
   }
 
-  // Rate limit for broadcasts
+  // Atomic rate limit for broadcasts (10/hour per bucket) inside a Firestore transaction.
   if (audience === "all_users" || audience === "all_sadhaks") {
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    const recentBroadcasts = await db.collection("notification_log")
-      .where("sentAt", ">", oneHourAgo)
-      .where("audience", "in", ["all_users", "all_sadhaks"])
-      .count().get();
-    
-    if (recentBroadcasts.data().count >= 10) {
-      throw new HttpsError("resource-exhausted", "Broadcast rate limit reached (10/hr).");
-    }
+    const hourBucket = Math.floor(Date.now() / (60 * 60 * 1000));
+    const counterRef = db.collection("notification_rate_limits").doc(`broadcast_${hourBucket}`);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(counterRef);
+      const count = snap.exists ? Number(snap.get("count") || 0) : 0;
+      if (count >= BROADCAST_RATE_LIMIT_PER_HOUR) {
+        throw new HttpsError("resource-exhausted", "Broadcast rate limit reached (10/hr).");
+      }
+      tx.set(counterRef, {
+        count: count + 1,
+        hourBucket,
+        updatedAt: FieldValue.serverTimestamp(),
+        expireAt: Timestamp.fromMillis((hourBucket + 2) * 60 * 60 * 1000),
+      }, { merge: true });
+    });
   }
 
   const message = {
@@ -1646,13 +1904,12 @@ exports.adminSendNotification = onCall(async (request) => {
               const err = resp.error;
               if (err && (err.code === "messaging/registration-token-not-registered" || err.code === "messaging/invalid-registration-token")) {
                 const invalidToken = tokens[idx];
-                const removePayload = { fcmToken: FieldValue.arrayRemove(invalidToken), fcmTokens: FieldValue.arrayRemove(invalidToken) };
                 if (audience === "sadhak") {
-                  db.collection("providers").doc(targetId).collection("private").doc("device").update(removePayload).catch(() => {});
-                  db.collection("providers").doc(targetId).update(removePayload).catch(() => {});
-                  db.collection("sadhaks").doc(targetId).update(removePayload).catch(() => {});
+                  pruneInvalidFcmToken(db.collection("providers").doc(targetId).collection("private").doc("device"), invalidToken).catch(() => {});
+                  pruneInvalidFcmToken(db.collection("providers").doc(targetId), invalidToken).catch(() => {});
+                  pruneInvalidFcmToken(db.collection("sadhaks").doc(targetId), invalidToken).catch(() => {});
                 } else {
-                  db.collection("users").doc(targetId).update(removePayload).catch(() => {});
+                  pruneInvalidFcmToken(db.collection("users").doc(targetId), invalidToken).catch(() => {});
                 }
               }
             }
@@ -1727,7 +1984,7 @@ exports.withdrawRequest = exports.requestPayout;
 exports.requestWithdrawal = exports.requestPayout;
 
 exports.adminGetAgreementAcceptances = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
   const data = request.data || {};
   let query = db.collection("sadhakAgreementAcceptances");
   if (data.sadhakId || data.uid) {
@@ -1763,16 +2020,21 @@ exports.updateSadhakRates = onCall(async (request) => {
     ...ratesPatch,
     updatedAt: FieldValue.serverTimestamp(),
   };
-  const [provSnap, sadhakSnap] = await Promise.all([
-    db.collection("providers").doc(uid).get(),
-    db.collection("sadhaks").doc(uid).get(),
-  ]);
-  const writes = [db.collection("providers").doc(uid).set(update, { merge: true })];
-  const isApproved = provSnap.exists && provSnap.get("status") === "APPROVED" && provSnap.get("isVerified") === true;
-  if (isApproved || sadhakSnap.exists) {
-    writes.push(db.collection("sadhaks").doc(uid).set(update, { merge: true }));
-  }
-  await Promise.all(writes);
+  const provRef = db.collection("providers").doc(uid);
+  const sadhakRef = db.collection("sadhaks").doc(uid);
+  await db.runTransaction(async (tx) => {
+    const [provSnap, sadhakSnap] = await Promise.all([tx.get(provRef), tx.get(sadhakRef)]);
+    if (!provSnap.exists) {
+      throw new HttpsError("not-found", "Provider profile not found.");
+    }
+    if (isProviderBlocked(provSnap.data())) {
+      throw new HttpsError("permission-denied", "Provider account is suspended or pending deletion.");
+    }
+    tx.update(provRef, update);
+    if (sadhakSnap.exists) {
+      tx.update(sadhakRef, update);
+    }
+  });
   return { success: true, ...ratesPatch };
 });
 exports.saveSadhakRates = exports.updateSadhakRates;
@@ -1833,25 +2095,45 @@ exports.onSadhakStatusUpdated = onDocumentUpdated(
 
 
 exports.adminClawbackFreeTrial = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin"]);
   const data = request.data || {};
   const uid = requireId(data.uid, "uid");
+  const idempotencyKey = requireId(data.idempotencyKey, "idempotencyKey");
   const amount = Number(data.amountPaise);
-  if (!Number.isInteger(amount) || amount <= 0) {
-    throw new HttpsError("invalid-argument", "amountPaise must be a positive integer.");
+  if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_CLAWBACK_PAISE) {
+    throw new HttpsError("invalid-argument", `amountPaise must be an integer between 1 and ${MAX_CLAWBACK_PAISE}.`);
   }
 
-  const walletRef = db.collection("providers").doc(uid).collection("wallet").doc("summary");
-  const txRef = db.collection("providers").doc(uid).collection("transactions").doc(`clawback_${Date.now()}`);
-  const auditRef = db.collection("adminAuditLogs").doc();
+  const provRef = db.collection("providers").doc(uid);
+  const walletRef = provRef.collection("wallet").doc("summary");
+  const clawbackId = `clawback_${idempotencyKey}`;
+  const txRef = provRef.collection("transactions").doc(clawbackId);
+  const auditRef = db.collection("adminAuditLogs").doc(clawbackId);
 
   return db.runTransaction(async (tx) => {
+    const [provSnap, walletSnap, existingTx] = await Promise.all([
+      tx.get(provRef),
+      tx.get(walletRef),
+      tx.get(txRef),
+    ]);
+    if (existingTx.exists) {
+      return { success: true, alreadyProcessed: true, clawbackId };
+    }
+    if (!provSnap.exists) {
+      throw new HttpsError("not-found", "Provider not found.");
+    }
+    const currentBalance = walletSnap.exists ? Number(walletSnap.get("balance") || 0) : 0;
+    if (currentBalance < amount) {
+      throw new HttpsError("failed-precondition", "Insufficient provider wallet balance for clawback.");
+    }
+    const currentTotalEarnings = walletSnap.exists ? Number(walletSnap.get("totalEarnings") || 0) : 0;
     tx.set(walletRef, {
-      balance: FieldValue.increment(-amount),
-      totalEarnings: FieldValue.increment(-amount),
+      balance: currentBalance - amount,
+      totalEarnings: Math.max(0, currentTotalEarnings - amount),
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
     tx.set(txRef, {
+      id: clawbackId,
       type: "clawback",
       amountPaise: -amount,
       reason: "free_trial_abuse_clawback",
@@ -1862,8 +2144,10 @@ exports.adminClawbackFreeTrial = onCall(async (request) => {
       action: "CLAWBACK_FREE_TRIAL",
       providerId: uid,
       amountPaise: amount,
+      idempotencyKey,
       createdAt: FieldValue.serverTimestamp(),
     });
+    return { success: true, clawbackId, debitedPaise: amount, newBalancePaise: currentBalance - amount };
   });
 });
 
@@ -1988,7 +2272,7 @@ exports.cleanupOldConversations = onSchedule({
 });
 
 exports.adminCleanupOldConversationsNow = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin"]);
   return executeCleanupOldConversations();
 });
 
@@ -2030,7 +2314,7 @@ async function executePurgeExpiredChats() {
     await flushBatch();
   } catch (err) {
     console.warn("CollectionGroup messages query failed, falling back to chat subcollections:", err.message);
-    const chatsSnap = await db.collection("chats").get();
+    const chatsSnap = await db.collection("chats").limit(200).get();
     for (const chatDoc of chatsSnap.docs) {
       const msgs = await chatDoc.ref.collection("messages").where("expireAt", "<=", now).limit(BATCH_LIMIT).get();
       for (const m of msgs.docs) {
@@ -2086,7 +2370,7 @@ exports.purgeExpiredChats = onSchedule("every 24 hours", async () => {
 });
 
 exports.adminPurgeExpiredChatsNow = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin"]);
   return executePurgeExpiredChats();
 });
 
@@ -2243,7 +2527,7 @@ async function generateAndUploadPayoutSlipPdf(providerId, requestId, reqData) {
 }
 
 exports.adminGeneratePayoutSlip = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
   const data = request.data || {};
   const providerId = requireId(data.providerId, "providerId");
   const requestId = requireId(data.requestId, "requestId");
@@ -2282,6 +2566,20 @@ exports.getMyPayoutSlip = onCall(async (request) => {
  * within noShowMinutes (config, default 10), marks them "cancelled_noshow", and
  * idempotently refunds the seeker wallet logging reason "NO_SHOW_REFUND".
  */
+async function runWithConcurrency(items, concurrency, worker) {
+  const queue = Array.from(items);
+  if (queue.length === 0) return;
+  const workerCount = Math.min(Math.max(1, concurrency), queue.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (queue.length > 0) {
+        const item = queue.shift();
+        await worker(item);
+      }
+    })
+  );
+}
+
 exports.cancelNoShowSessionsAndQuestions = onSchedule("every 5 minutes", async () => {
   const config = await getServerConfig();
   const noShowMinutes = Number(config.noShowMinutes) || 10;
@@ -2290,49 +2588,97 @@ exports.cancelNoShowSessionsAndQuestions = onSchedule("every 5 minutes", async (
   // 1. Sessions in pending or accepted
   const pendingSessions = await db.collection("sessions")
     .where("status", "in", ["pending", "accepted"])
+    .limit(200)
     .get();
 
-  for (const doc of pendingSessions.docs) {
+  await runWithConcurrency(pendingSessions.docs, 10, async (doc) => {
     const s = doc.data();
-    if (Number.isSafeInteger(s.reservedPaise)) continue;
+    if (Number.isSafeInteger(s.reservedPaise)) return;
     const created = s.createdAt?.toDate ? s.createdAt.toDate() : (s.acceptedAt?.toDate ? s.acceptedAt.toDate() : null);
-    if (!created || created >= cutoffTime) continue;
+    if (!created || created >= cutoffTime) return;
 
     const sessionId = doc.id;
     const seekerId = s.seekerId || s.userId;
-    const amountPaise = Number(s.amountPaise) || Number(s.initialHoldPaise) || 0;
+    const providerId = s.providerId || s.sadhakId;
+    const requestedRefundPaise = Number(s.amountPaise) || Number(s.initialHoldPaise) || 0;
     const refundRefId = `refund_noshow_session_${sessionId}`;
     const ledgerRef = db.collection("walletLedger").doc(refundRefId);
     const sessionRef = doc.ref;
+    const seekerLockRef = seekerId ? db.collection("sessionLocks").doc(seekerId) : null;
+    const providerLockRef = providerId ? db.collection("sessionLocks").doc(providerId) : null;
 
     try {
       await db.runTransaction(async (tx) => {
-        const snap = await tx.get(sessionRef);
+        const reads = [tx.get(sessionRef), tx.get(ledgerRef)];
+        if (seekerLockRef) reads.push(tx.get(seekerLockRef));
+        if (providerLockRef) reads.push(tx.get(providerLockRef));
+        const debitHoldRef = seekerId ? db.collection("walletLedger").doc(`${seekerId}_session_${sessionId}_hold`) : null;
+        const debitEndRef = seekerId ? db.collection("walletLedger").doc(`${seekerId}_session_${sessionId}_end`) : null;
+        if (debitHoldRef) reads.push(tx.get(debitHoldRef));
+        if (debitEndRef) reads.push(tx.get(debitEndRef));
+        const snaps = await Promise.all(reads);
+
+        let idx = 0;
+        const snap = snaps[idx++];
+        const ledgerSnap = snaps[idx++];
+        const seekerLockSnap = seekerLockRef ? snaps[idx++] : null;
+        const providerLockSnap = providerLockRef ? snaps[idx++] : null;
+        const debitHoldSnap = debitHoldRef ? snaps[idx++] : null;
+        const debitEndSnap = debitEndRef ? snaps[idx++] : null;
+
         if (!snap.exists) return;
         const data = snap.data();
         if (data.status !== "pending" && data.status !== "accepted") return;
 
-        const ledgerSnap = await tx.get(ledgerRef);
+        // Always release session locks owned by this session.
+        if (seekerLockSnap && seekerLockSnap.exists && seekerLockSnap.get("sessionId") === sessionId) {
+          tx.delete(seekerLockRef);
+        }
+        if (providerLockSnap && providerLockSnap.exists && providerLockSnap.get("sessionId") === sessionId) {
+          tx.delete(providerLockRef);
+        }
+
         if (ledgerSnap.exists) {
-          tx.update(sessionRef, { status: "cancelled_noshow", updatedAt: FieldValue.serverTimestamp() });
+          tx.update(sessionRef, {
+            status: "cancelled_noshow",
+            settled: true,
+            settledAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
           return;
         }
 
+        // Only refund legacy sessions if a matching debit ledger entry actually exists.
+        let verifiedDebitPaise = 0;
+        if (debitHoldSnap && debitHoldSnap.exists && Number(debitHoldSnap.get("amountPaise")) < 0) {
+          verifiedDebitPaise += Math.abs(Number(debitHoldSnap.get("amountPaise")));
+        }
+        if (debitEndSnap && debitEndSnap.exists && Number(debitEndSnap.get("amountPaise")) < 0) {
+          verifiedDebitPaise += Math.abs(Number(debitEndSnap.get("amountPaise")));
+        }
+        const refundPaise = requestedRefundPaise > 0
+          ? Math.min(requestedRefundPaise, verifiedDebitPaise)
+          : verifiedDebitPaise;
+
         tx.update(sessionRef, {
           status: "cancelled_noshow",
+          settled: true,
+          settledAt: FieldValue.serverTimestamp(),
+          refundedPaise: refundPaise,
           cancelledReason: "Sadhak did not start within allowed window",
           updatedAt: FieldValue.serverTimestamp(),
         });
 
-        if (seekerId && amountPaise > 0) {
+        if (seekerId && refundPaise > 0) {
           const userRef = db.collection("users").doc(seekerId);
-          tx.set(userRef, { walletBalance: FieldValue.increment(amountPaise) }, { merge: true });
+          tx.set(userRef, { walletBalance: FieldValue.increment(refundPaise) }, { merge: true });
           tx.set(ledgerRef, {
             uid: seekerId,
             userId: seekerId,
-            amountPaise,
+            amountPaise: refundPaise,
             type: "refund",
             purpose: "refund",
+            ref: refundRefId,
             reason: "NO_SHOW_REFUND",
             sessionId,
             referenceId: sessionId,
@@ -2344,54 +2690,72 @@ exports.cancelNoShowSessionsAndQuestions = onSchedule("every 5 minutes", async (
     } catch (err) {
       console.error(`Failed to cancel no-show session ${sessionId}:`, err);
     }
-  }
+  });
 
   // 2. Questions in pending or accepted
   const pendingQuestions = await db.collection("questions")
     .where("status", "in", ["pending", "accepted"])
+    .limit(200)
     .get();
 
-  for (const qDoc of pendingQuestions.docs) {
+  await runWithConcurrency(pendingQuestions.docs, 10, async (qDoc) => {
     const q = qDoc.data();
-    if (q.sessionId) continue;
+    if (q.sessionId) return;
     const created = q.createdAt?.toDate ? q.createdAt.toDate() : null;
-    if (!created || created >= cutoffTime) continue;
+    if (!created || created >= cutoffTime) return;
 
     const questionId = qDoc.id;
     const seekerId = q.seekerId || q.userId;
-    const amountPaise = Number(q.amountPaise) || 0;
+    const requestedRefundPaise = Number(q.chargedPaise) || Number(q.amountPaise) || 0;
     const refundRefId = `refund_noshow_question_${questionId}`;
     const ledgerRef = db.collection("walletLedger").doc(refundRefId);
+    const debitRef = seekerId ? db.collection("walletLedger").doc(`${seekerId}_question_${questionId}`) : null;
     const questionRef = qDoc.ref;
 
     try {
       await db.runTransaction(async (tx) => {
-        const snap = await tx.get(questionRef);
+        const reads = [tx.get(questionRef), tx.get(ledgerRef)];
+        if (debitRef) reads.push(tx.get(debitRef));
+        const [snap, ledgerSnap, debitSnap] = await Promise.all(reads);
         if (!snap.exists) return;
         const data = snap.data();
         if (data.status !== "pending" && data.status !== "accepted") return;
 
-        const ledgerSnap = await tx.get(ledgerRef);
         if (ledgerSnap.exists) {
-          tx.update(questionRef, { status: "cancelled_noshow", updatedAt: FieldValue.serverTimestamp() });
+          tx.update(questionRef, {
+            status: "cancelled_noshow",
+            settled: true,
+            settlementStatus: "refunded_noshow",
+            updatedAt: FieldValue.serverTimestamp(),
+          });
           return;
         }
 
+        const verifiedDebitPaise = debitSnap && debitSnap.exists && Number(debitSnap.get("amountPaise")) < 0
+          ? Math.abs(Number(debitSnap.get("amountPaise")))
+          : 0;
+        const refundPaise = requestedRefundPaise > 0
+          ? Math.min(requestedRefundPaise, verifiedDebitPaise)
+          : verifiedDebitPaise;
+
         tx.update(questionRef, {
           status: "cancelled_noshow",
+          settled: true,
+          settlementStatus: refundPaise > 0 ? "refunded_noshow" : "cancelled_no_charge",
           cancelledReason: "No response within allowed time",
           updatedAt: FieldValue.serverTimestamp(),
         });
 
-        if (seekerId && amountPaise > 0) {
+        if (seekerId && refundPaise > 0) {
           const userRef = db.collection("users").doc(seekerId);
-          tx.set(userRef, { walletBalance: FieldValue.increment(amountPaise) }, { merge: true });
+          tx.set(userRef, { walletBalance: FieldValue.increment(refundPaise) }, { merge: true });
           tx.set(ledgerRef, {
             uid: seekerId,
             userId: seekerId,
-            amountPaise,
+            amountPaise: refundPaise,
             type: "refund",
             purpose: "refund",
+            ref: refundRefId,
             reason: "NO_SHOW_REFUND",
             questionId,
             referenceId: questionId,
@@ -2403,11 +2767,11 @@ exports.cancelNoShowSessionsAndQuestions = onSchedule("every 5 minutes", async (
     } catch (err) {
       console.error(`Failed to cancel no-show question ${questionId}:`, err);
     }
-  }
+  });
 });
 
 exports.adminUpdateAppContent=onCall(async request=>{
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
   const pageId=requireId(request.data?.pageId,'pageId'), content=request.data?.content;
   if(!content || typeof content!=='object' || Array.isArray(content) || Buffer.byteLength(JSON.stringify(content))>200000) throw new HttpsError('invalid-argument','Invalid content.');
   const ref=db.doc(`app_content/${pageId}`), version=ref.collection('versions').doc();
@@ -2465,9 +2829,19 @@ exports.onSessionMessage = onDocumentCreated(
     const hasLeakage = violations.length > 0 && typeof maskedText === "string" && maskedText !== rawText;
     const safeText = hasLeakage ? maskedText : rawText;
 
+    // Redact contact-leak messages immediately, in parallel with session/chat bookkeeping.
+    const redactionPromise = hasLeakage && event.data?.ref
+      ? event.data.ref.update({
+          text: maskedText,
+          redacted: true,
+          redactionReason: violations.join(","),
+          moderatedAt: FieldValue.serverTimestamp(),
+        }).catch((err) => console.error(`[onSessionMessage] mask update failed ${sessionId}/${messageId}`, err))
+      : Promise.resolve();
+
     let sessionMeta = null;
 
-    await db.runTransaction(async (tx) => {
+    const sessionTxPromise = db.runTransaction(async (tx) => {
       const [snap, chatSnap] = await Promise.all([tx.get(ref), tx.get(chatRef)]);
       if (!snap.exists) return;
       const s = snap.data() || {};
@@ -2505,39 +2879,53 @@ exports.onSessionMessage = onDocumentCreated(
       }
     });
 
-    if (hasLeakage && event.data?.ref) {
-      await event.data.ref.update({
-        text: maskedText,
-        redacted: true,
-        redactionReason: violations.join(","),
-        moderatedAt: FieldValue.serverTimestamp(),
-      }).catch((err) => console.error(`[onSessionMessage] mask update failed ${sessionId}/${messageId}`, err));
+    await Promise.all([redactionPromise, sessionTxPromise]);
 
-      if (typeof sender === "string" && sender.trim()) {
-        const strikeRef = db.collection("moderation_strikes").doc(sender);
-        let strikeCount = 1;
-        await db.runTransaction(async (tx) => {
-          const strikeSnap = await tx.get(strikeRef);
-          const prevCount = strikeSnap.exists ? (Number(strikeSnap.get("contactLeakStrikes")) || 0) : 0;
-          strikeCount = prevCount + 1;
-          tx.set(strikeRef, {
-            uid: sender,
-            role: sessionMeta?.isProvider ? "provider" : "seeker",
-            contactLeakStrikes: strikeCount,
-            lastViolationTypes: violations,
-            lastSessionId: sessionId,
-            lastMessageId: messageId,
-            updatedAt: FieldValue.serverTimestamp(),
-          }, { merge: true });
+    if (hasLeakage && typeof sender === "string" && sender.trim()) {
+      const eventKey = `${sessionId}_${messageId}`;
+      const strikeRef = db.collection("moderation_strikes").doc(sender);
+      const processedEventRef = strikeRef.collection("processed_events").doc(eventKey);
+      const alertRef = db.collection("admin_alerts").doc(`contact_leak_${eventKey}`);
+
+      await db.runTransaction(async (tx) => {
+        const [strikeSnap, processedSnap] = await Promise.all([
+          tx.get(strikeRef),
+          tx.get(processedEventRef),
+        ]);
+        // Idempotent guard: retries for the same sessionId/messageId must never double-strike or duplicate alerts.
+        if (processedSnap.exists) {
+          return;
+        }
+        const prevCount = strikeSnap.exists ? (Number(strikeSnap.get("contactLeakStrikes")) || 0) : 0;
+        const strikeCount = prevCount + 1;
+        const senderRole = sessionMeta?.isProvider ? "provider" : "seeker";
+
+        tx.set(processedEventRef, {
+          sessionId,
+          messageId,
+          eventKey,
+          violations,
+          strikeCount,
+          createdAt: FieldValue.serverTimestamp(),
         });
-
-        await db.collection("admin_alerts").add({
+        tx.set(strikeRef, {
+          uid: sender,
+          role: senderRole,
+          contactLeakStrikes: strikeCount,
+          lastViolationTypes: violations,
+          lastSessionId: sessionId,
+          lastMessageId: messageId,
+          lastEventKey: eventKey,
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+        tx.set(alertRef, {
           type: "CONTACT_LEAKAGE",
+          eventKey,
           severity: strikeCount >= 3 ? "HIGH" : "MEDIUM",
           sessionId,
           messageId,
           senderId: sender,
-          senderRole: sessionMeta?.isProvider ? "provider" : "seeker",
+          senderRole,
           providerId: sessionMeta?.providerId || null,
           seekerId: sessionMeta?.seekerId || null,
           violations,
@@ -2547,7 +2935,7 @@ exports.onSessionMessage = onDocumentCreated(
           status: "open",
           createdAt: FieldValue.serverTimestamp(),
         });
-      }
+      });
     }
   }
 );
@@ -2573,7 +2961,14 @@ exports.acceptSadhakAgreement = onCall(async (request) => {
 
   await db.runTransaction(async (tx) => {
     const [sadhakSnap, provSnap] = await Promise.all([tx.get(sadhakRef), tx.get(provRef)]);
-    const profile = sadhakSnap.exists ? sadhakSnap.data() : (provSnap.exists ? provSnap.data() : {});
+    if (!provSnap.exists) {
+      throw new HttpsError("not-found", "Provider profile not found.");
+    }
+    const provData = provSnap.data() || {};
+    if (isProviderBlocked(provData)) {
+      throw new HttpsError("permission-denied", "Provider account is suspended or pending deletion.");
+    }
+    const profile = sadhakSnap.exists ? sadhakSnap.data() : provData;
     const sadhakName = profile.name || profile.displayName || profile.nameHi || profile.nameEn || "";
     const sadhakPhone = profile.phone || profile.phoneNumber || "";
     const now = FieldValue.serverTimestamp();
@@ -2599,8 +2994,10 @@ exports.acceptSadhakAgreement = onCall(async (request) => {
       acceptedAt: now,
       createdAt: now,
     });
-    tx.set(sadhakRef, updateData, { merge: true });
-    tx.set(provRef, updateData, { merge: true });
+    tx.update(provRef, updateData);
+    if (sadhakSnap.exists) {
+      tx.update(sadhakRef, updateData);
+    }
   });
 
   return {
@@ -2826,7 +3223,11 @@ exports.fileComplaint = onCall(async (request) => {
   const seekerId = requireUid(request);
   const data = request.data || {};
   const sessionId = requireId(data.sessionId, 'sessionId');
-  const reason = typeof data.reason === 'string' ? data.reason.trim() : 'Unsatisfactory session';
+  const rawReason = typeof data.reason === 'string' ? data.reason.trim() : '';
+  if (rawReason.length > 1000) {
+    throw new HttpsError('invalid-argument', 'Complaint reason must be 1000 characters or fewer.');
+  }
+  const reason = rawReason || 'Unsatisfactory session';
 
   const sessionRef = db.doc(`sessions/${sessionId}`);
   const now = Date.now();
@@ -2867,10 +3268,14 @@ exports.fileComplaint = onCall(async (request) => {
 
     const ledgerRef = db.collection('walletLedger').doc(`complaint_hold_${sessionId}`);
     tx.set(ledgerRef, {
+      uid: providerId,
       providerId,
+      seekerId,
       sessionId,
       amountPaise: sadhakShare,
       type: 'complaint_hold',
+      purpose: 'complaint_hold',
+      ref: `complaint_hold_${sessionId}`,
       createdAt: FieldValue.serverTimestamp()
     });
 
@@ -2889,44 +3294,82 @@ exports.processComplaintHolds = onSchedule("every 24 hours", async () => {
 
   if (snapshot.empty) return;
 
-  for (const doc of snapshot.docs) {
-    const s = doc.data();
+  await runWithConcurrency(snapshot.docs, 10, async (doc) => {
     const sessionId = doc.id;
-    const providerId = s.providerId;
-    const seekerId = s.seekerId;
-    const sadhakShare = s.sadhakShare || s.sadhakPayoutPaise || 0;
-    const isUpheld = s.complaintUpheld === true;
 
     try {
       await db.runTransaction(async tx => {
         const freshSnap = await tx.get(doc.ref);
-        if (!freshSnap.exists || freshSnap.get('complaintProcessed')) return;
+        if (!freshSnap.exists) return;
+        const fresh = freshSnap.data() || {};
+        if (!fresh.complaintHeld || fresh.complaintProcessed) return;
+        const holdUntilMs = millisOf(fresh.holdUntil);
+        if (holdUntilMs > now.toMillis()) return;
+
+        const providerId = fresh.providerId;
+        const seekerId = fresh.seekerId;
+        const sadhakShare = Math.max(0, Number(fresh.sadhakShare || fresh.sadhakPayoutPaise || 0));
+        const refundAmountPaise = Math.max(0, Number(fresh.amountPaise || fresh.charged || 0));
+        const isUpheld = fresh.complaintUpheld === true;
 
         const walletRef = db.doc(`providers/${providerId}/wallet/summary`);
-        if (isUpheld) {
-          tx.set(db.doc(`users/${seekerId}`), {
-            walletBalance: FieldValue.increment(s.amountPaise || s.charged || 0),
-            updatedAt: FieldValue.serverTimestamp()
-          }, { merge: true });
+        const walletSnap = await tx.get(walletRef);
+        const currentBalance = walletSnap.exists ? Math.max(0, Number(walletSnap.get('balance') || 0)) : 0;
+        const currentHeld = walletSnap.exists ? Math.max(0, Number(walletSnap.get('heldBalancePaise') || 0)) : 0;
+        const currentTotalEarnings = walletSnap.exists ? Math.max(0, Number(walletSnap.get('totalEarnings') || 0)) : 0;
+        const newHeld = Math.max(0, currentHeld - sadhakShare);
 
-          tx.set(walletRef, {
-            balance: FieldValue.increment(-sadhakShare),
-            totalEarnings: FieldValue.increment(-sadhakShare),
-            heldBalancePaise: FieldValue.increment(-sadhakShare),
-            updatedAt: FieldValue.serverTimestamp()
-          }, { merge: true });
+        if (isUpheld) {
+          const actualDebit = Math.min(sadhakShare, currentBalance);
+          const arrearsAdded = Math.max(0, sadhakShare - actualDebit);
+          const walletPatch = {
+            balance: currentBalance - actualDebit,
+            totalEarnings: Math.max(0, currentTotalEarnings - actualDebit),
+            heldBalancePaise: newHeld,
+            updatedAt: FieldValue.serverTimestamp(),
+          };
+          if (arrearsAdded > 0) {
+            walletPatch.arrearsPaise = FieldValue.increment(arrearsAdded);
+          }
+
+          if (seekerId && refundAmountPaise > 0) {
+            tx.set(db.doc(`users/${seekerId}`), {
+              walletBalance: FieldValue.increment(refundAmountPaise),
+              updatedAt: FieldValue.serverTimestamp()
+            }, { merge: true });
+          }
+
+          tx.set(walletRef, walletPatch, { merge: true });
 
           tx.set(db.collection('walletLedger').doc(`complaint_upheld_${sessionId}`), {
-            providerId, seekerId, sessionId, amountPaise: sadhakShare, type: 'complaint_upheld_refund', createdAt: FieldValue.serverTimestamp()
+            uid: seekerId,
+            userId: seekerId,
+            providerId,
+            seekerId,
+            sessionId,
+            amountPaise: refundAmountPaise,
+            providerDebitPaise: actualDebit,
+            arrearsPaise: arrearsAdded,
+            type: 'complaint_upheld_refund',
+            purpose: 'refund',
+            ref: `complaint_upheld_${sessionId}`,
+            createdAt: FieldValue.serverTimestamp()
           });
         } else {
           tx.set(walletRef, {
-            heldBalancePaise: FieldValue.increment(-sadhakShare),
+            heldBalancePaise: newHeld,
             updatedAt: FieldValue.serverTimestamp()
           }, { merge: true });
 
           tx.set(db.collection('walletLedger').doc(`complaint_released_${sessionId}`), {
-            providerId, sessionId, amountPaise: sadhakShare, type: 'complaint_hold_released', createdAt: FieldValue.serverTimestamp()
+            uid: providerId,
+            providerId,
+            sessionId,
+            amountPaise: sadhakShare,
+            type: 'complaint_hold_released',
+            purpose: 'complaint_hold_released',
+            ref: `complaint_released_${sessionId}`,
+            createdAt: FieldValue.serverTimestamp()
           });
         }
 
@@ -2939,31 +3382,121 @@ exports.processComplaintHolds = onSchedule("every 24 hours", async () => {
     } catch (e) {
       console.error(`Failed to process complaint hold for session ${sessionId}:`, e);
     }
-  }
+  });
 });
 
 // Raw-body HMAC authentication; independent of the mobile callback and App Check.
 exports.razorpayWebhook=onRequest({secrets:[...RAZORPAY_SECRETS,RAZORPAY_WEBHOOK_SECRET]},async(req,res)=>{
   if(req.method!=='POST'){res.status(405).send('Method not allowed');return;}
+  if(!Buffer.isBuffer(req.rawBody) || req.rawBody.length===0){res.status(400).send('Missing raw body');return;}
   const supplied=String(req.get('x-razorpay-signature')||'');
   const expected=crypto.createHmac('sha256',RAZORPAY_WEBHOOK_SECRET.value()).update(req.rawBody).digest('hex');
   if(!/^[a-f0-9]{64}$/i.test(supplied) || !crypto.timingSafeEqual(Buffer.from(expected,'hex'),Buffer.from(supplied,'hex'))){res.status(401).send('Invalid signature');return;}
   if(!['payment.captured','order.paid'].includes(req.body?.event)){res.status(200).send('Ignored');return;}
   const payment=req.body?.payload?.payment?.entity;
   if(!payment?.id || !payment?.order_id){res.status(400).send('Missing payment');return;}
+  let safeOrderId, safePaymentId;
   try {
-    const order=await db.doc(`paymentOrders/${requireId(payment.order_id,'orderId')}`).get();
-    if(!order.exists){res.status(200).send('Unrelated order');return;}
-    await creditCapturedPayment(order.get('uid'),payment.order_id,payment.id);
-    res.status(200).send('OK');
-  }catch(e){console.error('Payment recovery failed',e.code);res.status(500).send('Retry later');}
+    safeOrderId = requireId(payment.order_id, 'orderId');
+    safePaymentId = requireId(payment.id, 'paymentId');
+  } catch (err) {
+    res.status(400).send('Invalid payment identifiers');
+    return;
+  }
+  try {
+    const rawEventId = typeof req.get('x-razorpay-event-id') === 'string' ? req.get('x-razorpay-event-id').trim() : '';
+    const validEventId = rawEventId && /^[A-Za-z0-9_-]{1,128}$/.test(rawEventId) ? rawEventId : '';
+    const eventRef = validEventId ? db.collection('razorpayWebhookEvents').doc(validEventId) : null;
+    if (eventRef) {
+      const claimStatus = await db.runTransaction(async (tx) => {
+        const eventSnap = await tx.get(eventRef);
+        if (eventSnap.exists) {
+          const existingStatus = eventSnap.get('status');
+          if (existingStatus === 'processed') {
+            return 'processed';
+          }
+          if (existingStatus === 'processing') {
+            const updatedAtMs = eventSnap.get('updatedAt')?.toMillis?.() || eventSnap.get('receivedAt')?.toMillis?.() || 0;
+            if (updatedAtMs > 0 && Date.now() - updatedAtMs < 60000) {
+              return 'processing';
+            }
+          }
+        }
+        tx.set(eventRef, {
+          eventId: validEventId,
+          event: req.body?.event || '',
+          orderId: safeOrderId,
+          paymentId: safePaymentId,
+          status: 'processing',
+          receivedAt: eventSnap?.exists ? (eventSnap.get('receivedAt') || FieldValue.serverTimestamp()) : FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+        return 'claimed';
+      });
+      if (claimStatus === 'processed') {
+        res.status(200).send('Duplicate event ignored');
+        return;
+      }
+      if (claimStatus === 'processing') {
+        res.status(503).send('Processing, retry shortly');
+        return;
+      }
+    }
+    try {
+      const order = await db.doc(`paymentOrders/${safeOrderId}`).get();
+      if (!order.exists) {
+        if (eventRef) {
+          await eventRef.set({
+            status: 'processed',
+            processedAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+        }
+        res.status(200).send('Unrelated order');
+        return;
+      }
+      if (order.get('status') === 'paid') {
+        if (eventRef) {
+          await eventRef.set({
+            status: 'processed',
+            processedAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+        }
+        res.status(200).send('Already paid');
+        return;
+      }
+      await creditCapturedPayment(order.get('uid'), safeOrderId, safePaymentId);
+      if (eventRef) {
+        await eventRef.set({
+          status: 'processed',
+          processedAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      }
+      res.status(200).send('OK');
+    } catch (innerErr) {
+      if (eventRef) {
+        await eventRef.set({
+          status: 'failed',
+          lastError: String(innerErr?.code || innerErr?.message || 'unknown').slice(0, 200),
+          failedAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true }).catch(() => {});
+      }
+      throw innerErr;
+    }
+  } catch(e) {
+    console.error('Payment recovery failed', e.code);
+    res.status(500).send('Retry later');
+  }
 });
 
 // ---------------------------------------------------------------------------
 // Scalable Admin Dashboard Stats (.count() aggregations)
 // ---------------------------------------------------------------------------
 exports.adminGetDashboardStats = onCall(async (request) => {
-  requireAdmin(request);
+  requireRole(request, ["super_admin", "admin"]);
 
   const [
     totalUsersSnap,
@@ -3031,9 +3564,11 @@ const SAFE_PROVIDER_PUBLIC_FIELDS = [
   "pricePerCallMinute",
   "pricePerQuestion",
   "availability",
+  "availabilityStatus",
   "isAvailable",
   "isOnline",
   "lastActiveAt",
+  "lastHeartbeatAt",
 ];
 
 exports.onProviderProfileWritten = onDocumentWritten(
@@ -3150,10 +3685,7 @@ exports.onProviderProfileWritten = onDocumentWritten(
                 const code = resp.error?.code;
                 if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") {
                   const invalidToken = tokens[idx];
-                  db.collection("users").doc(seekerUid).update({
-                    fcmToken: FieldValue.arrayRemove(invalidToken),
-                    fcmTokens: FieldValue.arrayRemove(invalidToken),
-                  }).catch(() => {});
+                  pruneInvalidFcmToken(db.collection("users").doc(seekerUid), invalidToken).catch(() => {});
                 }
               }
             });
@@ -3228,6 +3760,7 @@ exports.bookConsultationSlot = onCall(async (request) => {
         db.collection("scheduled_slots")
           .where("seekerId", "==", seekerId)
           .where("status", "in", ["booked", "confirmed", "scheduled"])
+          .limit(50)
       ),
     ]);
 
@@ -3433,9 +3966,11 @@ exports.secureSubmitSessionReview = onCall(async (request) => {
     }
 
     const statusLower = String(session.status || "").toLowerCase();
-    const isCompleted = ["completed", "ended", "settled", "closed"].includes(statusLower) || session.settled === true;
+    const isCompleted = statusLower !== "cancelled_noshow" &&
+      session.providerAccepted === true &&
+      (["completed", "ended", "settled", "closed"].includes(statusLower) || session.settled === true);
     if (!isCompleted) {
-      throw new HttpsError("failed-precondition", "Session must be completed before submitting a review.");
+      throw new HttpsError("failed-precondition", "Only completed, provider-accepted sessions can be reviewed.");
     }
 
     if (existingReviewSnap.exists || session.hasReview || session.reviewId) {
@@ -3574,5 +4109,183 @@ exports.onVerificationDocumentCreated = onDocumentCreated(
     return null;
   }
 );
+
+// ---------------------------------------------------------------------------
+// High-Priority Data-Only FCM Push for Incoming Call & Chat Sessions
+// ---------------------------------------------------------------------------
+async function sendIncomingSessionPush(sessionId) {
+  const safeSessionId = requireId(sessionId, "sessionId");
+  const sessionRef = db.collection("sessions").doc(safeSessionId);
+
+  let sessionData = null;
+  const shouldSend = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(sessionRef);
+    if (!snap.exists) return false;
+    const s = snap.data() || {};
+    if (s.incomingPushDispatched === true || s.settled === true || s.status !== "pending") {
+      return false;
+    }
+    sessionData = s;
+    tx.update(sessionRef, {
+      incomingPushDispatched: true,
+      incomingPushDispatchedAt: FieldValue.serverTimestamp(),
+    });
+    return true;
+  });
+
+  if (!shouldSend || !sessionData) return { skipped: true };
+
+  const providerId = typeof sessionData.providerId === "string" ? sessionData.providerId.trim() : "";
+  if (!providerId) return { skipped: true };
+
+  const tokens = await resolveFcmTokens(providerId, true);
+  if (tokens.length === 0) return { skipped: true, reason: "no_tokens" };
+
+  const isCall = CALL_TYPES.includes(sessionData.type);
+  const pushType = isCall ? "incoming_call" : "chat_message";
+  const callerName = String(sessionData.seekerName || "Devotee").trim().slice(0, 80);
+  const questionSnippet = String(sessionData.questionText || "").trim().slice(0, 500);
+
+  const response = await getMessaging().sendEachForMulticast({
+    tokens,
+    data: {
+      type: pushType,
+      sessionId: safeSessionId,
+      callId: safeSessionId,
+      chatId: safeSessionId,
+      callerId: String(sessionData.seekerId || ""),
+      seekerId: String(sessionData.seekerId || ""),
+      callerName,
+      senderName: callerName,
+      providerId,
+      consultationType: String(sessionData.type || ""),
+      sessionType: String(sessionData.type || ""),
+      channelName: String(sessionData.channel || channelFor(safeSessionId)),
+      questionText: questionSnippet,
+      text: questionSnippet || (isCall ? `Incoming call from ${callerName}` : `New chat request from ${callerName}`),
+      isFreeTrial: String(Boolean(sessionData.isFreeTrial)),
+      timestamp: String(Date.now()),
+    },
+    android: {
+      priority: "high",
+      ttl: isCall ? 120000 : 300000,
+    },
+  });
+
+  response.responses.forEach((resp, idx) => {
+    if (!resp.success) {
+      const code = resp.error?.code;
+      if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") {
+        const invalidToken = tokens[idx];
+        pruneInvalidFcmToken(db.collection("providers").doc(providerId).collection("private").doc("device"), invalidToken).catch(() => {});
+        pruneInvalidFcmToken(db.collection("providers").doc(providerId), invalidToken).catch(() => {});
+        pruneInvalidFcmToken(db.collection("sadhaks").doc(providerId), invalidToken).catch(() => {});
+      }
+    }
+  });
+
+  return { sent: true, type: pushType, tokenCount: tokens.length };
+}
+
+exports.onSessionCreatedPush = onDocumentCreated(
+  { document: "sessions/{sessionId}", region: "us-central1", ...FIRESTORE_TRIGGER_OPTS },
+  async (event) => {
+    const sessionId = event.params.sessionId;
+    if (!sessionId) return null;
+    try {
+      await sendIncomingSessionPush(sessionId);
+    } catch (err) {
+      console.error(`[onSessionCreatedPush] failed for ${sessionId}:`, err);
+    }
+    return null;
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Public Dreams Counter & Verified-Sadhak Highlight Triggers
+// ---------------------------------------------------------------------------
+exports.onPublicDreamLikeWritten = onDocumentWritten(
+  { document: "public_dreams/{dreamId}/likes/{likerId}", region: "us-central1", ...FIRESTORE_TRIGGER_OPTS },
+  async (event) => {
+    const dreamId = event.params.dreamId;
+    const beforeExists = Boolean(event.data?.before?.exists);
+    const afterExists = Boolean(event.data?.after?.exists);
+    if (beforeExists === afterExists) return null;
+
+    const dreamRef = db.collection("public_dreams").doc(dreamId);
+    await db.runTransaction(async (tx) => {
+      const dreamSnap = await tx.get(dreamRef);
+      if (!dreamSnap.exists) return;
+      const currentLikes = Number(dreamSnap.get("likeCount")) || 0;
+      const delta = afterExists ? 1 : -1;
+      const nextLikes = Math.max(0, currentLikes + delta);
+      tx.update(dreamRef, {
+        likeCount: nextLikes,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return null;
+  }
+);
+
+exports.onPublicDreamCommentWritten = onDocumentWritten(
+  { document: "public_dreams/{dreamId}/comments/{commentId}", region: "us-central1", ...FIRESTORE_TRIGGER_OPTS },
+  async (event) => {
+    const dreamId = event.params.dreamId;
+    const beforeExists = Boolean(event.data?.before?.exists);
+    const afterExists = Boolean(event.data?.after?.exists);
+    if (!beforeExists && !afterExists) return null;
+
+    const afterData = afterExists ? (event.data.after.data() || {}) : null;
+    const authorId = afterData && typeof afterData.userId === "string" ? afterData.userId.trim() : "";
+
+    let isVerifiedSadhakAuthor = false;
+    let verifiedSadhakName = "";
+    if (afterExists && authorId) {
+      const [provSnap, sadhakSnap] = await Promise.all([
+        db.collection("providers").doc(authorId).get(),
+        db.collection("sadhaks").doc(authorId).get(),
+      ]);
+      const prov = provSnap.exists ? (provSnap.data() || {}) : {};
+      const sadhak = sadhakSnap.exists ? (sadhakSnap.data() || {}) : {};
+      isVerifiedSadhakAuthor =
+        (prov.status === "APPROVED" && prov.isVerified === true) ||
+        (sadhak.status === "APPROVED" && sadhak.isVerified === true);
+      verifiedSadhakName = String(
+        prov.name || prov.displayName || sadhak.name || sadhak.displayName || afterData.authorName || "Sadhak"
+      ).trim().slice(0, 80);
+
+      if (Boolean(afterData.isSadhak) !== isVerifiedSadhakAuthor && event.data?.after?.ref) {
+        await event.data.after.ref.set({ isSadhak: isVerifiedSadhakAuthor }, { merge: true }).catch(() => {});
+      }
+    }
+
+    const dreamRef = db.collection("public_dreams").doc(dreamId);
+    await db.runTransaction(async (tx) => {
+      const dreamSnap = await tx.get(dreamRef);
+      if (!dreamSnap.exists) return;
+      const updates = { updatedAt: FieldValue.serverTimestamp() };
+
+      if (beforeExists !== afterExists) {
+        const currentComments = Number(dreamSnap.get("commentCount")) || 0;
+        const delta = afterExists ? 1 : -1;
+        updates.commentCount = Math.max(0, currentComments + delta);
+      }
+
+      if (afterExists && isVerifiedSadhakAuthor && typeof afterData.text === "string" && afterData.text.trim()) {
+        updates.topSadhakComment = {
+          sadhakId: authorId,
+          sadhakName: verifiedSadhakName,
+          text: afterData.text.trim().slice(0, 500),
+          createdAt: afterData.createdAt || FieldValue.serverTimestamp(),
+        };
+      }
+
+      tx.update(dreamRef, updates);
+    });
+    return null;
+  }
+);
+
 
 

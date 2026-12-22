@@ -13,19 +13,46 @@ import androidx.compose.ui.platform.LocalContext
  */
 object ScreenSecurityHelper {
 
+    private val lockCounts = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.atomic.AtomicInteger>()
+
+    fun acquireScreenProtection(activity: Activity?) {
+        if (activity == null || activity.isFinishing || activity.isDestroyed) return
+        val key = System.identityHashCode(activity)
+        val count = lockCounts.getOrPut(key) { java.util.concurrent.atomic.AtomicInteger(0) }.incrementAndGet()
+        if (count >= 1) {
+            try {
+                activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } catch (_: Exception) {
+                // Ignore if window is detached
+            }
+        }
+    }
+
+    fun releaseScreenProtection(activity: Activity?) {
+        if (activity == null) return
+        val key = System.identityHashCode(activity)
+        val counter = lockCounts[key]
+        val remaining = counter?.updateAndGet { current -> (current - 1).coerceAtLeast(0) } ?: 0
+        if (remaining <= 0) {
+            lockCounts.remove(key)
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                try {
+                    activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } catch (_: Exception) {
+                    // Ignore if window is detached
+                }
+            }
+        }
+    }
+
     /**
-     * Toggles FLAG_SECURE on the given Activity's Window.
+     * Toggles FLAG_SECURE on the given Activity's Window with reference counting.
      */
     fun applyScreenProtection(activity: Activity?, enable: Boolean) {
-        if (activity == null || activity.isFinishing || activity.isDestroyed) return
-        try {
-            if (enable) {
-                activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            } else {
-                activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
-        } catch (_: Exception) {
-            // Ignore if window is detached
+        if (enable) {
+            acquireScreenProtection(activity)
+        } else {
+            releaseScreenProtection(activity)
         }
     }
 
@@ -41,19 +68,19 @@ object ScreenSecurityHelper {
 
 /**
  * Jetpack Compose DisposableEffect to protect a screen during its active composition lifecycle.
- * When entering the screen, FLAG_SECURE is engaged; when navigating away, it is cleaned up.
+ * Uses reference counting so overlapping secure screens never clear FLAG_SECURE prematurely.
  */
 @Composable
 fun SecureScreenEffect(enabled: Boolean = true) {
     val context = LocalContext.current
-    DisposableEffect(enabled) {
+    DisposableEffect(enabled, context) {
         val activity = context as? Activity
         if (enabled && activity != null) {
-            ScreenSecurityHelper.applyScreenProtection(activity, true)
+            ScreenSecurityHelper.acquireScreenProtection(activity)
         }
         onDispose {
             if (enabled && activity != null) {
-                ScreenSecurityHelper.applyScreenProtection(activity, false)
+                ScreenSecurityHelper.releaseScreenProtection(activity)
             }
         }
     }

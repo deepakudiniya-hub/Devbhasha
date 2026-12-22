@@ -7,10 +7,18 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 object SadhakRepository {
     private const val TAG = "SadhakRepository"
+    private const val HEARTBEAT_STALE_MS = 2_100_000L
+    private val parseScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
      * Real-time listener for Sadhaks across `sadhaks` and `providers` collections
@@ -23,7 +31,7 @@ object SadhakRepository {
     ): ListenerRegistration {
         return observeSadhaksInternal(
             context = context,
-            onlyOnline = false,
+            onlyOnline = true,
             emptyRatingWhenZero = false,
             onUpdate = onUpdate,
             onError = onError
@@ -31,8 +39,8 @@ object SadhakRepository {
     }
 
     /**
-     * Approved + verified sadhaks INCLUDING offline ones (for the topic-FAQ
-     * "साधक चुनें" list, where offline sadhaks are shown disabled).
+     * Approved + verified online sadhaks (for the topic-FAQ
+     * "साधक चुनें" list).
      */
     fun observeApprovedSadhaks(
         context: Context?,
@@ -41,7 +49,7 @@ object SadhakRepository {
     ): ListenerRegistration {
         return observeSadhaksInternal(
             context = context,
-            onlyOnline = false,
+            onlyOnline = true,
             emptyRatingWhenZero = true,
             onUpdate = onUpdate,
             onError = onError
@@ -59,40 +67,41 @@ object SadhakRepository {
 
         var namedSadhakDocs: Map<String, DocumentSnapshot> = emptyMap()
         var namedProviderDocs: Map<String, DocumentSnapshot> = emptyMap()
+        val emitGeneration = AtomicLong(0L)
 
         fun emitMerged() {
-            val allIds = (namedSadhakDocs.keys + namedProviderDocs.keys).distinct()
-
-            val parsed = allIds.mapNotNull { id ->
-                parseMergedSadhak(
-                    docId = id,
-                    sadhakDoc = namedSadhakDocs[id],
-                    providerDoc = namedProviderDocs[id],
-                    onlyOnline = false,
-                    emptyRatingWhenZero = emptyRatingWhenZero
-                )
+            val sDocs = namedSadhakDocs
+            val pDocs = namedProviderDocs
+            val gen = emitGeneration.incrementAndGet()
+            parseScope.launch {
+                val allIds = (sDocs.keys + pDocs.keys).distinct()
+                val parsed = allIds.mapNotNull { id ->
+                    parseMergedSadhak(
+                        docId = id,
+                        sadhakDoc = sDocs[id],
+                        providerDoc = pDocs[id],
+                        onlyOnline = onlyOnline,
+                        emptyRatingWhenZero = emptyRatingWhenZero
+                    )
+                }
+                val finalItems = (if (onlyOnline) parsed.filter { it.isOnline } else parsed)
+                    .sortedWith(
+                        compareByDescending<SadhakItem> { it.isOnline }
+                            .thenByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
+                    )
+                if (gen == emitGeneration.get()) {
+                    withContext(Dispatchers.Main) {
+                        if (gen == emitGeneration.get()) {
+                            onUpdate(finalItems)
+                        }
+                    }
+                }
             }
-
-            // If none of the approved Sadhaks have explicit isOnline=true (e.g. reverted by
-            // onSadhakStatusUpdated or backfilled as false), surface them as online/available
-            // when emptyRatingWhenZero is false so Home & Sadhak screens show them properly.
-            val anyExplicitlyOnline = parsed.any { it.isOnline }
-            val normalized = if (!anyExplicitlyOnline && !emptyRatingWhenZero) {
-                parsed.map { it.copy(isOnline = true) }
-            } else {
-                parsed
-            }
-
-            val finalItems = (if (onlyOnline) normalized.filter { it.isOnline } else normalized)
-                .sortedWith(
-                    compareByDescending<SadhakItem> { it.isOnline }
-                        .thenByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
-                )
-
-            onUpdate(finalItems)
         }
 
         val namedSadhaksReg = namedDb.collection("sadhaks")
+            .whereEqualTo("status", "APPROVED")
+            .limit(100)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.w(TAG, "Error listening to named sadhaks", error)
@@ -108,25 +117,27 @@ object SadhakRepository {
         var namedProvidersReg: ListenerRegistration? = null
 
         fun attachProviderListeners() {
-            val signedIn = FirebaseAuth.getInstance().currentUser != null
-            if (!signedIn) {
-                namedProvidersReg?.remove()
-                namedProvidersReg = null
+            val uid = FirebaseAuth.getInstance().currentUser?.uid
+            namedProvidersReg?.remove()
+            namedProvidersReg = null
+            if (uid.isNullOrBlank()) {
                 namedProviderDocs = emptyMap()
                 emitMerged()
                 return
             }
-            if (namedProvidersReg == null) {
-                namedProvidersReg = namedDb.collection("providers")
-                    .addSnapshotListener { snapshot, error ->
-                        if (error != null) {
-                            Log.w(TAG, "Error listening to named providers", error)
-                            return@addSnapshotListener
-                        }
-                        namedProviderDocs = snapshot?.documents?.associateBy { it.id } ?: emptyMap()
-                        emitMerged()
+            namedProvidersReg = namedDb.collection("providers").document(uid)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        Log.w(TAG, "Error listening to self provider profile", error)
+                        return@addSnapshotListener
                     }
-            }
+                    namedProviderDocs = if (snapshot != null && snapshot.exists()) {
+                        mapOf(snapshot.id to snapshot)
+                    } else {
+                        emptyMap()
+                    }
+                    emitMerged()
+                }
         }
 
         val auth = FirebaseAuth.getInstance()
@@ -219,44 +230,73 @@ object SadhakRepository {
 
         val isVerified = isApproved && (bool("isVerified") ?: bool("verified") ?: true)
 
-        val pOnline = providerDoc?.let {
-            when (val r = it.get("isOnline")) {
+        fun parseOnlineBool(doc: DocumentSnapshot?, key: String): Boolean? {
+            if (doc == null) return null
+            return when (val r = doc.get(key)) {
                 is Boolean -> r
-                is String -> r.equals("true", ignoreCase = true) || r.equals("online", ignoreCase = true)
+                is String -> when {
+                    r.equals("true", ignoreCase = true) ||
+                        r.equals("online", ignoreCase = true) ||
+                        r.equals("available", ignoreCase = true) ||
+                        r == "1" -> true
+                    r.equals("false", ignoreCase = true) ||
+                        r.equals("offline", ignoreCase = true) ||
+                        r.equals("unavailable", ignoreCase = true) ||
+                        r == "0" -> false
+                    else -> null
+                }
+                is Number -> r.toInt() != 0
                 else -> null
             }
-        }
-        val sOnline = sadhakDoc?.let {
-            when (val r = it.get("isOnline")) {
-                is Boolean -> r
-                is String -> r.equals("true", ignoreCase = true) || r.equals("online", ignoreCase = true)
-                else -> null
-            }
-        }
-        val pAvail = providerDoc?.let {
-            when (val r = it.get("isAvailable")) {
-                is Boolean -> r
-                is String -> r.equals("true", ignoreCase = true) || r.equals("available", ignoreCase = true)
-                else -> null
-            }
-        }
-        val sAvail = sadhakDoc?.let {
-            when (val r = it.get("isAvailable")) {
-                is Boolean -> r
-                is String -> r.equals("true", ignoreCase = true) || r.equals("available", ignoreCase = true)
-                else -> null
-            }
-        }
-        val availRaw = primary.get("availability") ?: secondary?.get("availability")
-        val availBool = when (availRaw) {
-            is Boolean -> availRaw
-            is String -> availRaw.equals("available", ignoreCase = true) || availRaw.equals("true", ignoreCase = true) || availRaw.equals("online", ignoreCase = true)
-            else -> null
         }
 
-        // Note: onSadhakStatusUpdated previously set agreementPending=true and reverted isOnline=false
-        // when a Sadhak went online before agreementVersion sync. Treat agreementPending=true as online intent.
-        val isOnline = (pOnline == true || sOnline == true || pAvail == true || sAvail == true || availBool == true || bool("agreementPending") == true)
+        fun parseTimestampMillis(doc: DocumentSnapshot?, key: String): Long? {
+            if (doc == null) return null
+            return when (val raw = doc.get(key)) {
+                is com.google.firebase.Timestamp -> raw.toDate().time
+                is java.util.Date -> raw.time
+                is Number -> {
+                    val value = raw.toLong()
+                    when {
+                        value <= 0L -> null
+                        value < 1_000_000_000_000L -> value * 1_000L
+                        else -> value
+                    }
+                }
+                is String -> raw.trim().toLongOrNull()?.let { value ->
+                    when {
+                        value <= 0L -> null
+                        value < 1_000_000_000_000L -> value * 1_000L
+                        else -> value
+                    }
+                }
+                else -> null
+            }
+        }
+
+        // Prioritize the public `sadhaks/{uid}` document so live availability toggles from DevSadhak
+        // take immediate effect (`isOnline == true && isAvailable != false`).
+        val sOnline = parseOnlineBool(sadhakDoc, "isOnline")
+        val pOnline = parseOnlineBool(providerDoc, "isOnline")
+        val explicitOnline = sOnline ?: pOnline ?: false
+
+        val sAvail = parseOnlineBool(sadhakDoc, "isAvailable")
+        val pAvail = parseOnlineBool(providerDoc, "isAvailable")
+        val explicitAvailable = sAvail ?: pAvail
+
+        // Treat stale sessions as offline if a heartbeat / lastSeen / lastActive timestamp is present and older than 5 minutes.
+        val latestHeartbeatMs = listOfNotNull(
+            parseTimestampMillis(sadhakDoc, "lastHeartbeatAt"),
+            parseTimestampMillis(providerDoc, "lastHeartbeatAt"),
+            parseTimestampMillis(sadhakDoc, "lastSeenAt"),
+            parseTimestampMillis(providerDoc, "lastSeenAt"),
+            parseTimestampMillis(sadhakDoc, "lastActiveAt"),
+            parseTimestampMillis(providerDoc, "lastActiveAt")
+        ).maxOrNull()
+        val isHeartbeatFresh = latestHeartbeatMs == null ||
+            (System.currentTimeMillis() - latestHeartbeatMs) <= HEARTBEAT_STALE_MS
+
+        val isOnline = (explicitOnline == true && explicitAvailable != false && isHeartbeatFresh)
 
         if (onlyOnline && !isOnline) {
             return null

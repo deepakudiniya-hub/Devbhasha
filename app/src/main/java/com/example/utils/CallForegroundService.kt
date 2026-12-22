@@ -1,6 +1,8 @@
 package com.example.utils
 
 import android.Manifest
+import android.app.ActivityManager
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,6 +14,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -24,6 +27,9 @@ import com.example.R
  */
 class CallForegroundService : Service() {
 
+    @Volatile
+    private var activeSessionId: String? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -33,6 +39,7 @@ class CallForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            activeSessionId = null
             stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
@@ -47,34 +54,88 @@ class CallForegroundService : Service() {
             return START_NOT_STICKY
         }
 
+        val incomingSessionId = intent?.getStringExtra(EXTRA_SESSION_ID)?.takeIf { it.isNotBlank() }
+        val resolvedSessionId = incomingSessionId ?: activeSessionId
+        if (resolvedSessionId.isNullOrBlank()) {
+            Log.w(TAG, "Ignoring microphone foreground service start without active sessionId")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        activeSessionId = resolvedSessionId
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isEligibleForForegroundStart()) {
+            Log.w(TAG, "App not in foreground-eligible state for microphone FGS; stopping cleanly")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         val sadhakName = intent?.getStringExtra(EXTRA_SADHAK_NAME)?.takeIf { it.isNotBlank() } ?: "Sadhak"
         val isHindi = intent?.getBooleanExtra(EXTRA_IS_HINDI, false) ?: false
         val notification = buildNotification(sadhakName, isHindi)
 
-        try {
+        return try {
             val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             } else {
                 0
             }
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
-        } catch (_: Exception) {
+            START_NOT_STICKY
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Microphone FGS denied by OS security policy: ${e.message}")
+            CrashlyticsUtils.logNonFatal(e)
             stopSelf()
-            return START_NOT_STICKY
+            START_NOT_STICKY
+        } catch (e: Exception) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+                Log.w(TAG, "Microphone FGS start not allowed from background: ${e.message}")
+            } else {
+                Log.e(TAG, "Unable to promote CallForegroundService to foreground: ${e.message}", e)
+            }
+            CrashlyticsUtils.logNonFatal(e)
+            stopSelf()
+            START_NOT_STICKY
         }
+    }
 
-        return START_NOT_STICKY
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val sessionIdToEnd = activeSessionId
+        activeSessionId = null
+        try {
+            AgoraVoiceManager.leave()
+        } catch (e: Exception) {
+            CrashlyticsUtils.logNonFatal(e)
+        }
+        if (!sessionIdToEnd.isNullOrBlank()) {
+            SessionEndWorker.enqueue(applicationContext, sessionIdToEnd)
+        }
+        stopForegroundCompat()
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        activeSessionId = null
         stopForegroundCompat()
         super.onDestroy()
+    }
+
+    private fun isEligibleForForegroundStart(): Boolean {
+        return try {
+            val info = ActivityManager.RunningAppProcessInfo()
+            ActivityManager.getMyMemoryState(info)
+            info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not inspect process importance: ${e.message}")
+            true
+        }
     }
 
     private fun stopForegroundCompat() {
         try {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            CrashlyticsUtils.logNonFatal(e)
         }
     }
 
@@ -116,14 +177,17 @@ class CallForegroundService : Service() {
     }
 
     companion object {
+        private const val TAG = "CallForegroundService"
         private const val CHANNEL_ID = "devbhasha_voice_call"
         private const val NOTIFICATION_ID = 4108
         private const val ACTION_START = "com.example.action.START_CALL_FGS"
         private const val ACTION_STOP = "com.example.action.STOP_CALL_FGS"
         private const val EXTRA_SADHAK_NAME = "extra_sadhak_name"
         private const val EXTRA_IS_HINDI = "extra_is_hindi"
+        private const val EXTRA_SESSION_ID = "extra_session_id"
 
-        fun start(context: Context, sadhakName: String, isHindi: Boolean) {
+        fun start(context: Context, sadhakName: String, isHindi: Boolean, sessionId: String = "") {
+            if (sessionId.isBlank()) return
             val hasMicPermission = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.RECORD_AUDIO
@@ -135,11 +199,17 @@ class CallForegroundService : Service() {
                 action = ACTION_START
                 putExtra(EXTRA_SADHAK_NAME, sadhakName)
                 putExtra(EXTRA_IS_HINDI, isHindi)
+                putExtra(EXTRA_SESSION_ID, sessionId)
             }
             try {
                 ContextCompat.startForegroundService(appContext, intent)
             } catch (e: Exception) {
-                android.util.Log.w("CallForegroundService", "Unable to start foreground service: ${e.message}")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+                    Log.w(TAG, "Unable to start microphone FGS from background: ${e.message}")
+                } else {
+                    Log.w(TAG, "Unable to start foreground service: ${e.message}")
+                }
+                CrashlyticsUtils.logNonFatal(e)
             }
         }
 
@@ -147,7 +217,8 @@ class CallForegroundService : Service() {
             val appContext = context.applicationContext
             try {
                 appContext.stopService(Intent(appContext, CallForegroundService::class.java))
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                CrashlyticsUtils.logNonFatal(e)
             }
         }
     }

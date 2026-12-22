@@ -106,7 +106,7 @@ fun UpayScreen(
             horizontalArrangement = Arrangement.spacedBy(DevSpacing.space8),
             modifier = Modifier.padding(vertical = DevSpacing.space8)
         ) {
-            items(categories) { (catKey, label) ->
+            items(categories, key = { it.first }) { (catKey, label) ->
                 val isSelected = selectedCategory == catKey
                 Surface(
                     shape = DevbhashaChipShape,
@@ -190,7 +190,7 @@ fun UpayScreen(
                 Text(
                     text = DisclaimerContent.REMEDY_DISCLAIMER_TEXT,
                     fontFamily = NotoSansDevanagari,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.sp,
                     fontStyle = FontStyle.Italic,
                     lineHeight = 15.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -213,6 +213,7 @@ fun UpayScreen(
         Spacer(modifier = Modifier.height(DevSpacing.space8))
 
         filteredUpay.forEach { item ->
+            key("${item[0]}_${item[1]}") {
             val category = item[0]
             val title = item[1]
             val steps = item[2]
@@ -283,12 +284,13 @@ fun UpayScreen(
                     Text(
                         text = DisclaimerContent.REMEDY_DISCLAIMER_TEXT,
                         fontFamily = NotoSansDevanagari,
-                        fontSize = 10.5.sp,
+                        fontSize = 11.sp,
                         fontStyle = FontStyle.Italic,
                         lineHeight = 15.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
             }
         }
 

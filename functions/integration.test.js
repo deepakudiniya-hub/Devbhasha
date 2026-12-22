@@ -1,8 +1,12 @@
 const {test,beforeEach,after}=require('node:test');const assert=require('node:assert/strict');
 if(!process.env.FIRESTORE_EMULATOR_HOST)throw Error('Emulator required');
-const admin=require('firebase-admin');const {getFirestore}=require('firebase-admin/firestore');const app=admin.initializeApp({projectId:'demo-devbhasha'},'sessions-test');const db=getFirestore(app,require('./backend-config').database);
+const admin=require('firebase-admin');
+const {initializeApp,deleteApp}=require('firebase-admin/app');
+const {getFirestore,FieldValue,Timestamp}=require('firebase-admin/firestore');
+const app=initializeApp({projectId:'demo-devbhasha'},'sessions-test');
+const db=getFirestore(app,require('./backend-config').database);
 class HttpsError extends Error {constructor(code,message){super(message);this.code=code;}}
-const api=require('./sessions')({db,FieldValue:admin.firestore.FieldValue,Timestamp:admin.firestore.Timestamp,HttpsError,
+const api=require('./sessions')({db,FieldValue:FieldValue||admin.firestore?.FieldValue,Timestamp:Timestamp||admin.firestore?.Timestamp,HttpsError,
  config:async()=>({agreementVersion:'2.0'}),uid:r=>r.auth.uid,id:x=>x,channel:s=>`channel_${s}`});
 const request=(uid,data)=>({auth:{uid,token:{phone_number:'+919000000001'}},data});
 const start=(key='one',type='CHAT_PER_MIN')=>api.start(request('u',{providerId:'p',type,idempotencyKey:key}));
@@ -11,7 +15,7 @@ beforeEach(async()=>{
  await db.doc('users/u').set({walletBalance:10000});
  await db.doc('providers/p').set({status:'APPROVED',isVerified:true,isOnline:true,isAvailable:true,acceptedAgreementVersion:'2.0',chatPricePerMin:10,callPricePerMin:10});
 });
-after(()=>app.delete());
+after(()=>deleteApp(app));
 test('concurrent starts cannot spend same balance twice',async()=>{
  const r=await Promise.allSettled([start('a'),start('b')]);assert.equal(r.filter(x=>x.status==='fulfilled').length,1);
  assert.equal((await db.doc('users/u').get()).get('walletBalance'),0);

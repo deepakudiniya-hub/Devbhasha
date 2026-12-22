@@ -253,11 +253,11 @@ fun ConsentScreen(
                         Text(
                             text = if (isHindi)
                                 "• सहमति वापस लेने का तरीका: आप कभी भी प्रोफ़ाइल / सेटिंग्स अनुभाग में जाकर 'Consent वापस लें' विकल्प चुनकर अपनी सहमति वापस ले सकते हैं या खाता हटा सकते हैं।\n" +
-                                        "• शिकायत निवारण अधिकारी: किसी भी प्रश्न या शिकायत हेतु संपर्क करें: ${Constants.GRIEVANCE_EMAIL}\n" +
+                                        "• शिकायत निवारण अधिकारी: कपिल उदिनिया (Kapil Udiniya), ईमेल: ${Constants.GRIEVANCE_EMAIL} (प्रतिक्रिया समय: 48 घंटे के भीतर)\n" +
                                         "• भारतीय डिजिटल व्यक्तिगत डेटा संरक्षण बोर्ड (DPBI): आप आवश्यकता पड़ने पर Data Protection Board of India के समक्ष भी शिकायत दर्ज करा सकते हैं।"
                             else
                                 "• Right to Withdraw: You can withdraw your consent anytime under Profile / Settings by selecting 'Withdraw Consent' or deleting your account.\n" +
-                                        "• Grievance Officer: For any privacy concerns or grievances, email us at: ${Constants.GRIEVANCE_EMAIL}\n" +
+                                        "• Grievance Officer: Kapil Udiniya, email: ${Constants.GRIEVANCE_EMAIL} (response SLA: within 48 hours)\n" +
                                         "• Data Protection Board of India (DPBI): You also reserve the right to file a complaint with the Data Protection Board of India as per the DPDP Act.",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -366,7 +366,7 @@ fun ConsentScreen(
                     )
                 } else {
                     Text(
-                        text = if (isHindi) "सहमति दें व आगे बढ़ें (Accept & Continue)" else "Accept & Continue",
+                        text = if (isHindi) "सहमति दें व आगे बढ़ें" else "Accept & Continue",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimary

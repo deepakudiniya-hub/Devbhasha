@@ -1,7 +1,9 @@
 'use strict';
 function eligibleProvider(p) {
   return !!p && p.status === 'APPROVED' && p.isVerified === true && p.isOnline === true
-    && p.isAvailable !== false && !p.blocked && !p.disabled && !p.deletionPending;
+    && p.isAvailable !== false && !p.blocked && !p.disabled && !p.deletionPending
+    && !p.suspended && !p.isSuspended
+    && String(p.accountStatus || '').trim().toLowerCase() !== 'suspended';
 }
 function validRates(rates) {
   if (typeof rates === 'number') {
@@ -18,7 +20,9 @@ function validRates(rates) {
 function settlement(s, now) {
   const ms = v => v?.toMillis?.() || Number(v) || 0;
   const started = ms(s.startedAt);
-  const elapsed = started ? Math.max(0, now - started) : 0;
+  const endsAtMs = ms(s.endsAt);
+  const effectiveNow = endsAtMs > started ? Math.min(now, endsAtMs) : now;
+  const elapsed = started ? Math.max(0, effectiveNow - started) : 0;
   const used = s.providerAccepted === true && started > 0;
   const minutes = used ? Math.max(1, Math.ceil(elapsed / 60000)) : 0;
   const isFixedSession = s.type === 'SESSION_30';
@@ -39,7 +43,7 @@ function settlement(s, now) {
     charged = used ? Math.min(held, amountPaise) : 0;
     payout = Math.floor(charged * share / 100);
   } else if (s.isFreeTrial) {
-    const subsidy = used && s.seekerParticipated !== false && s.providerParticipated !== false ? 5000 : 0;
+    const subsidy = used && s.seekerParticipated === true && s.providerParticipated === true ? 5000 : 0;
     const paidMinutes = Math.max(0, minutes - 5);
     const paidCharge = paidMinutes * pricePerMin;
     charged = Number.isSafeInteger(s.reservedPaise) ? Math.min(held, paidCharge) : paidCharge;

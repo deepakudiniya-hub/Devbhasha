@@ -37,8 +37,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.models.SadhakItem
 import com.example.ui.components.SessionStatusBar
 import com.example.ui.components.rememberSessionController
@@ -97,17 +100,37 @@ fun LiveChatRoomScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    fun showSnack(message: String) {
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar(message)
+        }
+    }
     val focusManager = LocalFocusManager.current
     val db = remember { com.example.utils.FirestoreProvider.get(context) }
 
     val authUid = FirebaseAuth.getInstance().currentUser?.uid
     val effectiveUserId = authUid ?: userId.ifBlank { "user_${System.currentTimeMillis()}" }
 
+    com.example.security.SecureScreenEffect(enabled = true)
+
     var currentSessionId by remember(sadhak.id, sessionId) { mutableStateOf<String?>(sessionId) }
 
     var showChatReviewDialog by remember { mutableStateOf(false) }
 
+    // Server-billed session: price, duration and debit are decided by Cloud Functions.
+    val sessionController = rememberSessionController(
+        type = sessionType,
+        providerId = sadhak.id,
+        onExpired = {
+            AnalyticsHelper.logSessionEnd()
+            showSnack(if (isHindi) "सत्र का समय समाप्त हो गया" else "Session time is over")
+            showChatReviewDialog = true
+        }
+    )
+
     BackHandler {
+        sessionController.end()
         showChatReviewDialog = true
     }
 
@@ -116,35 +139,22 @@ fun LiveChatRoomScreen(
             sadhak = sadhak,
             consultationId = currentSessionId ?: "",
             sessionType = "chat",
-            durationSeconds = 0,
+            durationSeconds = sessionController.elapsedSeconds.toInt(),
             isHindi = isHindi,
             userId = effectiveUserId,
             userName = userName,
             onDismiss = {
+                sessionController.end()
                 showChatReviewDialog = false
                 onCloseChat()
             },
             onSubmitSuccess = {
+                sessionController.end()
                 showChatReviewDialog = false
                 onCloseChat()
             }
         )
     }
-
-    // Server-billed session: price, duration and debit are decided by Cloud Functions.
-    val sessionController = rememberSessionController(
-        type = sessionType,
-        providerId = sadhak.id,
-        onExpired = {
-            AnalyticsHelper.logSessionEnd()
-            Toast.makeText(
-                context,
-                if (isHindi) "सत्र का समय समाप्त हो गया" else "Session time is over",
-                Toast.LENGTH_LONG
-            ).show()
-            showChatReviewDialog = true
-        }
-    )
 
     LaunchedEffect(sessionController.sessionId) {
         sessionController.sessionId.takeIf { it.isNotBlank() }?.let { currentSessionId = it }
@@ -153,7 +163,7 @@ fun LiveChatRoomScreen(
     LaunchedEffect(sessionController.error, sessionController.session) {
         val err = sessionController.error
         if (err != null && sessionController.session == null) {
-            Toast.makeText(context, sessionErrorText(err, isHindi), Toast.LENGTH_LONG).show()
+            showSnack(sessionErrorText(err, isHindi))
             val minRate = com.example.utils.Pricing.clampPerMinRate(sadhak.chatPricePerMin).toDouble()
             if ((err is SessionBillingException && err.isInsufficientBalance) || walletBalance < minRate) {
                 onLowBalance()
@@ -235,48 +245,34 @@ fun LiveChatRoomScreen(
         val sid = currentSessionId ?: run {
             val err = sessionController.error
             if (!sessionController.isStarting && err != null) {
-                Toast.makeText(
-                    context,
-                    sessionErrorText(err, isHindi),
-                    Toast.LENGTH_LONG
-                ).show()
+                showSnack(sessionErrorText(err, isHindi))
                 if (err.isInsufficientBalance) {
                     onLowBalance()
                 } else {
                     sessionController.retry()
                 }
             } else {
-                Toast.makeText(
-                    context,
-                    if (isHindi) "सत्र जुड़ रहा है, कृपया प्रतीक्षा करें..." else "Connecting session, please wait...",
-                    Toast.LENGTH_SHORT
-                ).show()
+                showSnack(if (isHindi) "सत्र जुड़ रहा है, कृपया प्रतीक्षा करें..." else "Connecting session, please wait...")
             }
             return
         }
         if (sessionController.isEnded) {
-            Toast.makeText(
-                context,
-                if (isHindi) "सत्र समाप्त हो गया है" else "Session has ended",
-                Toast.LENGTH_SHORT
-            ).show()
+            showSnack(if (isHindi) "सत्र समाप्त हो गया है" else "Session has ended")
             return
         }
 
         val contactCheck = com.example.utils.SafetyAndCrisisManager.sanitizeContactSharing(trimmed)
         if (contactCheck.hasContactInfo) {
-            Toast.makeText(context, contactCheck.warningMessage, Toast.LENGTH_LONG).show()
+            contactCheck.warningMessage?.takeIf { it.isNotBlank() }?.let { showSnack(it) }
         }
         val finalText = contactCheck.sanitizedText
 
         val verifiedSenderId = FirebaseAuth.getInstance().currentUser?.uid ?: effectiveUserId
         val isPendingSession = !sessionController.isActive && sessionController.serverStatus == "pending"
         if (isPendingSession && messages.any { it.isFromUser || it.senderId == verifiedSenderId }) {
-            Toast.makeText(
-                context,
-                if (isHindi) "प्रारंभिक संदेश भेजा जा चुका है। कृपया साधक के स्वीकार करने की प्रतीक्षा करें।" else "Initial message sent. Please wait for the Sadhak to accept.",
-                Toast.LENGTH_SHORT
-            ).show()
+            showSnack(
+                if (isHindi) "प्रारंभिक संदेश भेजा जा चुका है। कृपया साधक के स्वीकार करने की प्रतीक्षा करें।" else "Initial message sent. Please wait for the Sadhak to accept."
+            )
             return
         }
 
@@ -293,7 +289,7 @@ fun LiveChatRoomScreen(
                     com.example.utils.SessionBilling.confirmConnection(sid)
                 } else {
                     val err = res.exceptionOrNull()
-                    Toast.makeText(context, err?.message ?: "Failed to send initial message", Toast.LENGTH_SHORT).show()
+                    showSnack(err?.message ?: "Failed to send initial message")
                 }
             }
             return
@@ -334,7 +330,7 @@ fun LiveChatRoomScreen(
                 }
             }
             .addOnFailureListener { e ->
-                Toast.makeText(context, "Failed to send: ${e.message}", Toast.LENGTH_SHORT).show()
+                showSnack("Failed to send: ${e.message}")
             }
     }
 
@@ -354,6 +350,7 @@ fun LiveChatRoomScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             // 1. Top App Bar - SaffronDark background
             Surface(
@@ -367,7 +364,10 @@ fun LiveChatRoomScreen(
                         .padding(horizontal = 8.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { showChatReviewDialog = true }) {
+                    IconButton(onClick = {
+                        sessionController.end()
+                        showChatReviewDialog = true
+                    }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
@@ -409,9 +409,9 @@ fun LiveChatRoomScreen(
                                     .clip(CircleShape)
                                     .background(
                                         when {
-                                            sessionController.isActive -> Color(0xFF5CC28A)
-                                            sessionController.error != null && sessionController.session == null -> Color(0xFFEF4444)
-                                            else -> Color(0xFFFBBF24)
+                                            sessionController.isActive -> GreenPrimary
+                                            sessionController.error != null && sessionController.session == null -> MaterialTheme.colorScheme.error
+                                            else -> MaterialTheme.colorScheme.tertiary
                                         }
                                     )
                             ) {
@@ -424,19 +424,22 @@ fun LiveChatRoomScreen(
                             Text(
                                 text = when {
                                     isSadhakTyping -> if (isHindi) "टाइप कर रहे हैं..." else "Typing..."
-                                    sessionController.isActive -> if (isHindi) "लाइव जुड़ाव (Connected)" else "Connected"
+                                    sessionController.isActive -> if (isHindi) "लाइव जुड़ाव" else "Connected"
                                     sessionController.error != null && sessionController.session == null ->
                                         if (isHindi) "कनेक्ट नहीं हो सका" else "Not connected"
                                     else -> if (isHindi) "जुड़ रहे हैं..." else "Connecting..."
                                 },
                                 fontSize = 11.5.sp,
-                                color = Color(0xFFE2E8F0)
+                                color = Color.White.copy(alpha = 0.85f)
                             )
                         }
                     }
 
                     // Direct audio call action icon
-                    IconButton(onClick = onStartCall) {
+                    IconButton(onClick = {
+                        sessionController.end()
+                        onStartCall()
+                    }) {
                         Icon(
                             imageVector = Icons.Outlined.Phone,
                             contentDescription = "Audio Call",
@@ -447,7 +450,7 @@ fun LiveChatRoomScreen(
 
                     // Menu icon in white
                     IconButton(onClick = {
-                        Toast.makeText(context, "Wallet: ₹${walletBalance.toInt()} • ${PriceLabels.forType(sessionType)}", Toast.LENGTH_SHORT).show()
+                        showSnack("Wallet: ₹${walletBalance.toInt()} • ${PriceLabels.forType(sessionType)}")
                     }) {
                         Icon(
                             imageVector = Icons.Filled.MoreVert,
@@ -474,7 +477,7 @@ fun LiveChatRoomScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.padding(bottom = 10.dp)
                     ) {
-                        items(quickQuestions) { q ->
+                        items(quickQuestions, key = { it }) { q ->
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -512,11 +515,9 @@ fun LiveChatRoomScreen(
                                     if (pob.isNotBlank()) add("Place: $pob")
                                 }
                                 if (parts.isEmpty()) {
-                                    Toast.makeText(
-                                        context,
-                                        if (isHindi) "कृपया पहले प्रोफ़ाइल में अपना जन्म विवरण जोड़ें" else "Please add your birth details in Profile first",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    showSnack(
+                                        if (isHindi) "कृपया पहले प्रोफ़ाइल में अपना जन्म विवरण जोड़ें" else "Please add your birth details in Profile first"
+                                    )
                                 } else {
                                     sendMessage(
                                         if (isHindi) "[मेरा जन्म विवरण: ${parts.joinToString(" | ")}]"
@@ -635,8 +636,8 @@ fun LiveChatRoomScreen(
                     item {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = Color(0xFFFDF8E2),
-                            border = BorderStroke(1.dp, Color(0xFFF5C443)),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -652,7 +653,7 @@ fun LiveChatRoomScreen(
                                         else "Request sent to ${sadhak.nameEn}. You can send your first message right away."
                                     },
                                     fontSize = 13.sp,
-                                    color = Color(0xFF78350F),
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -663,11 +664,10 @@ fun LiveChatRoomScreen(
                 items(messages, key = { it.id }) { msg ->
                     if (msg.isSpecialCard) {
                         // 3. Special spiritual Card Component (Inside Chat)
-                        // Highlighted soft golden-yellow card (Background Color(0xFFFDF8E2), border Color(0xFFF5C443), 16.dp rounded corners)
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = Color(0xFFFDF8E2),
-                            border = BorderStroke(1.2.dp, Color(0xFFF5C443)),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.tertiary),
                             shadowElevation = 2.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -680,32 +680,35 @@ fun LiveChatRoomScreen(
                                 ) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = Color(0xFFF5C443).copy(alpha = 0.3f),
+                                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f),
                                         modifier = Modifier.size(28.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Text("🪔", fontSize = 14.sp)
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_spiritual_lotus),
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                modifier = Modifier.size(16.dp)
+                                            )
                                         }
                                     }
                                     Text(
                                         text = msg.cardTitle ?: "विशेष उपाय: शुक्ल पक्ष",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
-                                        color = Color(0xFF78350F)
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = msg.text,
                                     fontSize = 13.5.sp,
-                                    color = Color(0xFF451A03),
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
                                     lineHeight = 19.sp
                                 )
                             }
                         }
                     } else {
-                        // Incoming Message (Mentor / AI): Soft cream/white card background (Color(0xFFFFFFFF)) with subtle border, 16.dp rounded corners, saffron dark text (14.sp), and a tiny timestamp at bottom right.
-                        // Outgoing Message (User): Saffron background (SaffronPrimary), pure white text (14.sp), 16.dp rounded corners, with a double-check blue/white read icon.
                         val isUser = msg.isFromUser
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -747,7 +750,7 @@ fun LiveChatRoomScreen(
                                     ) {
                                         Text(
                                             text = msg.formattedTime,
-                                            fontSize = 9.5.sp,
+                                            fontSize = 11.sp,
                                             color = if (isUser) Color.White.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         if (isUser) {
@@ -755,7 +758,7 @@ fun LiveChatRoomScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.DoneAll,
                                                 contentDescription = "Read",
-                                                tint = Color(0xFF93C5FD),
+                                                tint = Color.White.copy(alpha = 0.85f),
                                                 modifier = Modifier.size(13.dp)
                                             )
                                         }
@@ -792,14 +795,20 @@ fun LiveChatRoomScreen(
         }
     }
 
-    if (pendingCrisisMessage != null) {
-        val msg = pendingCrisisMessage!!
+    pendingCrisisMessage?.let { msg ->
         AlertDialog(
             onDismissRequest = { pendingCrisisMessage = null },
-            title = { Text("You Matter", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = SaffronPrimary) },
+            title = {
+                Text(
+                    stringResource(R.string.crisis_dialog_title),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = SaffronPrimary
+                )
+            },
             text = {
                 Text(
-                    text = "You matter. If you are in danger or distress, call Tele-MANAS 14416 or 1800-891-4416 (free, 24x7).",
+                    text = stringResource(R.string.crisis_dialog_body),
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 20.sp
@@ -812,7 +821,7 @@ fun LiveChatRoomScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary)
                 ) {
-                    Text("Call Tele-MANAS")
+                    Text(stringResource(R.string.crisis_call_tele_manas))
                 }
             },
             dismissButton = {
@@ -822,7 +831,7 @@ fun LiveChatRoomScreen(
                         executeSend(msg)
                     }
                 ) {
-                    Text("Send anyway")
+                    Text(stringResource(R.string.crisis_send_anyway))
                 }
             }
         )

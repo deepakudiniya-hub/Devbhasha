@@ -39,6 +39,7 @@ fun WalletSecurityRestrictionDialog(
     onDismiss: () -> Unit,
     onToggleSimulation: (() -> Unit)? = null
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -48,9 +49,9 @@ fun WalletSecurityRestrictionDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xFFFFFFFF),
+            color = colorScheme.surface,
             shadowElevation = 16.dp,
-            border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+            border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.4f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(8.dp)
@@ -70,7 +71,10 @@ fun WalletSecurityRestrictionDialog(
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
-                                colors = listOf(Color(0xFFFEE2E2), Color(0xFFFECACA))
+                                colors = listOf(
+                                    colorScheme.errorContainer,
+                                    colorScheme.errorContainer.copy(alpha = 0.7f)
+                                )
                             )
                         ),
                     contentAlignment = Alignment.Center
@@ -78,7 +82,7 @@ fun WalletSecurityRestrictionDialog(
                     Icon(
                         imageVector = Icons.Default.GppBad,
                         contentDescription = "Security Alert",
-                        tint = Color(0xFFDC2626),
+                        tint = colorScheme.error,
                         modifier = Modifier.size(40.dp)
                     )
                 }
@@ -90,7 +94,7 @@ fun WalletSecurityRestrictionDialog(
                     text = if (isHindi) "सुरक्षा चेतावनी: प्रतिबंधित उपकरण" else "Security Alert: Untrusted Device",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF991B1B),
+                    color = colorScheme.error,
                     textAlign = TextAlign.Center
                 )
 
@@ -103,7 +107,7 @@ fun WalletSecurityRestrictionDialog(
                     else
                         "To protect your financial transactions from fraud or tampering, Devbhasha wallet operations and recharge services are restricted on rooted devices or untrusted environments.",
                     fontSize = 13.5.sp,
-                    color = Color(0xFF4B5563),
+                    color = colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     lineHeight = 19.sp
                 )
@@ -113,8 +117,8 @@ fun WalletSecurityRestrictionDialog(
                 // Threat Indicators Box
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFFFF1F2),
-                    border = BorderStroke(1.dp, Color(0xFFFECDD3)),
+                    color = colorScheme.errorContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -125,7 +129,7 @@ fun WalletSecurityRestrictionDialog(
                             Icon(
                                 imageVector = Icons.Default.Warning,
                                 contentDescription = null,
-                                tint = Color(0xFFE11D48),
+                                tint = colorScheme.error,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -133,7 +137,7 @@ fun WalletSecurityRestrictionDialog(
                                 text = if (isHindi) "पहचाने गए सुरक्षा जोखिम:" else "Detected Security Flags:",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF9F1239)
+                                color = colorScheme.onErrorContainer
                             )
                         }
 
@@ -155,13 +159,13 @@ fun WalletSecurityRestrictionDialog(
                                     text = "•",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFE11D48),
+                                    color = colorScheme.error,
                                     modifier = Modifier.padding(end = 6.dp)
                                 )
                                 Text(
                                     text = flag,
                                     fontSize = 12.sp,
-                                    color = Color(0xFF881337)
+                                    color = colorScheme.onErrorContainer
                                 )
                             }
                         }
@@ -175,8 +179,8 @@ fun WalletSecurityRestrictionDialog(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFDC2626),
-                        contentColor = Color.White
+                        containerColor = colorScheme.error,
+                        contentColor = colorScheme.onError
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -204,7 +208,7 @@ fun WalletSecurityRestrictionDialog(
                     OutlinedButton(
                         onClick = onToggleSimulation,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp)
@@ -214,14 +218,14 @@ fun WalletSecurityRestrictionDialog(
                             Icon(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = null,
-                                tint = Color(0xFF475569),
+                                tint = colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (isHindi) "सुरक्षा सिमुलेशन टॉगल करें (Debug)" else "Toggle Security Simulation (Debug)",
                                 fontSize = 12.sp,
-                                color = Color(0xFF475569)
+                                color = colorScheme.onSurfaceVariant
                             )
                         }
                     }

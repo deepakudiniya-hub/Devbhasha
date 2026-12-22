@@ -1,6 +1,15 @@
 package com.example.ui.models
 
+import androidx.annotation.Keep
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.AvatarBgSoftSaffron
+import com.example.ui.theme.AvatarBgSoftSage
+import com.example.ui.theme.AvatarBgWarmIvory
+import com.example.ui.theme.AvatarBgWarmSand
+import com.example.ui.theme.SaffronContainer
+import com.example.ui.theme.SaffronSoft
+import com.example.ui.theme.SandalwoodContainer
+import com.example.ui.theme.SandalwoodSecondary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,6 +35,7 @@ enum class AppLanguage {
     }
 }
 
+@Keep
 data class SadhakItem(
     val id: String = "",
     val nameHi: String = "",
@@ -38,7 +48,7 @@ data class SadhakItem(
     val initialHi: String = "सा",
     val initialEn: String = "S",
     val isVerified: Boolean = true,
-    val isOnline: Boolean = true,
+    val isOnline: Boolean = false,
     val consultationFee: String = "",
     val bio: String = "वैदिक परंपरा के अनुसार सटीक मार्गदर्शन और अचूक उपाय प्रदान करते हैं।",
     val phone: String = "",
@@ -57,6 +67,7 @@ data class SadhakItem(
 
 typealias Sadhak = SadhakItem
 
+@Keep
 data class Seeker(
     val id: String = "",
     val name: String = "",
@@ -109,34 +120,35 @@ data class AvatarOption(
     val symbol: String = "",
     val bgColor: Color = Color.Transparent,
     val descriptionHi: String = "",
-    val badgeHi: String = "Sadhak"
+    val badgeHi: String = "साधक",
+    val badgeEn: String = "Seeker"
 )
 
 val AVATAR_PACKAGES = listOf(
     AvatarPackage(
         id = "avatars",
-        titleHi = "Divine Sadhak Avatars (15)",
+        titleHi = "आध्यात्मिक अवतार (15)",
         titleEn = "Spiritual Avatars (15)",
-        description = "Divine avatars for Vedic practice and spiritual identity"
+        description = "Sacred avatars for Vedic practice and spiritual identity"
     )
 )
 
 val ALL_AVATAR_OPTIONS = listOf(
-    AvatarOption("avatar_01", "avatars", "Divine Sadhak 1", "Devotee 1", com.example.R.drawable.avatar_01, "", Color.Transparent, "Sacred spiritual form", "Sadhak"),
-    AvatarOption("avatar_02", "avatars", "Divine Sadhak 2", "Devotee 2", com.example.R.drawable.avatar_02, "", Color.Transparent, "Ascetic and meditative form", "Sadhak"),
-    AvatarOption("avatar_03", "avatars", "Divine Sadhak 3", "Devotee 3", com.example.R.drawable.avatar_03, "", Color.Transparent, "Vedic scholar form", "Sadhak"),
-    AvatarOption("avatar_04", "avatars", "Divine Sadhak 4", "Devotee 4", com.example.R.drawable.avatar_04, "", Color.Transparent, "Devotion and practice form", "Sadhak"),
-    AvatarOption("avatar_05", "avatars", "Divine Sadhak 5", "Devotee 5", com.example.R.drawable.avatar_05, "", Color.Transparent, "Calm mind and self-realization", "Sadhak"),
-    AvatarOption("avatar_06", "avatars", "Divine Sadhak 6", "Devotee 6", com.example.R.drawable.avatar_06, "", Color.Transparent, "Pure Vedic Sadhak", "Sadhak"),
-    AvatarOption("avatar_07", "avatars", "Divine Sadhak 7", "Devotee 7", com.example.R.drawable.avatar_07, "", Color.Transparent, "Radiant practice form", "Sadhak"),
-    AvatarOption("avatar_08", "avatars", "Divine Sadhak 8", "Devotee 8", com.example.R.drawable.avatar_08, "", Color.Transparent, "Spiritual traveler", "Sadhak"),
-    AvatarOption("avatar_09", "avatars", "Divine Sadhak 9", "Devotee 9", com.example.R.drawable.avatar_09, "", Color.Transparent, "Sanatani Sadhak", "Sadhak"),
-    AvatarOption("avatar_10", "avatars", "Divine Sadhak 10", "Devotee 10", com.example.R.drawable.avatar_10, "", Color.Transparent, "Practice and renunciation form", "Sadhak"),
-    AvatarOption("avatar_11", "avatars", "Divine Sadhak 11", "Devotee 11", com.example.R.drawable.avatar_11, "", Color.Transparent, "Devotional Sadhak", "Sadhak"),
-    AvatarOption("avatar_12", "avatars", "Divine Sadhak 12", "Devotee 12", com.example.R.drawable.avatar_12, "", Color.Transparent, "Focused mind Sadhak", "Sadhak"),
-    AvatarOption("avatar_13", "avatars", "Divine Sadhak 13", "Devotee 13", com.example.R.drawable.avatar_13, "", Color.Transparent, "Knowledge seeker Sadhak", "Sadhak"),
-    AvatarOption("avatar_14", "avatars", "Divine Sadhak 14", "Devotee 14", com.example.R.drawable.avatar_14, "", Color.Transparent, "Path of truth and righteousness", "Sadhak"),
-    AvatarOption("avatar_15", "avatars", "Divine Sadhak 15", "Devotee 15", com.example.R.drawable.avatar_15, "", Color.Transparent, "Supreme sacred form", "Sadhak")
+    AvatarOption("avatar_01", "avatars", "वैदिक साधक", "Vedic Seeker", com.example.R.drawable.avatar_01, "", AvatarBgWarmIvory, "Sacred spiritual form", "साधक", "Seeker"),
+    AvatarOption("avatar_02", "avatars", "ध्यान साधक", "Meditative Seeker", com.example.R.drawable.avatar_02, "", AvatarBgSoftSaffron, "Ascetic and meditative form", "साधक", "Seeker"),
+    AvatarOption("avatar_03", "avatars", "ज्ञान साधक", "Vedic Scholar", com.example.R.drawable.avatar_03, "", AvatarBgWarmSand, "Vedic scholar form", "साधक", "Seeker"),
+    AvatarOption("avatar_04", "avatars", "भक्ति साधक", "Devotional Seeker", com.example.R.drawable.avatar_04, "", AvatarBgSoftSage, "Devotion and practice form", "साधक", "Seeker"),
+    AvatarOption("avatar_05", "avatars", "शांत चित्त", "Calm Mind", com.example.R.drawable.avatar_05, "", AvatarBgWarmIvory, "Calm mind and self-realization", "साधक", "Seeker"),
+    AvatarOption("avatar_06", "avatars", "सात्विक साधक", "Pure Seeker", com.example.R.drawable.avatar_06, "", AvatarBgSoftSaffron, "Pure Vedic seeker", "साधक", "Seeker"),
+    AvatarOption("avatar_07", "avatars", "तेजस्वी साधक", "Radiant Seeker", com.example.R.drawable.avatar_07, "", AvatarBgWarmSand, "Radiant practice form", "साधक", "Seeker"),
+    AvatarOption("avatar_08", "avatars", "आध्यात्मिक यात्री", "Spiritual Traveler", com.example.R.drawable.avatar_08, "", AvatarBgSoftSage, "Spiritual traveler", "साधक", "Seeker"),
+    AvatarOption("avatar_09", "avatars", "सनातनी साधक", "Sanatani Seeker", com.example.R.drawable.avatar_09, "", AvatarBgWarmIvory, "Sanatani seeker", "साधक", "Seeker"),
+    AvatarOption("avatar_10", "avatars", "तपस्वी साधक", "Practice Seeker", com.example.R.drawable.avatar_10, "", AvatarBgSoftSaffron, "Practice and renunciation form", "साधक", "Seeker"),
+    AvatarOption("avatar_11", "avatars", "श्रद्धा साधक", "Faith Seeker", com.example.R.drawable.avatar_11, "", AvatarBgWarmSand, "Devotional seeker", "साधक", "Seeker"),
+    AvatarOption("avatar_12", "avatars", "एकाग्र साधक", "Focused Seeker", com.example.R.drawable.avatar_12, "", AvatarBgSoftSage, "Focused mind seeker", "साधक", "Seeker"),
+    AvatarOption("avatar_13", "avatars", "विद्या साधक", "Knowledge Seeker", com.example.R.drawable.avatar_13, "", AvatarBgWarmIvory, "Knowledge seeker", "साधक", "Seeker"),
+    AvatarOption("avatar_14", "avatars", "सत्य पथिक", "Truth Seeker", com.example.R.drawable.avatar_14, "", AvatarBgSoftSaffron, "Path of truth and righteousness", "साधक", "Seeker"),
+    AvatarOption("avatar_15", "avatars", "पावन साधक", "Sacred Seeker", com.example.R.drawable.avatar_15, "", AvatarBgWarmSand, "Supreme sacred form", "साधक", "Seeker")
 )
 
 fun getAvatarById(id: String): AvatarOption {
@@ -148,6 +160,7 @@ fun getAvatarDrawableRes(id: String): Int {
     return getAvatarById(id).drawableRes
 }
 
+@Keep
 data class DreamJournalEntry(
     val id: String,
     val title: String,
@@ -156,8 +169,8 @@ data class DreamJournalEntry(
     val tag: String,
     val tags: List<String> = emptyList(),
     val timestamp: Long = System.currentTimeMillis(),
-    val tagColor: Color = Color(0xFF67784F),
-    val tagBg: Color = Color(0xFFE6ECD9),
+    val tagColor: Color = SandalwoodSecondary,
+    val tagBg: Color = SandalwoodContainer,
     val meaning: String? = null,
     val answeredBy: String? = null
 ) {
@@ -200,6 +213,7 @@ data class DreamJournalEntry(
     }
 }
 
+@Keep
 data class RemedyProductItem(
     val id: String,
     val name: String,
@@ -207,11 +221,12 @@ data class RemedyProductItem(
     val price: Int,
     val originalPrice: Int,
     val category: String, // "desk", "wellness", "drink"
-    val iconEmoji: String = "🪔",
-    val themeGradientStart: Color = Color(0xFFF3E3C3),
-    val themeGradientEnd: Color = Color(0xFFDCBD85)
+    val iconEmoji: String = "",
+    val themeGradientStart: Color = SaffronContainer,
+    val themeGradientEnd: Color = SaffronSoft
 )
 
+@Keep
 data class WalletTransaction(
     val id: String,
     val title: String,
@@ -219,5 +234,6 @@ data class WalletTransaction(
     val amount: Double,
     val isCredit: Boolean,
     val timestamp: Long = System.currentTimeMillis(),
-    val status: String = "success" // "success" or "failed"
+    val status: String = "success", // "success" or "failed"
+    val purpose: String = ""
 )

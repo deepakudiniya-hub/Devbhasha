@@ -15,18 +15,18 @@ class UserSession(context: Context) {
     }
 
     fun saveUserSessionWithRole(userName: String, isLoggedIn: Boolean, userId: String, phoneNumber: String = "", role: String = "user") {
-        // Save sensitive PII and auth state in hardware-backed encrypted vault
+        // Save sensitive PII and auth state exclusively in hardware-backed encrypted vault
         secureVault.putSecureString("user_id", userId)
         secureVault.putSecureString("phone_number", phoneNumber)
         secureVault.putSecureString("user_name", userName)
         secureVault.putSecureBoolean("is_logged_in", isLoggedIn)
         secureVault.putSecureString("user_role", role)
 
-        // Keep only non-sensitive UI preferences in prefs; scrub any legacy plaintext PII keys
+        // Scrub any legacy plaintext PII and auth state keys from unencrypted SharedPreferences
         prefs.edit()
-            .putString("user_name", userName)
-            .putBoolean("is_logged_in", isLoggedIn)
-            .putString("user_role", role)
+            .remove("user_name")
+            .remove("is_logged_in")
+            .remove("user_role")
             .remove("user_id")
             .remove("phone_number")
             .apply()
@@ -36,24 +36,39 @@ class UserSession(context: Context) {
     fun getUserRole(): String {
         val secureRole = secureVault.getSecureString("user_role", "")
         if (secureRole.isNotBlank()) return secureRole
-        return prefs.getString("user_role", "user") ?: "user"
+        val legacyRole = prefs.getString("user_role", "") ?: ""
+        if (legacyRole.isNotBlank()) {
+            secureVault.putSecureString("user_role", legacyRole)
+            prefs.edit().remove("user_role").apply()
+            return legacyRole
+        }
+        return "user"
     }
 
     fun setUserRole(role: String) {
         secureVault.putSecureString("user_role", role)
-        prefs.edit().putString("user_role", role).apply()
+        prefs.edit().remove("user_role").apply()
     }
 
     fun isProvider(): Boolean {
         return getUserRole().equals("provider", ignoreCase = true)
     }
 
-// English comment placeholder
     fun getUserName(): String {
-        val saved = prefs.getString("user_name", "")?.trim() ?: ""
-        if (saved.isNotBlank() && 
-            !saved.equals("null", ignoreCase = true) && 
-            !saved.contains("Facebook", ignoreCase = true) && 
+        val secureName = secureVault.getSecureString("user_name", "").trim()
+        val saved = if (secureName.isNotBlank()) {
+            secureName
+        } else {
+            val legacy = prefs.getString("user_name", "")?.trim() ?: ""
+            if (legacy.isNotBlank()) {
+                secureVault.putSecureString("user_name", legacy)
+                prefs.edit().remove("user_name").apply()
+            }
+            legacy
+        }
+        if (saved.isNotBlank() &&
+            !saved.equals("null", ignoreCase = true) &&
+            !saved.contains("Facebook", ignoreCase = true) &&
             saved != "Sadhak") {
             return saved
         }
@@ -87,7 +102,14 @@ class UserSession(context: Context) {
     }
 
     fun isLoggedIn(): Boolean {
-        return secureVault.getSecureBoolean("is_logged_in", false) || prefs.getBoolean("is_logged_in", false)
+        if (secureVault.getSecureBoolean("is_logged_in", false)) return true
+        if (prefs.contains("is_logged_in")) {
+            val legacyLoggedIn = prefs.getBoolean("is_logged_in", false)
+            secureVault.putSecureBoolean("is_logged_in", legacyLoggedIn)
+            prefs.edit().remove("is_logged_in").apply()
+            return legacyLoggedIn
+        }
+        return false
     }
 
     // Supported languages: "en" (default), "hi" (Devanagari Hindi)
@@ -127,28 +149,45 @@ class UserSession(context: Context) {
     }
 
     fun getCachedWalletBalance(): Double? {
-        val cached = prefs.getFloat("cached_wallet_balance", -1f)
-        if (cached < 0f) return null
-        return cached.toDouble()
+        val secureCached = secureVault.getSecureString("cached_wallet_balance", "")
+        if (secureCached.isNotBlank()) {
+            val parsed = secureCached.toDoubleOrNull()
+            if (parsed != null && parsed >= 0.0) return parsed
+        }
+        if (prefs.contains("cached_wallet_balance")) {
+            val legacy = prefs.getFloat("cached_wallet_balance", -1f)
+            prefs.edit().remove("cached_wallet_balance").apply()
+            if (legacy >= 0f) {
+                val doubleVal = legacy.toDouble()
+                secureVault.putSecureString("cached_wallet_balance", doubleVal.toString())
+                return doubleVal
+            }
+        }
+        return null
     }
 
     fun setCachedWalletBalance(balance: Double) {
-        prefs.edit().putFloat("cached_wallet_balance", balance.toFloat()).apply()
+        secureVault.putSecureString("cached_wallet_balance", balance.toString())
+        prefs.edit().remove("cached_wallet_balance").apply()
     }
 
     init {
-        UserSessionViewModel.globalAvatarIdFlow.value = getAvatarId()
+        UserSessionViewModel.globalAvatarIdFlow.value = runCatching { getAvatarId() }.getOrDefault("")
     }
 
     fun isAuthenticatedUser(): Boolean {
-        val authUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        val authUser = runCatching {
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        }.getOrNull()
         val uid = authUser?.uid ?: getUserId()
-        return authUser != null && isLoggedIn() && uid.isNotBlank() && uid != "guest_explorer"
+        return authUser != null && !authUser.isAnonymous && isLoggedIn() && uid.isNotBlank() && uid != "guest_explorer"
     }
 
     fun getAvatarId(): String {
         if (!isAuthenticatedUser()) return ""
-        val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: getUserId()
+        val uid = runCatching {
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+        }.getOrNull() ?: getUserId()
         val saved = prefs.getString("user_avatar_id_$uid", "") ?: ""
         return if (saved.startsWith("avatar_")) saved else ""
     }
@@ -158,9 +197,15 @@ class UserSession(context: Context) {
             UserSessionViewModel.globalAvatarIdFlow.value = ""
             return false
         }
-        val validAvatarId = if (avatarId.startsWith("avatar_")) avatarId else ""
-        if (validAvatarId.isBlank()) return false
-        val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: getUserId()
+        val normalized = avatarId.trim()
+        val validAvatarId = when {
+            normalized.isBlank() || normalized == "monogram" || normalized == "initials" -> ""
+            normalized.startsWith("avatar_") -> normalized
+            else -> return false
+        }
+        val uid = runCatching {
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+        }.getOrNull() ?: getUserId()
         prefs.edit().putString("user_avatar_id_$uid", validAvatarId).apply()
         UserSessionViewModel.globalAvatarIdFlow.value = validAvatarId
         if (uid.isNotBlank()) {

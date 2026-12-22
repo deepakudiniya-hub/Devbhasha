@@ -30,7 +30,7 @@ data class PromoBannerData(
     val description: String,
     val buttonText: String,
     val imageUrl: String? = null,
-    val gradientColors: List<Color> = listOf(SaffronPrimary, Color(0xFF1E848D))
+    val gradientColors: List<Color> = emptyList()
 )
 
 @Composable
@@ -39,10 +39,11 @@ fun DynamicPromoBanner(
     onButtonClick: (PromoBannerData) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     val pagerState = rememberPagerState(pageCount = { dataList.size })
 
     // Auto-rotation logic
-    LaunchedEffect(Unit) {
+    LaunchedEffect(dataList.size) {
         while (true) {
             delay(5000)
             if (dataList.isNotEmpty()) {
@@ -56,7 +57,9 @@ fun DynamicPromoBanner(
         modifier = modifier.fillMaxWidth()
     ) { page ->
         val data = dataList[page]
-        
+        val resolvedGradient = data.gradientColors.takeIf { it.size >= 2 }
+            ?: listOf(colorScheme.primary, colorScheme.secondary)
+
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -68,7 +71,7 @@ fun DynamicPromoBanner(
         ) {
             Box(
                 modifier = Modifier
-                    .background(Brush.linearGradient(data.gradientColors))
+                    .background(Brush.linearGradient(resolvedGradient))
                     .padding(24.dp)
             ) {
                 // Background Image with Caching
@@ -85,7 +88,7 @@ fun DynamicPromoBanner(
                 Icon(
                     imageVector = Icons.Filled.AutoAwesome,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.15f),
+                    tint = colorScheme.onPrimary.copy(alpha = 0.15f),
                     modifier = Modifier
                         .size(100.dp)
                         .align(Alignment.BottomEnd)
@@ -97,25 +100,28 @@ fun DynamicPromoBanner(
                         text = data.title,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = colorScheme.onPrimary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = data.description,
                         fontSize = 14.sp,
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = colorScheme.onPrimary.copy(alpha = 0.9f),
                         modifier = Modifier.fillMaxWidth(0.7f)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(
                         onClick = { onButtonClick(data) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colorScheme.surface,
+                            contentColor = resolvedGradient.first()
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = data.buttonText,
-                            color = data.gradientColors[0],
+                            color = resolvedGradient.first(),
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )

@@ -2,6 +2,7 @@ package com.example.utils
 
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 data class CardComment(
@@ -31,6 +32,8 @@ object CommentRepository {
                     timestamp = (doc.get("timestamp") as? Number)?.toLong() ?: (doc.get("timestamp") as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L
                 )
             }.sortedByDescending { it.timestamp }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             emptyList()
         }
@@ -41,6 +44,8 @@ object CommentRepository {
             com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1").getHttpsCallable("postComment")
                 .call(mapOf("cardId" to cardId, "userName" to userName, "commentText" to commentText, "rating" to rating)).await()
             true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             false
         }

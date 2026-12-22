@@ -96,7 +96,7 @@
     <string name="sadhak_filter_top">सर्वश्रेष्ठ रेटेड</string>
     <string name="sadhak_empty_title">वर्तमान में कोई विशेषज्ञ ऑनलाइन नहीं है</string>
     <string name="sadhak_notify_btn">उपलब्ध होने पर सूचित करें</string>
-    <string name="sadhak_notify_toast">विशेषज्ञ के ऑनलाइन होते ही आपको सूचित किया जाएगा ✓</string>
+    <string name="sadhak_notify_toast">विशेषज्ञ के ऑनलाइन होते ही आपको सूचित किया जाएगा</string>
 
     <!-- स्वप्न स्क्रीन -->
     <string name="svapna_screen_title">सामुदायिक स्वप्न</string>
@@ -120,6 +120,7 @@
     <!-- वॉलेट एवं सामान्य -->
     <string name="wallet_title">आध्यात्मिक वॉलेट एवं दक्षिणा</string>
     <string name="wallet_add_cash">राशि जोड़ें</string>
+    <string name="wallet_session_hold_label">होल्ड पर • कनेक्ट न होने पर ₹0</string>
 
     <!-- प्रोफ़ाइल एवं अवतार चयन -->
     <string name="avatar_picker_title">अपना अवतार चुनें</string>
@@ -186,6 +187,11 @@
     <string name="sadhaks_bullet_separator">" · "</string>
     <string name="sadhaks_meta_online">%1$d+ वर्ष · ऑनलाइन</string>
     <string name="sadhaks_meta_offline">%1$d+ वर्ष · ऑफ़लाइन</string>
+    <string name="sadhaks_meta_experience">%1$d+ वर्ष</string>
+    <string name="sadhaks_status_online">ऑनलाइन</string>
+    <string name="sadhaks_status_offline">ऑफ़लाइन</string>
+    <string name="sadhaks_currently_offline">अभी ऑफ़लाइन</string>
+    <string name="sadhaks_book_session_cta">सत्र बुक करें</string>
 
     <string name="sadhaks_action_chat">चैट</string>
     <string name="sadhaks_action_call">कॉल</string>
@@ -209,4 +215,220 @@
     <string name="sadhaks_nav_sadhaks">साधक</string>
     <string name="sadhaks_nav_dreams">स्वप्न</string>
     <string name="sadhaks_nav_remedy">उपाय</string>
+
+    <!-- ऐप अपडेट -->
+    <string name="update_required_title">अपडेट आवश्यक है</string>
+    <string name="update_required_body">ऐप का नया संस्करण उपलब्ध है। बेहतर अनुभव के लिए कृपया अपडेट करें।</string>
+    <string name="update_required_cta">अभी अपडेट करें</string>
+    <string name="update_required_icon_cd">ऐप अपडेट उपलब्ध है</string>
+
+    <!-- बायोमेट्रिक सुरक्षा -->
+    <string name="biometric_title">सुरक्षा सत्यापन</string>
+    <string name="biometric_subtitle">आगे बढ़ने के लिए अपनी पहचान सत्यापित करें</string>
+    <string name="biometric_cancel">रद्द करें</string>
+    <string name="biometric_auth_failed">बायोमेट्रिक मिलान असफल रहा। कृपया पुनः प्रयास करें।</string>
+
+    <!-- सहायता संवाद -->
+    <string name="crisis_dialog_title">आप हमारे लिए महत्वपूर्ण हैं</string>
+    <string name="crisis_dialog_body">आपका जीवन मूल्यवान है। यदि आप संकट या मानसिक पीड़ा में हैं, तो टेली-मानस 14416 या 1800-891-4416 (निःशुल्क, 24 घंटे) पर कॉल करें।</string>
+    <string name="crisis_call_tele_manas">टेली-मानस पर कॉल करें</string>
+    <string name="crisis_send_anyway">फिर भी भेजें</string>
+
+    <!-- परामर्श इतिहास -->
+    <string name="history_filter_all">सभी (%1$d)</string>
+    <string name="history_filter_calls">कॉल</string>
+    <string name="history_filter_chats">चैट</string>
+    <string name="history_filter_pending">समीक्षा शेष (%1$d)</string>
+    <string name="history_filter_reviewed">समीक्षित (%1$d)</string>
+    <string name="history_report_problem">समस्या दर्ज करें</string>
+    <string name="history_dispute_title">समस्या दर्ज करें</string>
+    <string name="history_dispute_select_reason">कारण चुनें:</string>
+    <string name="history_dispute_placeholder">समस्या का विवरण लिखें (अधिकतम 500 अक्षर)...</string>
+    <string name="history_dispute_submit">शिकायत भेजें</string>
+    <string name="history_dispute_cancel">रद्द करें</string>
+    <string name="history_dispute_sign_in_required">शिकायत दर्ज करने के लिए कृपया साइन इन करें</string>
+    <string name="history_dispute_success">आपकी शिकायत सफलतापूर्वक दर्ज हो गई है। हमारी सहायता टीम इसकी समीक्षा करेगी।</string>
+    <string name="history_dispute_status_title">शिकायत की स्थिति</string>
+    <string name="history_dispute_ok">ठीक है</string>
+
+    <!-- ऑफ़र एवं सहभागिता -->
+    <string name="horoscope_daily_title">दैनिक राशिफल</string>
+    <string name="horoscope_today_badge">आज</string>
+    <string name="promo_badge">स्वागत ऑफ़र</string>
+    <string name="promo_headline">पहला परामर्श निःशुल्क</string>
+    <string name="promo_subtitle">कूपन कोड WELCOME100 या FIRSTFREE का उपयोग करें</string>
+    <string name="promo_claim_cd">ऑफ़र का लाभ उठाएं</string>
+    <string name="promo_dialog_title">प्रोमो कोड लागू करें</string>
+    <string name="promo_dialog_prompt">अपना कूपन कोड दर्ज करें (जैसे: WELCOME100, FIRSTFREE):</string>
+    <string name="promo_dialog_apply">लागू करें</string>
+    <string name="promo_dialog_cancel">रद्द करें</string>
+    <string name="promo_applied_toast">कूपन %1$s सफलतापूर्वक लागू हुआ</string>
+    <string name="promo_invalid_toast">कृपया वैध कूपन कोड दर्ज करें</string>
+    <string name="refer_earn_title">मित्रों को जोड़ें और ₹50 पाएं</string>
+    <string name="refer_earn_subtitle">मित्रों को ऐप पर आमंत्रित करें और प्रत्येक सफल पंजीकरण पर ₹50 वॉलेट बोनस प्राप्त करें।</string>
+    <string name="refer_code_copied">रेफ़रल कोड कॉपी हो गया: %1$s</string>
+    <string name="refer_copy_cd">रेफ़रल कोड कॉपी करें</string>
+    <string name="waitlist_title">प्रतीक्षा सूची में जुड़ें</string>
+    <string name="waitlist_busy_body">%1$s वर्तमान में व्यस्त या ऑफ़लाइन हैं।</string>
+    <string name="waitlist_notify_body">जैसे ही साधक ऑनलाइन आएंगे, आपको तुरंत सूचना मिल जाएगी।</string>
+    <string name="waitlist_notify_cta">मुझे सूचित करें</string>
+    <string name="waitlist_cancel">रद्द करें</string>
+
+    <!-- भाषा परिवर्तन -->
+    <string name="language_name_hi">हिंदी</string>
+    <string name="language_name_en">अंग्रेज़ी</string>
+    <string name="language_changed_toast">भाषा %1$s में बदली गई</string>
+
+    <!-- सेटिंग्स स्क्रीन -->
+    <string name="settings_title">सेटिंग्स एवं नियंत्रण</string>
+    <string name="settings_consultation_history_title">परामर्श इतिहास</string>
+    <string name="settings_consultation_history_subtitle">पूछे गए प्रश्न, समाधान व मार्गदर्शन</string>
+    <string name="settings_saved_mantras_title">संग्रहीत मंत्र एवं नित्य पाठ</string>
+    <string name="settings_saved_mantras_subtitle">नित्य जाप व साधना हेतु पावन वैदिक मंत्र</string>
+    <string name="settings_support_section_title">सेटिंग्स एवं सहायता</string>
+    <string name="settings_support_section_subtitle">ऐप प्राथमिकताएं, गोपनीयता एवं संपर्क</string>
+    <string name="settings_theme_mode_title">थीम मोड</string>
+    <string name="settings_theme_dark_active">वर्तमान में डार्क मोड सक्रिय है</string>
+    <string name="settings_theme_light_active">वर्तमान में लाइट मोड सक्रिय है</string>
+    <string name="settings_theme_dark_enabled">डार्क मोड सक्रिय किया गया</string>
+    <string name="settings_theme_light_enabled">लाइट मोड सक्रिय किया गया</string>
+    <string name="settings_notifications_title">दैनिक पंचांग व शुभ मुहूर्त सूचनाएं</string>
+    <string name="settings_notifications_subtitle">प्रातःकाल शुभ चौघड़िया व राहुकाल अलर्ट</string>
+    <string name="settings_notifications_enabled">दैनिक सूचनाएं सक्रिय की गईं</string>
+    <string name="settings_notifications_disabled">दैनिक सूचनाएं बंद की गईं</string>
+    <string name="settings_help_center_title">साधक सहायता एवं समाधान केंद्र</string>
+    <string name="settings_help_center_subtitle">कॉल या चैट सहायता एवं प्रश्न निवारण</string>
+    <string name="settings_terms_row_title">नियम, शर्तें एवं गोपनीयता नीति</string>
+    <string name="settings_terms_row_subtitle">साधक गोपनीयता एवं सात्विक सेवा नियम</string>
+    <string name="settings_faq_row_title">सहायता, समर्थन और डेटा FAQ</string>
+    <string name="settings_faq_row_subtitle">support@devbhasha.com और सुरक्षा FAQ</string>
+    <string name="settings_dpdp_title">डेटा अधिकार एवं गोपनीयता (DPDP अधिनियम)</string>
+    <string name="settings_dpdp_subtitle">आपकी सहमति, संग्रहीत डेटा व गोपनीयता अधिकार</string>
+    <string name="settings_privacy_policy">गोपनीयता नीति</string>
+    <string name="settings_disclaimer">अस्वीकरण</string>
+    <string name="settings_my_personal_data">मेरा व्यक्तिगत डेटा</string>
+    <string name="settings_withdraw_consent">सहमति वापस लें</string>
+    <string name="settings_delete_account">खाता हटाएं</string>
+    <string name="settings_legal_title">कानूनी नीतियां</string>
+    <string name="settings_logout">लॉगआउट करें</string>
+    <string name="settings_logout_confirm_body">क्या आप वाकई अपने खाते से लॉगआउट करना चाहते हैं?</string>
+    <string name="settings_cancel">रद्द करें</string>
+    <string name="settings_close">बंद करें</string>
+    <string name="settings_ok">ठीक है</string>
+    <string name="settings_edit">संपादित करें</string>
+    <string name="settings_save">सहेजें</string>
+    <string name="settings_continue">आगे बढ़ें</string>
+    <string name="settings_retry">पुनः प्रयास करें</string>
+    <string name="settings_not_set">उपलब्ध नहीं</string>
+    <string name="settings_delete_step1_title">खाता हटाने की पुष्टि करें</string>
+    <string name="settings_delete_step1_body">क्या आप वाकई अपना देवभाषा खाता हटाना चाहते हैं? आपकी प्रोफ़ाइल, जन्म विवरण और सक्रिय प्राथमिकताएं हटा दी जाएंगी। कृपया जारी रखने से पहले सुनिश्चित करें कि आपका कोई सक्रिय सत्र शेष नहीं है।</string>
+    <string name="settings_delete_step2_title">अंतिम चेतावनी — खाता स्थायी रूप से हटाएं</string>
+    <string name="settings_delete_step2_body">यह कार्रवाई पूर्ववत नहीं की जा सकती। आपका खाता, व्यक्तिगत डेटा और सहेजी गई जानकारी स्थायी रूप से हटा दी जाएगी।</string>
+    <string name="settings_delete_in_progress">खाता हटाने का अनुरोध भेजा जा रहा है...</string>
+    <string name="settings_delete_success">आपका खाता स्थायी रूप से हटाने हेतु दर्ज हो गया है।</string>
+    <string name="settings_delete_error">खाता हटाने में समस्या आई। कृपया पुनः प्रयास करें।</string>
+    <string name="settings_delete_permanently">स्थायी रूप से हटाएं</string>
+    <string name="settings_reauth_title">पुनः सत्यापन आवश्यक</string>
+    <string name="settings_reauth_body">सुरक्षा कारणों से खाता हटाने के लिए पिछले 5 मिनट के भीतर लॉगिन सत्यापन आवश्यक है। कृपया साइन आउट करके पुनः लॉगिन करें और फिर खाता हटाने का प्रयास करें।</string>
+    <string name="settings_reauth_toast">कृपया पुनः लॉगिन करके खाता हटाने की पुष्टि करें।</string>
+    <string name="settings_reauth_cta">पुनः लॉगिन करें</string>
+    <string name="settings_withdraw_title">सहमति वापस लें</string>
+    <string name="settings_withdraw_body">DPDP अधिनियम के अंतर्गत आप अपनी डेटा प्रसंस्करण सहमति वापस ले सकते हैं। सहमति वापस लेने पर परामर्श और वैयक्तिकृत सेवाएं सीमित हो सकती हैं।</string>
+    <string name="settings_withdraw_success">आपकी डेटा सहमति सफलतापूर्वक वापस ले ली गई है।</string>
+    <string name="settings_withdraw_error">सहमति अपडेट करने में त्रुटि हुई।</string>
+    <string name="settings_data_label_name">नाम: %1$s</string>
+    <string name="settings_data_label_phone">फ़ोन: %1$s</string>
+    <string name="settings_data_label_email">ईमेल: %1$s</string>
+    <string name="settings_data_label_dob">जन्म तिथि: %1$s</string>
+    <string name="settings_data_label_birth_time">जन्म समय: %1$s</string>
+    <string name="settings_data_label_birth_place">जन्म स्थान: %1$s</string>
+    <string name="settings_data_label_gotra">गोत्र: %1$s</string>
+    <string name="settings_data_label_gender">लिंग: %1$s</string>
+    <string name="settings_data_label_user_id">उपयोगकर्ता पहचान: %1$s</string>
+    <string name="settings_support_dialog_title">साधक सहायता केंद्र</string>
+    <string name="settings_support_dialog_body">किसी भी तकनीकी सहायता, भुगतान पूछताछ या परामर्श शिकायत के लिए support@devbhasha.com पर संपर्क करें या सहायता एवं FAQ अनुभाग खोलें।</string>
+    <string name="settings_support_dialog_open">सहायता खोलें</string>
+    <string name="settings_terms_dialog_body">देवभाषा पर सभी वैदिक एवं स्वप्न परामर्श आध्यात्मिक मार्गदर्शन के लिए हैं। हमारी संपूर्ण सेवा शर्तें, गोपनीयता नीति और DPDP अनुपालन विवरण देखें।</string>
+    <string name="settings_terms_dialog_view">नीतियां देखें</string>
+    <string name="settings_edit_profile_title">प्रोफ़ाइल विवरण अपडेट करें</string>
+    <string name="settings_field_name">नाम</string>
+    <string name="settings_field_phone">फ़ोन नंबर</string>
+    <string name="settings_field_dob">जन्म तिथि</string>
+    <string name="settings_field_birth_time">जन्म समय</string>
+    <string name="settings_field_birth_place">जन्म स्थान</string>
+    <string name="settings_field_gotra">गोत्र</string>
+    <string name="settings_profile_saved">प्रोफ़ाइल सहेजी गई</string>
+    <string name="settings_profile_save_error">प्रोफ़ाइल सहेजने में त्रुटि</string>
+
+    <!-- सहायता एवं समर्थन स्क्रीन -->
+    <string name="help_topbar_title">सहायता एवं डेटा सुरक्षा FAQ</string>
+    <string name="help_center_title">देवभाषा सहायता केंद्र</string>
+    <string name="help_center_subtitle">हमारे सहायता दल से तुरंत संपर्क करें</string>
+    <string name="help_call_support_label">कॉल सहायता</string>
+    <string name="help_call_action">कॉल करें</string>
+    <string name="help_call_error">कॉल ऐप उपलब्ध नहीं है।</string>
+    <string name="help_whatsapp_label">WhatsApp सहायता</string>
+    <string name="help_whatsapp_action">संदेश भेजें</string>
+    <string name="help_whatsapp_error">WhatsApp लिंक नहीं खुल सका।</string>
+    <string name="help_email_label">सहायता ईमेल</string>
+    <string name="help_email_action">ईमेल भेजें</string>
+    <string name="help_email_copied">ईमेल पता क्लिपबोर्ड पर कॉपी हो गया: %1$s</string>
+    <string name="help_form_title">सहायता संदेश भेजें</string>
+    <string name="help_form_subtitle">सीधे हमारी सहायता टीम को संदेश भेजें</string>
+    <string name="help_form_subject_label">विषय (जैसे: वॉलेट या डेटा सुरक्षा)</string>
+    <string name="help_form_message_label">अपना संदेश लिखें...</string>
+    <string name="help_form_missing_fields">कृपया विषय और संदेश दोनों भरें।</string>
+    <string name="help_form_sign_in_required">सहायता टिकट भेजने के लिए कृपया पहले साइन इन करें।</string>
+    <string name="help_form_success">आपका संदेश सफलतापूर्वक support@devbhasha.com के लिए दर्ज हो गया है।</string>
+    <string name="help_form_error_prefix">संदेश भेजने में त्रुटि: %1$s</string>
+    <string name="help_form_sending">भेजा जा रहा है...</string>
+    <string name="help_form_send_cta">support@devbhasha.com पर भेजें</string>
+    <string name="help_faq_section_title">डेटा सुरक्षा एवं गोपनीयता FAQ</string>
+    <string name="help_faq_search_hint">प्रश्न खोजें (जैसे डेटा, सहमति, हटाना)...</string>
+    <string name="help_faq_empty">कोई संबंधित प्रश्न नहीं मिला</string>
+    <string name="help_faq_q1">1. मेरा व्यक्तिगत डेटा कितना सुरक्षित है?</string>
+    <string name="help_faq_a1">देवभाषा में आपका डेटा DPDP अधिनियम 2023 और उद्योग-मानक सुरक्षा नियमों के अनुरूप एन्क्रिप्टेड रूप में Firebase (Google Cloud) पर सुरक्षित रखा जाता है। डेटा केवल आध्यात्मिक परामर्श और वैध ऐप सेवाओं के लिए उपयोग होता है।</string>
+    <string name="help_faq_q2">2. क्या मैं अपनी सहमति कभी भी वापस ले सकता हूँ?</string>
+    <string name="help_faq_a2">हाँ, आप ऐप की सेटिंग्स में मेरा डेटा या सहमति वापस लें विकल्प से कभी भी अपनी सहमति वापस ले सकते हैं। सहमति वापस लेने पर आपका खाता और डेटा सुरक्षा नियमों के तहत प्रबंधित किया जाता है।</string>
+    <string name="help_faq_q3">3. मेरा खाता और डेटा कैसे हटाया जा सकता है?</string>
+    <string name="help_faq_a3">आप सेटिंग्स में दिए गए खाता हटाएं विकल्प से अपना खाता, डेटा और संबद्ध स्टोरेज फाइलें स्थायी रूप से हटा सकते हैं।</string>
+    <string name="help_faq_q4">4. शिकायत निवारण अधिकारी से कैसे संपर्क करें?</string>
+    <string name="help_faq_a4">डेटा सुरक्षा या गोपनीयता संबंधी किसी भी शिकायत के लिए आप हमारे शिकायत निवारण अधिकारी कपिल उदिनिया को support@devbhasha.com पर ईमेल भेज सकते हैं। प्रतिक्रिया समय 48 घंटे के भीतर है।</string>
+    <string name="help_faq_q5">5. डेटा प्रोसेसर कौन हैं?</string>
+    <string name="help_faq_a5">हम क्लाउड स्टोरेज और बुनियादी ढांचे के लिए Google Firebase / Google Cloud को अधिकृत डेटा प्रोसेसर के रूप में उपयोग करते हैं जो उच्चतम सुरक्षा मानकों का पालन करते हैं।</string>
+
+    <!-- विषय FAQ स्क्रीन -->
+    <string name="topic_faq_prefill_label">आपका सवाल चैट में पहले से भरा होगा:</string>
+    <string name="topic_faq_no_verified_sadhaks">अभी कोई सत्यापित साधक उपलब्ध नहीं है। कृपया थोड़ी देर बाद देखें।</string>
+    <string name="topic_faq_only_verified_note">सिर्फ़ स्वीकृत और सत्यापित साधक दिखाए जाते हैं</string>
+    <string name="topic_faq_chat_cta">चैट करें</string>
+    <string name="topic_faq_unavailable_cta">अभी उपलब्ध नहीं</string>
+    <string name="topic_faq_rate_per_min">₹%1$d/मिनट</string>
+
+    <!-- सुगम्यता विवरण -->
+    <string name="cd_open_section">खोलें</string>
+    <string name="cd_expand">विस्तार करें</string>
+    <string name="cd_collapse">समेटें</string>
+    <string name="cd_security">सुरक्षा</string>
+    <string name="cd_warning">चेतावनी</string>
+    <string name="cd_privacy">गोपनीयता</string>
+    <string name="cd_notifications">सूचनाएं</string>
+    <string name="cd_help">सहायता</string>
+    <string name="cd_theme_mode">थीम मोड</string>
+    <string name="cd_logout">लॉगआउट</string>
+    <string name="cd_history">इतिहास</string>
+    <string name="cd_saved_mantras">संग्रहीत मंत्र</string>
+    <string name="cd_my_data">मेरा व्यक्तिगत डेटा</string>
+    <string name="cd_withdraw_consent">सहमति वापस लें</string>
+    <string name="cd_delete_account">खाता हटाएं</string>
+    <string name="cd_call">कॉल</string>
+    <string name="cd_chat">चैट</string>
+    <string name="cd_email">ईमेल</string>
+    <string name="cd_send">भेजें</string>
+    <string name="cd_rating">रेटिंग</string>
+    <string name="cd_verified">सत्यापित</string>
+    <string name="maintenance_title">रखरखाव जारी है</string>
+    <string name="dont_show_again_label">दोबारा न दिखाएं</string>
+    <string name="action_cancel">रद्द करें</string>
+    <string name="chat_status_connected">लाइव जुड़ाव</string>
 </resources>

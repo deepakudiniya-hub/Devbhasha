@@ -34,12 +34,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -167,7 +167,7 @@ fun UserProfileScreen(
     var showAvatarOptionsSheet by remember { mutableStateOf(false) }
     var showAvatarPickerSheet by remember { mutableStateOf(false) }
 
-    val currentAvatarId by UserSessionViewModel.globalAvatarIdFlow.collectAsState()
+    val currentAvatarId by UserSessionViewModel.globalAvatarIdFlow.collectAsStateWithLifecycle()
     val hasSelectedPresetAvatar = userSession.isAuthenticatedUser() && currentAvatarId.startsWith("avatar_")
     val currentPresetAvatar = remember(currentAvatarId) { getAvatarById(currentAvatarId) }
 
@@ -239,8 +239,8 @@ fun UserProfileScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { selectedUri: Uri? ->
         if (selectedUri == null) return@rememberLauncherForActivityResult
-        val currentAuth = FirebaseAuth.getInstance().currentUser
-        if (currentAuth == null || !isAuthenticatedProfile) {
+        val authUid = FirebaseAuth.getInstance().currentUser?.uid
+        if (authUid.isNullOrBlank() || !isAuthenticatedProfile) {
             showMessage(tr(R.string.profile_avatar_sign_in_required))
             return@rememberLauncherForActivityResult
         }
@@ -257,7 +257,7 @@ fun UserProfileScreen(
 
                 val storageRef = FirebaseStorage.getInstance()
                     .reference
-                    .child("users/$effectiveUserId/avatar.jpg")
+                    .child("users/$authUid/avatar.jpg")
                 val metadata = StorageMetadata.Builder()
                     .setContentType("image/jpeg")
                     .build()
@@ -266,7 +266,7 @@ fun UserProfileScreen(
                 val downloadUrl = storageRef.downloadUrl.await().toString()
 
                 val db = FirestoreProvider.get(context)
-                db.collection("users").document(effectiveUserId)
+                db.collection("users").document(authUid)
                     .set(
                         mapOf(
                             "avatarUrl" to downloadUrl,
@@ -364,6 +364,7 @@ fun UserProfileScreen(
             return
         }
 
+        val authUid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         isSaving = true
 
         val db = FirestoreProvider.get(context)
@@ -379,13 +380,13 @@ fun UserProfileScreen(
             "updatedAt" to FieldValue.serverTimestamp()
         )
 
-        db.collection("users").document(effectiveUserId)
+        db.collection("users").document(authUid)
             .set(payload, SetOptions.merge())
             .addOnSuccessListener {
                 userSession.saveUserSession(
                     userName = normalized.name,
                     isLoggedIn = true,
-                    userId = effectiveUserId,
+                    userId = authUid,
                     phoneNumber = phone
                 )
                 userSession.setBirthDate(normalized.dateOfBirth)

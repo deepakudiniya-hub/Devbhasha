@@ -1,844 +1,724 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SelfImprovement
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.ui.components.pressFeedback
+import com.example.ui.components.SadhakAvatar
 import com.example.ui.models.SadhakItem
-import com.example.ui.theme.*
-import kotlinx.coroutines.launch
+import com.example.ui.models.getAvatarDrawableRes
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.DeepSaffron
+import com.example.ui.theme.DeepSaffronAccent
+import com.example.ui.theme.HairlineBorder
+import com.example.ui.theme.HeroGradientEnd
+import com.example.ui.theme.IvoryBg
+import com.example.ui.theme.LocalDarkTheme
+import com.example.ui.theme.ManropeHindFontFamily
+import com.example.ui.theme.MutedInk
+import com.example.ui.theme.OfferGradientEnd
+import com.example.ui.theme.OfferGradientStart
+import com.example.ui.theme.PrimaryInk
+import com.example.ui.theme.SaffronTint
+import com.example.ui.theme.SoftContainer
+import com.example.ui.theme.StatusGreenPill
+import com.example.ui.theme.StatusGreenText
+import com.example.ui.theme.StatusOnlineDot
+import com.example.utils.TopicFaqContent
+import com.example.utils.UserSession
+import com.example.utils.UserSessionViewModel
+import com.google.firebase.auth.FirebaseAuth
+import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-internal object HomeV2Colors {
-    val Saffron: Color = com.example.ui.theme.SaffronPrimary
-    val SaffronDark: Color = com.example.ui.theme.SaffronDark
-    val SaffronDeep: Color = com.example.ui.theme.SaffronDeep
-    val SaffronLight: Color = com.example.ui.theme.SaffronSurface
-    val Gold: Color = Color(0xFFD4A84F)
-    val Cream: Color = Color(0xFFFAF6EA)
-    val TextDark: Color = com.example.ui.theme.SlateDark
-    val TextSoft: Color = com.example.ui.theme.SlateLight
-    val PillTint: Color = com.example.ui.theme.SaffronContainer
-    val PillText: Color = com.example.ui.theme.SaffronDeep
-    val Online: Color = Color(0xFF1F9D55)
-}
-
-private fun homeLangCode(language: String, isHindi: Boolean): String {
-    return if (isHindi || language.equals("hi", ignoreCase = true)) "hi" else "en"
-}
-
-private fun tr(code: String, hi: String, hgl: String, en: String): String {
-    return when (code) {
-        "hi" -> hi
-        "hgl" -> hgl
-        else -> en
-    }
-}
-
-private data class HomeTodayInfo(
-    val dayNumber: String,
-    val monthYear: String,
-    val weekday: String,
-    val tithi: String,
-    val nakshatra: String,
-    val muhurat: String,
-    val tag: String
+data class HomeTopicChip(
+    val id: String,
+    val labelEn: String,
+    val labelHi: String,
+    val icon: ImageVector
 )
 
-private fun homeTodayInfo(code: String): HomeTodayInfo {
-    val cal = Calendar.getInstance()
-    val locale = if (code == "hi") Locale.forLanguageTag("hi-IN") else Locale.ENGLISH
-    val dayNumber = java.text.SimpleDateFormat("dd", Locale.ENGLISH).format(cal.time)
-    val monthYear = java.text.SimpleDateFormat("MMM yyyy", locale).format(cal.time)
-    val weekday = java.text.SimpleDateFormat("EEEE", locale).format(cal.time)
+val HomeLifeTopics = listOf(
+    HomeTopicChip("family", "Family", "पारिवारिक", Icons.Outlined.People),
+    HomeTopicChip("wealth", "Wealth", "धन-समृद्धि", Icons.Outlined.AccountBalanceWallet),
+    HomeTopicChip("health", "Health", "स्वास्थ्य", Icons.Outlined.FavoriteBorder),
+    HomeTopicChip("negativity", "Peace", "मानसिक शांति", Icons.Outlined.SelfImprovement),
+    HomeTopicChip("pitrdosh", "Ancestors", "पितृ शांति", Icons.Outlined.LocalFireDepartment)
+)
 
-    val y = cal.get(Calendar.YEAR)
-    val m = cal.get(Calendar.MONTH)
-    val d = cal.get(Calendar.DAY_OF_MONTH)
+sealed interface NativeAdSlotState {
+    data object Collapsed : NativeAdSlotState
+    data class Loaded(
+        val headline: String,
+        val body: String,
+        val advertiser: String,
+        val ctaLabel: String,
+        val onClick: () -> Unit
+    ) : NativeAdSlotState
+}
 
-    return if (y == 2026 && m == Calendar.OCTOBER && d in 11..20) {
-        val navDay = d - 10
-        HomeTodayInfo(
-            dayNumber = dayNumber,
-            monthYear = monthYear,
-            weekday = weekday,
-            tithi = tr(code, "नवरात्रि • दिवस $navDay", "Navratri • Day $navDay", "Navratri • Day $navDay"),
-            nakshatra = tr(code, "माँ शैलपुत्री पूजा", "Maa Shailputri Puja", "Maa Shailputri Puja"),
-            muhurat = tr(code, "अभिजीत: 11:45 - 12:35", "Abhijit: 11:45 - 12:35", "Abhijit: 11:45 - 12:35"),
-            tag = tr(code, "पवित्र पर्व", "Pavitra Parva", "Auspicious Festival")
+@Composable
+private fun rememberPressScaleModifier(
+    onClick: () -> Unit,
+    pressedScale: Float = 0.97f,
+    role: Role = Role.Button
+): Modifier {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "editorial_press_scale"
+    )
+    return Modifier
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            role = role,
+            onClick = onClick
         )
-    } else {
-        HomeTodayInfo(
-            dayNumber = dayNumber,
-            monthYear = monthYear,
-            weekday = weekday,
-            tithi = tr(code, "शुक्ल दशमी", "Shukla Dashami", "Shukla Dashami"),
-            nakshatra = tr(code, "अनुराधा नक्षत्र", "Anuradha Nakshatra", "Anuradha Nakshatra"),
-            muhurat = tr(code, "अभिजीत: 11:48 - 12:36", "Abhijit: 11:48 - 12:36", "Abhijit: 11:48 - 12:36"),
-            tag = tr(code, "दैनिक पंचांग", "Dainik Panchang", "Daily Panchang")
-        )
-    }
 }
 
 /**
- * Redesigned Sacred Editorial Home Header:
- * - Atmospheric solar-mandala radial canvas backdrop with warm parchment fade
- * - Editorial Masthead with Greeting / Brand crest, Wallet Capsule, Theme Toggle, and Profile Avatar
- * - Integrated Search Slot + Manuscript Today's Panchang Banner
+ * 1. Compact Editorial Header: small sacred emblem + "Namaste," / user first name,
+ * right-aligned Wallet chip, Notification bell icon, and Profile avatar (48.dp touch targets).
+ * Solid background + statusBarsPadding() protects status bar icons/clock when scrolling.
  */
 @Composable
-fun HomeV2Header(
+fun EditorialHomeHeader(
     userName: String,
     balanceAmount: Double?,
-    language: String,
     isHindi: Boolean,
-    onBalanceClick: () -> Unit,
-    onAddMoneyClick: () -> Unit,
+    onWalletClick: () -> Unit,
+    onNotificationClick: () -> Unit = {},
     onProfileClick: () -> Unit,
-    onTodayClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    searchBar: (@Composable () -> Unit)? = null
+    hasUnreadNotifications: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val themePrefs = remember { com.example.utils.ThemePreferencesManager.getInstance(context) }
-    val isDarkTheme by themePrefs.darkModeFlow.collectAsStateWithLifecycle(initialValue = LocalDarkTheme.current)
+    val context = LocalContext.current
+    val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
-
-    val userSession = remember { com.example.utils.UserSession(context) }
-    val authUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+    val userSession = remember { UserSession(context) }
+    val authUser = FirebaseAuth.getInstance().currentUser
     val isAuthenticated = userSession.isAuthenticatedUser() ||
         (authUser != null && authUser.uid.isNotBlank() && authUser.uid != "guest_explorer")
-    val code = homeLangCode(language, isHindi)
-    val cleanUserName = if (isAuthenticated) {
-        userName.trim().takeUnless {
-            it.isBlank() ||
-                it.equals("Devotee", ignoreCase = true) ||
-                it.equals("Sadhak", ignoreCase = true) ||
-                it.equals("Guest", ignoreCase = true) ||
-                it == "अतिथि"
-        }
-            ?: authUser?.displayName?.trim()?.takeIf { it.isNotBlank() }
-            ?: authUser?.email?.substringBefore("@")?.trim()?.takeIf { it.isNotBlank() }
-            ?: authUser?.phoneNumber?.trim()?.takeIf { it.isNotBlank() }
-            ?: ""
-    } else {
-        ""
-    }
 
-    val haloRingColor = colorScheme.primary.copy(alpha = if (isDarkTheme) 0.14f else 0.12f)
-    val goldAccentColor = HomeV2Colors.Gold.copy(alpha = if (isDarkTheme) 0.18f else 0.22f)
+    val cleanFirstName = if (isAuthenticated) {
+        userName.trim().takeUnless {
+            it.isBlank() || it.equals("Devotee", ignoreCase = true) ||
+                it.equals("Sadhak", ignoreCase = true) || it.equals("Guest", ignoreCase = true) ||
+                it == "अतिथि"
+        }?.substringBefore(" ")?.trim().orEmpty()
+    } else ""
+
+    val greetingLabel = if (isHindi) "नमस्ते," else "Namaste,"
+    val displayUserLabel = cleanFirstName.ifBlank { if (isHindi) "साधक" else "Seeker" }
+
+    val currentAvatarId by UserSessionViewModel.globalAvatarIdFlow.collectAsStateWithLifecycle()
+    val hasSelectedAvatar = isAuthenticated && currentAvatarId.startsWith("avatar_")
+
+    val primaryColor = if (isDark) colorScheme.primary else DeepSaffron
+    val headerBg = if (isDark) colorScheme.background else IvoryBg
+    val cardBg = if (isDark) colorScheme.surfaceContainerLow else CardSurface
+    val borderColor = if (isDark) colorScheme.outlineVariant else HairlineBorder
+    val inkPrimary = if (isDark) colorScheme.onBackground else PrimaryInk
+    val inkMuted = if (isDark) colorScheme.onSurfaceVariant else MutedInk
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        colorScheme.primaryContainer.copy(alpha = if (isDarkTheme) 0.48f else 0.72f),
-                        colorScheme.surfaceContainerLow,
-                        colorScheme.background
+            .background(headerBg)
+            .statusBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left: Small sacred Devbhasha emblem + personalized greeting
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = cardBg,
+                    border = BorderStroke(1.dp, borderColor),
+                    shadowElevation = 1.dp,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = com.example.R.drawable.ic_devbhasha_new_logo),
+                        contentDescription = if (isHindi) "देवभाषा" else "Devbhasha",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
                     )
-                )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = greetingLabel,
+                        fontFamily = ManropeHindFontFamily,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = inkMuted,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = displayUserLabel,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 18.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.sp,
+                            color = inkPrimary
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("home_brand_title")
+                    )
+                }
+            }
+
+            // Right: Wallet chip + Notification bell + Profile avatar
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Rounded wallet chip (48.dp touch target)
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .then(rememberPressScaleModifier(onClick = onWalletClick))
+                        .testTag("home_wallet_chip"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = cardBg,
+                        border = BorderStroke(1.dp, borderColor),
+                        shadowElevation = 1.dp,
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AccountBalanceWallet,
+                                contentDescription = if (isHindi) "वॉलेट" else "Wallet",
+                                tint = primaryColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = balanceAmount?.let { "+ ₹${it.toInt()}" } ?: "—",
+                                fontFamily = ManropeHindFontFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = inkPrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // Notification bell (48.dp touch target)
+                IconButton(
+                    onClick = onNotificationClick,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("home_notification_button")
+                ) {
+                    Box {
+                        Icon(
+                            imageVector = Icons.Outlined.Notifications,
+                            contentDescription = if (isHindi) "सूचनाएं" else "Notifications",
+                            tint = inkPrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        if (hasUnreadNotifications) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(primaryColor)
+                            )
+                        }
+                    }
+                }
+
+                // Profile avatar (48.dp touch target)
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .then(rememberPressScaleModifier(onClick = onProfileClick))
+                        .testTag("home_profile_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isDark) colorScheme.primaryContainer else SaffronTint,
+                        border = BorderStroke(1.5.dp, primaryColor),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        if (hasSelectedAvatar) {
+                            val avatarRes = remember(currentAvatarId) { getAvatarDrawableRes(currentAvatarId) }
+                            Image(
+                                painter = painterResource(id = avatarRes),
+                                contentDescription = if (isHindi) "प्रोफ़ाइल" else "Profile",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                            )
+                        } else {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = displayUserLabel.take(1).uppercase(Locale.ENGLISH),
+                                    fontFamily = ManropeHindFontFamily,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryColor
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 2. Search Pill (#F3ECE0 rounded-full) filtering topics & live Sadhaks with Clear on empty match.
+ */
+@Composable
+fun EditorialSearchPill(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    isHindi: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val containerColor = if (isDark) colorScheme.surfaceVariant else SoftContainer
+    val inkPrimary = if (isDark) colorScheme.onSurface else PrimaryInk
+    val inkMuted = if (isDark) colorScheme.onSurfaceVariant else MutedInk
+    val primaryColor = if (isDark) colorScheme.primary else DeepSaffron
+
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = containerColor,
+        border = BorderStroke(
+            1.dp,
+            if (query.isNotBlank()) primaryColor.copy(alpha = 0.45f) else Color.Transparent
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .heightIn(min = 50.dp)
+            .testTag("home_search_pill")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = if (isHindi) "खोजें" else "Search",
+                tint = if (query.isNotBlank()) primaryColor else inkMuted,
+                modifier = Modifier.size(20.dp)
             )
-            .drawBehind {
-                // Sacred geometry solar rings in top-right corner for depth
-                val center = Offset(size.width * 0.88f, size.height * 0.14f)
+            Spacer(modifier = Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = if (isHindi) "साधक, सपने, या विषय खोजें..." else "Search Sadhaks, dreams, or topics...",
+                        fontFamily = ManropeHindFontFamily,
+                        fontSize = 14.sp,
+                        color = inkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        fontFamily = ManropeHindFontFamily,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = inkPrimary
+                    ),
+                    cursorBrush = SolidColor(primaryColor),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_search_input")
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_search_clear_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = if (isHindi) "साफ़ करें" else "Clear search",
+                        tint = inkMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.width(10.dp))
+            }
+        }
+    }
+}
+
+/**
+ * 3. Daily Guidance Hero Card:
+ * Warm gradient (#FFFDF9 -> #F3E4D2), subtle circular Canvas line-art accent, Panchang date,
+ * expandable reflection quote ("Read full" / "Less"), and two quick CTAs (Share a Dream, Today's Upay).
+ */
+@Composable
+fun DailyGuidanceHeroCard(
+    isHindi: Boolean,
+    onShareDreamClick: () -> Unit,
+    onTodaysUpayClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    var isExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val dateLabel = remember(isHindi) {
+        val locale = if (isHindi) Locale.forLanguageTag("hi-IN") else Locale.ENGLISH
+        SimpleDateFormat("EEE, dd MMM", locale).format(Calendar.getInstance().time)
+    }
+
+    val dailyQuote = remember(isHindi) {
+        val dayIndex = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+        if (isHindi) {
+            when (dayIndex) {
+                Calendar.SUNDAY -> "प्रातः शांत मन से लिया गया छोटा संकल्प पूरे दिन की दिशा को स्थिर करता है। जब भीतर कृतज्ञता होती है, तो बाहरी उतार-चढ़ाव भी सहजता से स्वीकार होते हैं और निर्णय स्पष्ट होते हैं।"
+                Calendar.MONDAY -> "मन को शांत रखने के लिए कठिन साधना आवश्यक नहीं; दिन में कुछ क्षण मौन श्वास और विनम्र वाणी ही सबसे सरल अभ्यास हैं। यही स्थिरता घर और कार्य में संतुलन लाती है।"
+                Calendar.TUESDAY -> "कठिन परिस्थिति में भय नहीं, धैर्य और स्पष्टता ही सच्चा सहारा है। आज किसी एक अधूरे कार्य को शांत मन से पूरा करें और अनावश्यक तुलना से स्वयं को मुक्त रखें।"
+                Calendar.WEDNESDAY -> "सही प्रश्न पूछना समाधान की पहली सीढ़ी है। बोलने से पहले दो क्षण रुकना और ध्यान से सुनना, आपसी रिश्तों और मन की शांति दोनों को गहराई देता है।"
+                Calendar.THURSDAY -> "जिन बड़ों और गुरुओं से हमें संस्कार मिले, उनका मौन आभार मन को नम्र और स्थिर बनाता है। आज कृतज्ञता के साथ एक सरल कर्तव्य निभाना ही सबसे सुंदर उपासना है।"
+                Calendar.FRIDAY -> "घर में मधुर वाणी और स्वच्छ वातावरण ही सच्ची समृद्धि का आरंभ है। संध्या समय कुछ क्षण दीप प्रकाश में शांत बैठें और दिन भर की अच्छी बातों को स्मरण करें।"
+                else -> "विश्राम और स्वाध्याय मन को नई स्पष्टता देते हैं। रात को सोने से पहले अनावश्यक चिंताओं को विराम दें और सरल मंत्र या शांत श्वास के साथ निद्रा का स्वागत करें।"
+            }
+        } else {
+            when (dayIndex) {
+                Calendar.SUNDAY -> "A quiet morning intention steadies the entire day. When gratitude anchors the mind, passing ups and downs feel easier to meet with clarity, calm speech, and grounded judgment."
+                Calendar.MONDAY -> "Steadiness does not ask for complex rituals. A few quiet breaths before responding and gentle words at home carry more real strength than rushed effort."
+                Calendar.TUESDAY -> "In uncertain moments, patience serves better than urgency. Complete one pending responsibility with steady focus today and let go of unnecessary comparison."
+                Calendar.WEDNESDAY -> "Good guidance begins with listening. Pausing for two breaths before speaking brings warmth to family conversations and clarity to difficult choices."
+                Calendar.THURSDAY -> "Remembering elders and teachers with quiet gratitude softens the heart and strengthens belonging. Honoring one simple duty today is its own form of practice."
+                Calendar.FRIDAY -> "Harmony begins with an unhurried tone and a calm home corner. Spend a few quiet minutes beside an evening lamp recalling what went well today."
+                else -> "Rest restores discernment. Set screens aside slightly earlier tonight, soften lingering worries, and welcome sleep with calm, even breathing."
+            }
+        }
+    }
+
+    val startBg = if (isDark) colorScheme.surfaceContainerLow else CardSurface
+    val endBg = if (isDark) colorScheme.surfaceContainerHigh else HeroGradientEnd
+    val borderColor = if (isDark) colorScheme.outlineVariant else HairlineBorder
+    val primaryColor = if (isDark) colorScheme.primary else DeepSaffron
+    val accentColor = if (isDark) colorScheme.primary else DeepSaffronAccent
+    val inkPrimary = if (isDark) colorScheme.onSurface else PrimaryInk
+    val inkMuted = if (isDark) colorScheme.onSurfaceVariant else MutedInk
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = startBg,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = 2.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .testTag("home_daily_guidance_card")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(colors = listOf(startBg, endBg)))
+        ) {
+            // Subtle line-art circular accent
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val center = Offset(size.width * 0.92f, size.height * 0.16f)
+                val lineColor = primaryColor.copy(alpha = if (isDark) 0.14f else 0.11f)
                 drawCircle(
-                    color = haloRingColor,
-                    radius = size.width * 0.36f,
+                    color = lineColor,
+                    radius = size.width * 0.28f,
                     center = center,
-                    style = Stroke(width = 1.2.dp.toPx())
+                    style = Stroke(width = 1.dp.toPx())
                 )
                 drawCircle(
-                    color = goldAccentColor,
-                    radius = size.width * 0.24f,
+                    color = lineColor.copy(alpha = lineColor.alpha * 0.7f),
+                    radius = size.width * 0.18f,
+                    center = center,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+                drawCircle(
+                    color = lineColor.copy(alpha = lineColor.alpha * 0.5f),
+                    radius = size.width * 0.08f,
                     center = center,
                     style = Stroke(width = 1.dp.toPx())
                 )
             }
-            .padding(bottom = 12.dp)
-    ) {
-        // Editorial Top Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (isAuthenticated && cleanUserName.isNotBlank()) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .padding(end = 10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(colorScheme.primary)
-                        )
-                        Text(
-                            text = tr(code, "हरि ॐ • शुभ दर्शन", "Hari Om • Namaste", "HARI OM • NAMASTE"),
-                            fontFamily = ManropeHindFontFamily,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.primary,
-                            letterSpacing = 0.8.sp
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = cleanUserName,
-                        fontFamily = AppFontFamily,
-                        fontSize = 21.sp,
-                        lineHeight = 27.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("home_user_name")
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .padding(end = 10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(colorScheme.primary)
-                        )
-                        Text(
-                            text = "Devbhasha",
-                            fontFamily = AppFontFamily,
-                            fontSize = 21.sp,
-                            lineHeight = 26.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onBackground
-                        )
-                    }
-                    Text(
-                        text = tr(code, "वैदिक ज्ञान एवं आध्यात्मिक संवाद", "Vedic Wisdom & Guidance", "Vedic Wisdom & Spiritual Guidance"),
-                        fontFamily = ManropeHindFontFamily,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                }
-            }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Sculpted Wallet Capsule
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = colorScheme.surface,
-                    border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.28f)),
-                    shadowElevation = 3.dp,
-                    modifier = Modifier
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .pressFeedback(onClick = onBalanceClick)
-                        .testTag("home_wallet_chip")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 12.dp, end = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AccountBalanceWallet,
-                            contentDescription = null,
-                            tint = colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = balanceAmount?.let { "₹${it.toInt()}" } ?: "—",
-                            fontFamily = ManropeHindFontFamily,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colorScheme.onSurface
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(colorScheme.primary, HomeV2Colors.SaffronDeep)
-                                    )
-                                )
-                                .clickable { onAddMoneyClick() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = "Add money",
-                                tint = colorScheme.onPrimary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Light / Dark Theme Quick Toggle Button
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.surface,
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .pressFeedback(
-                            onClick = {
-                                com.example.utils.HapticFeedbackHelper.playClick(haptic)
-                                scope.launch {
-                                    themePrefs.toggleDarkMode()
-                                }
-                            }
-                        )
-                        .testTag("home_theme_toggle_button")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                            contentDescription = if (isDarkTheme) "Switch to Light Theme" else "Switch to Dark Theme",
-                            tint = if (isDarkTheme) HomeV2Colors.Gold else colorScheme.secondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                // Profile Avatar Button
-                val currentAvatarId by com.example.utils.UserSessionViewModel.globalAvatarIdFlow.collectAsState()
-                val hasSelectedAvatar = isAuthenticated && currentAvatarId.startsWith("avatar_")
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.primaryContainer,
-                    border = BorderStroke(1.5.dp, colorScheme.primary),
-                    shadowElevation = 3.dp,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .pressFeedback(onClick = onProfileClick)
-                        .testTag("home_profile_button")
-                ) {
-                    if (hasSelectedAvatar) {
-                        val avatarDrawableRes = remember(currentAvatarId) {
-                            com.example.ui.models.getAvatarDrawableRes(currentAvatarId)
-                        }
-                        Image(
-                            painter = painterResource(id = avatarDrawableRes),
-                            contentDescription = "Profile Avatar",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        )
-                    } else {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = (cleanUserName.ifBlank { "U" }).take(1).uppercase(),
-                                fontFamily = ManropeHindFontFamily,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Search Bar Slot
-        if (searchBar != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-            ) {
-                searchBar()
-            }
-            Spacer(modifier = Modifier.height(14.dp))
-        }
-
-        // Today's Panchang & Puja Hero Card
-        HomeV2TodayCard(
-            code = code,
-            onClick = onTodayClick,
-            modifier = Modifier.padding(horizontal = 20.dp)
-        )
-    }
-}
-
-@Composable
-fun HomeV2TodayBanner(
-    language: String,
-    isHindi: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val code = homeLangCode(language, isHindi)
-    HomeV2TodayCard(code = code, onClick = onClick, modifier = modifier)
-}
-
-@Composable
-fun HomeV2TodayCard(code: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val info = remember(code) { homeTodayInfo(code) }
-    val colorScheme = MaterialTheme.colorScheme
-    val isDark = LocalDarkTheme.current
-
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = colorScheme.surface,
-        shadowElevation = 4.dp,
-        border = BorderStroke(1.dp, colorScheme.secondary.copy(alpha = 0.38f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .pressFeedback(onClick = onClick)
-            .testTag("home_today_panchang_card")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            colorScheme.primaryContainer.copy(alpha = if (isDark) 0.28f else 0.42f),
-                            colorScheme.surface,
-                            colorScheme.surface
-                        )
-                    )
-                )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Editorial Vedic Almanac Date Block
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = colorScheme.surface,
-                border = BorderStroke(1.2.dp, colorScheme.primary.copy(alpha = 0.35f)),
-                shadowElevation = 1.dp,
-                modifier = Modifier.width(56.dp)
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(vertical = 7.dp)
-                ) {
-                    Text(
-                        text = info.monthYear.take(3).uppercase(),
-                        fontFamily = ManropeHindFontFamily,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colorScheme.primary,
-                        letterSpacing = 0.8.sp
-                    )
-                    Text(
-                        text = info.dayNumber,
-                        fontFamily = AppFontFamily,
-                        fontSize = 21.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.onSurface
-                    )
-                    Text(
-                        text = info.weekday.take(3).uppercase(),
-                        fontFamily = ManropeHindFontFamily,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            // Central Panchang Manuscript Details
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center
-            ) {
+            Column(modifier = Modifier.padding(20.dp)) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = colorScheme.secondaryContainer,
-                        border = BorderStroke(0.8.dp, colorScheme.secondary.copy(alpha = 0.35f))
+                        color = if (isDark) colorScheme.primaryContainer else SaffronTint,
+                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.22f))
                     ) {
                         Text(
-                            text = info.tag,
-                            fontFamily = ManropeHindFontFamily,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
-                    }
-                    Text(
-                        text = info.tithi,
-                        fontFamily = AppFontFamily,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = info.nakshatra,
-                        fontFamily = ManropeHindFontFamily,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "✦",
-                        fontSize = 9.sp,
-                        color = colorScheme.primary
-                    )
-                    Text(
-                        text = info.muhurat,
-                        fontFamily = ManropeHindFontFamily,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.tertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            // Action Chevron Pill
-            Surface(
-                shape = CircleShape,
-                color = colorScheme.primary,
-                shadowElevation = 2.dp,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "View Panchang",
-                        tint = colorScheme.onPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Interactive "Ask a Question / Poochho" CTA Banner Card
- * Redesigned with warm copper-saffron depth, sacred concentric arcs, and high-contrast input prompt.
- */
-@Composable
-fun HomeV2AskCard(
-    onAskClick: () -> Unit,
-    language: String,
-    isHindi: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val code = homeLangCode(language, isHindi)
-    val remoteConfig by com.example.utils.RemoteConfigManager.configState.collectAsState()
-    val colorScheme = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = Color.Transparent,
-        shadowElevation = 6.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFFDF5E18),
-                        Color(0xFFB33E08),
-                        Color(0xFF7D2804)
-                    )
-                )
-            )
-            .drawBehind {
-                val arcCenter = Offset(size.width * 0.92f, size.height * 0.18f)
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.09f),
-                    radius = size.width * 0.34f,
-                    center = arcCenter
-                )
-                drawCircle(
-                    color = Color(0xFFFFD584).copy(alpha = 0.16f),
-                    radius = size.width * 0.22f,
-                    center = arcCenter,
-                    style = Stroke(width = 1.5.dp.toPx())
-                )
-            }
-            .pressFeedback(onClick = onAskClick)
-            .testTag("home_poochho_ask_card")
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color.White.copy(alpha = 0.16f),
-                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.28f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            tint = Color(0xFFFFE09E),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = tr(code, "पूछो • त्वरित वैदिक मार्गदर्शन", "Poochho • Quick Guidance", remoteConfig.poochhoCardBadge),
+                            text = if (isHindi) "दैनिक मार्गदर्शन" else "DAILY GUIDANCE",
                             fontFamily = ManropeHindFontFamily,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            letterSpacing = 0.3.sp
+                            letterSpacing = if (isHindi) 0.sp else 0.8.sp,
+                            color = accentColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = tr(code, "मन में कोई प्रश्न या उलझन है?", "Mann mein koi sawaal hai?", remoteConfig.poochhoCardTitle),
-                fontFamily = AppFontFamily,
-                fontSize = 21.sp,
-                lineHeight = 27.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = tr(
-                    code,
-                    "अपनी समस्या लिखें और अनुभवी साधकों से व्यक्तिगत वैदिक समाधान प्राप्त करें",
-                    "Apni samasya likhein aur samadhan paayein",
-                    remoteConfig.poochhoCardSubtitle
-                ),
-                fontFamily = ManropeHindFontFamily,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                color = Color.White.copy(alpha = 0.92f)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = colorScheme.surface,
-                shadowElevation = 2.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 16.dp, end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
                     Text(
-                        text = tr(code, "यहाँ अपना प्रश्न लिखें...", "Yahan apna sawaal likhein...", remoteConfig.poochhoCardInputHint),
-                        fontFamily = ManropeHindFontFamily,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(HomeV2Colors.Saffron, HomeV2Colors.SaffronDeep)
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = tr(code, "पूछें", "Poochhein", "Ask"),
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeV2SectionTitle(
-    title: String,
-    subtitle: String? = null,
-    actionLabel: String? = null,
-    onAction: () -> Unit = {}
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(22.dp)
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(colorScheme.primary, colorScheme.secondary)
-                        )
-                    )
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = title,
-                    fontFamily = AppFontFamily,
-                    fontSize = 19.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colorScheme.onBackground
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = subtitle,
-                        fontFamily = ManropeHindFontFamily,
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-        if (actionLabel != null) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = colorScheme.primaryContainer.copy(alpha = 0.72f),
-                border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.35f)),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .pressFeedback(onClick = onAction)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = actionLabel,
+                        text = dateLabel,
                         fontFamily = ManropeHindFontFamily,
                         fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = inkMuted
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = dailyQuote,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 27.sp,
+                        fontWeight = FontWeight.Normal,
+                        fontStyle = FontStyle.Normal,
+                        letterSpacing = 0.sp,
+                        color = inkPrimary
+                    ),
+                    maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                TextButton(
+                    onClick = { isExpanded = !isExpanded },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("home_quote_expand_button")
+                ) {
+                    Text(
+                        text = when {
+                            isExpanded && isHindi -> "कम पढ़ें"
+                            isExpanded -> "Less"
+                            isHindi -> "पूरा पढ़ें"
+                            else -> "Read full"
+                        },
+                        fontFamily = ManropeHindFontFamily,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = colorScheme.primary
+                        color = primaryColor
                     )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        tint = colorScheme.primary,
-                        modifier = Modifier.size(13.dp)
-                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onShareDreamClick,
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = primaryColor,
+                            contentColor = if (isDark) colorScheme.onPrimary else Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("home_cta_share_dream")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Bedtime,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isHindi) "सपना लिखें" else "Share a Dream",
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onTodaysUpayClick,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.45f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (isDark) colorScheme.surface.copy(alpha = 0.6f) else CardSurface.copy(alpha = 0.85f),
+                            contentColor = accentColor
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("home_cta_todays_upay")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Spa,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isHindi) "आज का उपाय" else "Today's Upay",
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -846,168 +726,181 @@ private fun HomeV2SectionTitle(
 }
 
 /**
- * Life Concern Categories Row ("जीवन के प्रमुख विषय")
- * Preserves testTag("what_about_${item.id}") for all 5 categories.
+ * 4. Verified Sadhaks Horizontal Carousel:
+ * If online > 0 -> 240.dp cards with green dot, rating, per-min rate, and Chat CTA.
+ * If 0 online -> compact single-row card with Browse button routing to Sadhaks tab.
  */
 @Composable
-fun HomeV2CategoryRow(
-    onCategoryClick: (String) -> Unit,
-    language: String,
+fun EditorialOnlineSadhaksSection(
+    sadhaks: List<SadhakItem>,
     isHindi: Boolean,
+    onChatClick: (SadhakItem) -> Unit,
+    onCallClick: (SadhakItem) -> Unit = onChatClick,
+    onSeeAllClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val code = homeLangCode(language, isHindi)
-    val colorScheme = MaterialTheme.colorScheme
     val isDark = LocalDarkTheme.current
-
-    data class CategoryItem(
-        val id: String,
-        val icon: androidx.compose.ui.graphics.vector.ImageVector,
-        val labelHi: String,
-        val labelHgl: String,
-        val labelEn: String,
-        val iconBg: Color,
-        val iconTint: Color
-    )
-
-    val categories = listOf(
-        CategoryItem("family", Icons.Outlined.People, "परिवार", "Family", "Family", colorScheme.tertiaryContainer, colorScheme.tertiary),
-        CategoryItem("wealth", Icons.Outlined.AccountBalanceWallet, "धन-संपत्ति", "Wealth", "Wealth", colorScheme.secondaryContainer, colorScheme.secondary),
-        CategoryItem("health", Icons.Outlined.FavoriteBorder, "स्वास्थ्य", "Health", "Health", if (isDark) Color(0xFF451A1A) else Color(0xFFFEE2E2), if (isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626)),
-        CategoryItem("negativity", Icons.Outlined.Shield, "नकारात्मकता", "Negativity", "Negativity", if (isDark) Color(0xFF2E1E4A) else Color(0xFFEDE9FE), if (isDark) Color(0xFFC4B5FD) else Color(0xFF7C3AED)),
-        CategoryItem("pitrdosh", Icons.Outlined.SelfImprovement, "पितृदोष", "Pitra Dosh", "Pitra Dosh", colorScheme.primaryContainer, colorScheme.primary)
-    )
+    val colorScheme = MaterialTheme.colorScheme
+    val onlineSadhaks = remember(sadhaks) { sadhaks.filter { it.isOnline } }
+    val primaryColor = if (isDark) colorScheme.primary else DeepSaffron
+    val inkPrimary = if (isDark) colorScheme.onBackground else PrimaryInk
+    val inkMuted = if (isDark) colorScheme.onSurfaceVariant else MutedInk
+    val cardBg = if (isDark) colorScheme.surfaceContainerLow else CardSurface
+    val borderColor = if (isDark) colorScheme.outlineVariant else HairlineBorder
 
     Column(modifier = modifier.fillMaxWidth()) {
-        HomeV2SectionTitle(
-            title = tr(code, "जीवन के प्रमुख विषय", "Jeevan ke vishay", "Explore by Life Topic"),
-            subtitle = tr(code, "विषय चुनें और प्रश्नोत्तर व वैदिक उपाय देखें", "Vishay chunein aur upaay dekhein", "Tap a topic for FAQs, remedies & guidance")
-        )
-        Spacer(modifier = Modifier.height(14.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            categories.forEach { item ->
-                val label = tr(code, item.labelHi, item.labelHgl, item.labelEn)
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .pressFeedback(
-                            onClick = {
-                                com.example.utils.HapticFeedbackHelper.playClick(haptic)
-                                onCategoryClick(item.id)
-                            }
-                        )
-                        .padding(vertical = 2.dp)
-                        .testTag("what_about_${item.id}"),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = if (isHindi) "सत्यापित साधक" else "Verified Sadhaks",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.sp,
+                        color = inkPrimary
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (onlineSadhaks.isNotEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = colorScheme.surface,
-                        shadowElevation = 3.dp,
-                        border = BorderStroke(1.dp, item.iconTint.copy(alpha = 0.25f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f)
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isDark) colorScheme.secondaryContainer else StatusGreenPill
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            item.iconBg.copy(alpha = 0.55f),
-                                            colorScheme.surface
-                                        )
-                                    )
-                                )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize(0.64f)
+                                    .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(item.iconBg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = label,
-                                    tint = item.iconTint,
-                                    modifier = Modifier.fillMaxSize(0.54f)
-                                )
-                            }
+                                    .background(StatusOnlineDot)
+                            )
+                            Text(
+                                text = if (isHindi) "${onlineSadhaks.size} ऑनलाइन" else "${onlineSadhaks.size} Online",
+                                fontFamily = ManropeHindFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) colorScheme.onSecondaryContainer else StatusGreenText
+                            )
                         }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = label,
-                        fontFamily = ManropeHindFontFamily,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.onBackground,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
+            TextButton(
+                onClick = onSeeAllClick,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Text(
+                    text = if (isHindi) "सभी देखें" else "See all",
+                    fontFamily = ManropeHindFontFamily,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = primaryColor
+                )
+            }
         }
-    }
-}
 
-/**
- * Online Sadhaks Section with Editorial Cards & Empty State
- */
-@Composable
-fun HomeV2OnlineSadhaks(
-    sadhaks: List<SadhakItem>,
-    onChatClick: (SadhakItem) -> Unit,
-    onCallClick: (SadhakItem) -> Unit,
-    onSeeAllClick: () -> Unit,
-    language: String,
-    isHindi: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val code = homeLangCode(language, isHindi)
-    val online = sadhaks.filter { it.isOnline }.ifEmpty { sadhaks }
-    Column(modifier = modifier.fillMaxWidth()) {
-        HomeV2SectionTitle(
-            title = tr(code, "उपलब्ध साधक", "Available Sadhaks", "Available Sadhaks"),
-            subtitle = tr(code, "चैट या कॉल पर व्यक्तिगत वैदिक परामर्श", "Chat ya call par paramarsh", "Live 1-on-1 chat or voice consultation"),
-            actionLabel = tr(code, "सभी देखें", "Sabhi dekhein", "See all"),
-            onAction = onSeeAllClick
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        if (online.isEmpty()) {
-            com.example.ui.components.DevEmptyState(
-                title = tr(code, "अभी कोई साधक ऑनलाइन नहीं है", "Abhi koi Sadhak online nahi hai", "No sadhaks online right now"),
-                description = tr(
-                    code,
-                    "आप तब तक पंचांग, जप माला, स्वप्न विचार और दैनिक उपाय एक्सप्लोर कर सकते हैं।",
-                    "Aap tab tak Panchang, Japa Mala aur Dreams explore kar sakte hain.",
-                    "Meanwhile, explore Daily Panchang, Japa Mala, Dream Insights, or book a slot."
-                ),
-                modifier = Modifier.padding(horizontal = 20.dp),
-                icon = Icons.Default.SelfImprovement,
-                actionText = tr(code, "साधक सूची देखें", "Sadhak list dekhein", "Browse All Sadhaks"),
-                onActionClick = onSeeAllClick
-            )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        if (onlineSadhaks.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, borderColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .testTag("home_online_sadhaks_empty_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f).padding(end = 10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(if (isDark) colorScheme.surfaceVariant else SoftContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.SelfImprovement,
+                                contentDescription = null,
+                                tint = inkMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = if (isHindi) "अभी कोई साधक ऑनलाइन नहीं हैं" else "No Sadhaks online right now",
+                                fontFamily = ManropeHindFontFamily,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isHindi) "सत्यापित सूची देखें या स्लॉट बुक करें" else "Explore verified Sadhaks or book a slot",
+                                fontFamily = ManropeHindFontFamily,
+                                fontSize = 12.sp,
+                                color = inkMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onSeeAllClick,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, primaryColor),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryColor),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("home_sadhaks_browse_button")
+                    ) {
+                        Text(
+                            text = if (isHindi) "देखें" else "Browse",
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         } else {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.testTag("home_online_sadhaks_row")
             ) {
-                items(online, key = { it.id }) { sadhak ->
-                    HomeV2SadhakCard(
+                items(onlineSadhaks, key = { it.id }) { sadhak ->
+                    EditorialSadhakCarouselCard(
                         sadhak = sadhak,
-                        code = code,
+                        isHindi = isHindi,
                         onChatClick = { onChatClick(sadhak) },
                         onCallClick = { onCallClick(sadhak) }
                     )
@@ -1018,262 +911,733 @@ fun HomeV2OnlineSadhaks(
 }
 
 @Composable
-private fun HomeV2SadhakCard(
+private fun EditorialSadhakCarouselCard(
     sadhak: SadhakItem,
-    code: String,
+    isHindi: Boolean,
     onChatClick: () -> Unit,
     onCallClick: () -> Unit
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     val isDark = LocalDarkTheme.current
-    val name = if (code == "hi") sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi }
-    val specialties = (if (code == "hi") sadhak.titleHi.ifBlank { sadhak.titleEn } else sadhak.titleEn.ifBlank { sadhak.titleHi })
-        .replace(" एवं ", " • ")
-        .replace(" & ", " • ")
-    val expText = if (code == "hi") sadhak.experienceHi.ifBlank { sadhak.experienceEn } else sadhak.experienceEn.ifBlank { sadhak.experienceHi }
+    val colorScheme = MaterialTheme.colorScheme
+    val cardBg = if (isDark) colorScheme.surfaceContainerLow else CardSurface
+    val borderColor = if (isDark) colorScheme.outlineVariant else HairlineBorder
+    val primaryColor = if (isDark) colorScheme.primary else DeepSaffron
+    val inkPrimary = if (isDark) colorScheme.onSurface else PrimaryInk
+    val inkMuted = if (isDark) colorScheme.onSurfaceVariant else MutedInk
+
+    val name = if (isHindi) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi }
+    val specialty = if (isHindi) sadhak.titleHi.ifBlank { sadhak.titleEn } else sadhak.titleEn.ifBlank { sadhak.titleHi }
+    val chatRate = sadhak.chatPricePerMin.takeIf { it > 0 } ?: 15
 
     Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = colorScheme.surface,
-        border = BorderStroke(1.dp, colorScheme.secondary.copy(alpha = 0.28f)),
-        shadowElevation = 3.5.dp,
+        shape = RoundedCornerShape(20.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = 2.dp,
         modifier = Modifier
-            .width(234.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .pressFeedback(onClick = onChatClick)
+            .width(260.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .then(rememberPressScaleModifier(onClick = onChatClick))
             .testTag("home_sadhak_card_${sadhak.id}")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            colorScheme.primaryContainer.copy(alpha = if (isDark) 0.24f else 0.36f),
-                            colorScheme.surface,
-                            colorScheme.surface
-                        )
-                    )
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                SadhakAvatar(
+                    sadhak = sadhak,
+                    isHindi = isHindi,
+                    size = 48.dp,
+                    borderColor = primaryColor.copy(alpha = 0.65f),
+                    borderWidth = 1.5.dp,
+                    backgroundColor = if (isDark) colorScheme.primaryContainer else SaffronTint,
+                    initialTextColor = primaryColor,
+                    initialFontSize = 17.sp,
+                    showOnlineBadge = true,
+                    onlineBadgeSize = 13.dp,
+                    onlineBadgeColor = StatusOnlineDot,
+                    onlineBadgeBorderWidth = 2.dp
                 )
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Top Live Status & Rating Header Bar
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = name,
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = inkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (sadhak.isVerified) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Filled.Verified,
+                                contentDescription = if (isHindi) "सत्यापित" else "Verified",
+                                tint = StatusOnlineDot,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = specialty.ifBlank { if (isHindi) "वैदिक मार्गदर्शन" else "Vedic Guidance" },
+                        fontFamily = ManropeHindFontFamily,
+                        fontSize = 12.sp,
+                        color = inkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = colorScheme.online.copy(alpha = 0.14f),
-                    border = BorderStroke(0.8.dp, colorScheme.online.copy(alpha = 0.35f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isDark) colorScheme.secondaryContainer else StatusGreenPill
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(colorScheme.online)
-                        )
-                        Text(
-                            text = tr(code, "ऑनलाइन", "LIVE", "LIVE"),
-                            fontFamily = ManropeHindFontFamily,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colorScheme.online
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                tint = if (isDark) colorScheme.onSecondaryContainer else StatusGreenText,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = sadhak.rating.ifBlank { "4.9" },
+                                fontFamily = ManropeHindFontFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) colorScheme.onSecondaryContainer else StatusGreenText
+                            )
+                        }
                     }
+                    Text(
+                        text = "₹$chatRate/min",
+                        fontFamily = ManropeHindFontFamily,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = inkPrimary
+                    )
                 }
 
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = colorScheme.secondaryContainer.copy(alpha = if (isDark) 0.6f else 0.85f)
+                    color = primaryColor,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 38.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(onClick = onCallClick)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Star,
+                            imageVector = Icons.Outlined.Call,
                             contentDescription = null,
-                            tint = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
-                            modifier = Modifier.size(12.dp)
+                            tint = if (isDark) colorScheme.onPrimary else Color.White,
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(3.dp))
                         Text(
-                            text = sadhak.rating.ifBlank { "4.9" },
+                            text = if (isHindi) "कॉल" else "Call",
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDark) colorScheme.onPrimary else Color.White
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 5. Featured Offer Banner (#7C2D12 -> #D9531E gradient) + Fixed-height (100.dp) NativeAd-ready slot
+ * that collapses to 0.dp on load failure.
+ */
+@Composable
+fun FeaturedOfferAndAdSlot(
+    isHindi: Boolean,
+    onClaimClick: () -> Unit,
+    adState: NativeAdSlotState = NativeAdSlotState.Collapsed,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = DeepSaffron,
+            shadowElevation = 3.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 114.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .then(rememberPressScaleModifier(onClick = onClaimClick))
+                .testTag("home_featured_offer_banner")
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(DeepSaffron, Color(0xFF9A3412))
+                        )
+                    )
+            ) {
+                // Faint sacred mandala geometric watermark
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val center = Offset(size.width * 0.88f, size.height * 0.5f)
+                    val wmColor = Color(0xFFFDEEE6).copy(alpha = 0.13f)
+                    drawCircle(color = wmColor, radius = size.height * 0.72f, center = center, style = Stroke(width = 1.dp.toPx()))
+                    drawCircle(color = wmColor, radius = size.height * 0.52f, center = center, style = Stroke(width = 1.dp.toPx()))
+                    drawCircle(color = wmColor, radius = size.height * 0.30f, center = center, style = Stroke(width = 1.dp.toPx()))
+                    val spokes = 12
+                    for (i in 0 until spokes) {
+                        val angleRad = Math.toRadians(i * (360.0 / spokes))
+                        val outerX = center.x + (size.height * 0.72f * kotlin.math.cos(angleRad)).toFloat()
+                        val outerY = center.y + (size.height * 0.72f * kotlin.math.sin(angleRad)).toFloat()
+                        drawLine(
+                            color = wmColor.copy(alpha = 0.08f),
+                            start = center,
+                            end = Offset(outerX, outerY),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = if (isHindi) "पहला रिचार्ज ऑफ़र" else "FIRST RECHARGE OFFER",
                             fontFamily = ManropeHindFontFamily,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSecondaryContainer
+                            letterSpacing = if (isHindi) 0.sp else 1.sp,
+                            color = Color(0xFFFDEEE6).copy(alpha = 0.92f)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (isHindi) "₹100 कैशबैक" else "₹100 Cashback",
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontSize = 22.sp,
+                                lineHeight = 27.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.sp,
+                                color = Color.White
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = if (isHindi) "पहले रिचार्ज पर • पहले सत्र पर मान्य" else "on your first recharge • valid on first session",
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 11.sp,
+                            color = Color(0xFFFDEEE6).copy(alpha = 0.88f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = CardSurface,
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 42.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(onClick = onClaimClick)
+                            .testTag("home_offer_claim_button")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = if (isHindi) "अभी लें" else "Claim Now",
+                                fontFamily = ManropeHindFontFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DeepSaffron,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fixed-height 100.dp neutral #FFFFFF NativeAdView slot with Ad badge + AdChoices,
+        // collapsing to 0.dp when adState is Collapsed (onAdFailedToLoad / unconfigured).
+        if (adState is NativeAdSlotState.Loaded) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, HairlineBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(100.dp)
+                    .clickable(onClick = adState.onClick)
+                    .testTag("home_native_ad_slot")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = SoftContainer,
+                                border = BorderStroke(0.8.dp, HairlineBorder)
+                            ) {
+                                Text(
+                                    text = "Ad",
+                                    fontFamily = ManropeHindFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryInk,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                            Text(
+                                text = adState.advertiser,
+                                fontFamily = ManropeHindFontFamily,
+                                fontSize = 11.sp,
+                                color = MutedInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "AdChoices",
+                                fontFamily = ManropeHindFontFamily,
+                                fontSize = 11.sp,
+                                color = MutedInk
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = adState.headline,
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = adState.body,
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 12.sp,
+                            color = MutedInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = SaffronTint,
+                        border = BorderStroke(1.dp, DeepSaffron.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = adState.ctaLabel,
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DeepSaffronAccent,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                 }
             }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.height(8.dp))
+/**
+ * 6. Explore by Life Topic:
+ * Horizontal scrollable LazyRow of rounded pills (Hindi labels like स्वास्थ्य never truncate)
+ * with inline expandable guidance card backed by TopicFaqContent.
+ */
+@Composable
+fun EditorialLifeTopicsSection(
+    topics: List<HomeTopicChip>,
+    selectedTopicId: String?,
+    isHindi: Boolean,
+    onSelectTopic: (String?) -> Unit,
+    onOpenFullTopic: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val primaryColor = if (isDark) colorScheme.primary else DeepSaffron
+    val cardBg = if (isDark) colorScheme.surfaceContainerLow else CardSurface
+    val softBg = if (isDark) colorScheme.surfaceVariant else SoftContainer
+    val borderColor = if (isDark) colorScheme.outlineVariant else HairlineBorder
+    val inkPrimary = if (isDark) colorScheme.onBackground else PrimaryInk
+    val inkMuted = if (isDark) colorScheme.onSurfaceVariant else MutedInk
 
-            com.example.ui.components.SadhakAvatar(
-                sadhak = sadhak,
-                isHindi = code == "hi",
-                size = 74.dp,
-                borderColor = colorScheme.primary,
-                borderWidth = 2.2.dp,
-                backgroundColor = colorScheme.primaryContainer,
-                initialTextColor = colorScheme.onPrimaryContainer,
-                initialFontSize = 24.sp,
-                showOnlineBadge = true,
-                onlineBadgeSize = 16.dp,
-                onlineBadgeColor = colorScheme.online,
-                onlineBadgeBorderWidth = 2.5.dp
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = name,
-                    fontFamily = AppFontFamily,
-                    fontSize = 16.5.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (sadhak.isVerified) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.Filled.Verified,
-                        contentDescription = "Verified",
-                        tint = colorScheme.primary,
-                        modifier = Modifier.size(15.dp)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .testTag("home_topics_lazy_row"),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.Top
+        ) {
+            topics.forEach { topic ->
+                val isSelected = selectedTopicId == topic.id
+                val label = if (isHindi) topic.labelHi else topic.labelEn
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            onSelectTopic(if (isSelected) null else topic.id)
+                        }
+                        .padding(horizontal = 2.dp, vertical = 4.dp)
+                        .testTag("what_about_${topic.id}")
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSelected) primaryColor else cardBg,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) primaryColor else borderColor
+                        ),
+                        shadowElevation = if (isSelected) 2.dp else 1.dp,
+                        modifier = Modifier.size(50.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = topic.icon,
+                                contentDescription = label,
+                                tint = if (isSelected) {
+                                    if (isDark) colorScheme.onPrimary else Color.White
+                                } else {
+                                    primaryColor
+                                },
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = label,
+                        fontFamily = ManropeHindFontFamily,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) primaryColor else inkPrimary,
+                        maxLines = 2,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Text(
-                text = specialties,
-                fontFamily = ManropeHindFontFamily,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Medium,
-                color = colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            if (expText.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = expText,
-                    fontFamily = ManropeHindFontFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colorScheme.secondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (sadhak.chatPricePerMin > 0) {
-                    OutlinedButton(
-                        onClick = onChatClick,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.2.dp, colorScheme.primary),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.35f else 0.55f),
-                            contentColor = colorScheme.primary
-                        ),
-                        contentPadding = PaddingValues(vertical = 4.dp, horizontal = 6.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Chat,
-                            contentDescription = "Chat",
-                            tint = colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Column(horizontalAlignment = Alignment.Start) {
+        val activeFaq = selectedTopicId?.let { TopicFaqContent.get(it) }
+        AnimatedVisibility(
+            visible = activeFaq != null,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            if (activeFaq != null) {
+                val previewQa = activeFaq.items.firstOrNull()
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = softBg,
+                    border = BorderStroke(1.dp, borderColor),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .testTag("home_topic_inline_card")
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = tr(code, "चैट", "Chat", "Chat"),
+                                text = activeFaq.titleHi,
+                                style = MaterialTheme.typography.titleMedium.copy(color = inkPrimary),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = activeFaq.subtitleHi,
                                 fontFamily = ManropeHindFontFamily,
                                 fontSize = 11.5.sp,
-                                lineHeight = 13.sp,
-                                fontWeight = FontWeight.Bold
+                                color = inkMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                        }
+                        if (previewQa != null) {
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "₹${sadhak.chatPricePerMin}/m",
+                                text = previewQa.question,
                                 fontFamily = ManropeHindFontFamily,
-                                fontSize = 9.5.sp,
-                                lineHeight = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colorScheme.primary
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = inkPrimary
                             )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = previewQa.answer,
+                                fontFamily = ManropeHindFontFamily,
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                                color = inkMuted
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(color = borderColor)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(
+                                onClick = { onOpenFullTopic(activeFaq.topicId) },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Text(
+                                    text = if (isHindi) "सभी ${activeFaq.items.size} प्रश्न देखें" else "Read all ${activeFaq.items.size} Q&As",
+                                    fontFamily = ManropeHindFontFamily,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryColor
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    tint = primaryColor,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+}
 
-                if (sadhak.callPricePerMin > 0) {
-                    Button(
-                        onClick = onCallClick,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = HomeV2Colors.Saffron,
-                            contentColor = Color.White
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
-                        contentPadding = PaddingValues(vertical = 4.dp, horizontal = 6.dp),
+/**
+ * 7. Two-column Bento Pillars: Sapna Vichar (warm saffron tint #FDEEE6 + live count badge)
+ * and Saral Upay (sage tint #E8F4ED + done/total badge).
+ */
+@Composable
+fun EditorialBentoPillars(
+    dreamCount: Int,
+    remedyDoneCount: Int,
+    remedyTotalCount: Int,
+    isHindi: Boolean,
+    onDreamsClick: () -> Unit,
+    onRemediesClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val inkPrimary = if (isDark) colorScheme.onSurface else PrimaryInk
+    val inkMuted = if (isDark) colorScheme.onSurfaceVariant else MutedInk
+    val saffronBg = if (isDark) colorScheme.primaryContainer.copy(alpha = 0.45f) else SaffronTint
+    val saffronAccent = if (isDark) colorScheme.primary else DeepSaffron
+    val sageBg = if (isDark) colorScheme.secondaryContainer.copy(alpha = 0.55f) else StatusGreenPill
+    val sageAccent = if (isDark) colorScheme.onSecondaryContainer else StatusGreenText
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Sapna Vichar Pillar
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = saffronBg,
+            border = BorderStroke(1.dp, saffronAccent.copy(alpha = 0.2f)),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(22.dp))
+                .then(rememberPressScaleModifier(onClick = onDreamsClick))
+                .testTag("home_pillar_sapna_vichar")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(if (isDark) colorScheme.surface else CardSurface),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Call,
-                            contentDescription = "Call",
-                            tint = Color.White,
-                            modifier = Modifier.size(13.dp)
+                            imageVector = Icons.Outlined.Bedtime,
+                            contentDescription = null,
+                            tint = saffronAccent,
+                            modifier = Modifier.size(19.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Column(horizontalAlignment = Alignment.Start) {
-                            Text(
-                                text = tr(code, "कॉल", "Call", "Call"),
-                                fontFamily = ManropeHindFontFamily,
-                                fontSize = 11.5.sp,
-                                lineHeight = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "₹${sadhak.callPricePerMin}/m",
-                                fontFamily = ManropeHindFontFamily,
-                                fontSize = 9.5.sp,
-                                lineHeight = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFFFEF3C7)
-                            )
-                        }
                     }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isDark) colorScheme.surface else CardSurface
+                    ) {
+                        Text(
+                            text = "$dreamCount",
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = saffronAccent,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Column {
+                    Text(
+                        text = if (isHindi) "स्वप्न विचार" else "Sapna Vichar",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.sp,
+                            color = inkPrimary
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isHindi) "सत्यापित साधक दृष्टि" else "Verified Sadhak Drishti",
+                        fontFamily = ManropeHindFontFamily,
+                        fontSize = 12.sp,
+                        color = inkMuted,
+                        maxLines = 2
+                    )
+                }
+            }
+        }
+
+        // Saral Upay Pillar
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = sageBg,
+            border = BorderStroke(1.dp, sageAccent.copy(alpha = 0.2f)),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(22.dp))
+                .then(rememberPressScaleModifier(onClick = onRemediesClick))
+                .testTag("home_pillar_saral_upay")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(if (isDark) colorScheme.surface else CardSurface),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Spa,
+                            contentDescription = null,
+                            tint = sageAccent,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isDark) colorScheme.surface else CardSurface
+                    ) {
+                        Text(
+                            text = "$remedyDoneCount/$remedyTotalCount",
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = sageAccent,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Column {
+                    Text(
+                        text = if (isHindi) "सरल उपाय" else "Saral Upay",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.sp,
+                            color = inkPrimary
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isHindi) "दैनिक शांत साधना क्रम" else "Daily calm practices",
+                        fontFamily = ManropeHindFontFamily,
+                        fontSize = 12.sp,
+                        color = inkMuted,
+                        maxLines = 2
+                    )
                 }
             }
         }

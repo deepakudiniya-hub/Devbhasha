@@ -1,6 +1,7 @@
 package com.example.utils
 
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 data class FirestoreCardContent(
@@ -36,6 +37,8 @@ object CardContentRepository {
                     existsInCloud = false
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             FirestoreCardContent(
                 cardId = cardId,

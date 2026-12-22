@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 /** An approved, anonymised question shown publicly under a topic's FAQ. */
@@ -60,6 +61,8 @@ object FaqQuestionRepository {
                 )
             ).await()
             FaqSubmitResult.Success
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             FaqSubmitResult.Error(e.localizedMessage ?: "error")
         }

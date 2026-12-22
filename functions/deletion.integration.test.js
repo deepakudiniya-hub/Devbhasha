@@ -1,17 +1,23 @@
 const {test,beforeEach,after}=require('node:test');const assert=require('node:assert/strict');
 if(!process.env.FIRESTORE_EMULATOR_HOST)throw Error('Emulator required');
-const sdk=require('firebase-admin');const {getFirestore}=require('firebase-admin/firestore');const app=sdk.initializeApp({projectId:'demo-deletion'},'deletion-test');const db=getFirestore(app,require('./backend-config').database);
+const sdk=require('firebase-admin');
+const {initializeApp,deleteApp}=require('firebase-admin/app');
+const {getFirestore,FieldValue,Timestamp}=require('firebase-admin/firestore');
+const app=initializeApp({projectId:'demo-deletion'},'deletion-test');
+const db=getFirestore(app,require('./backend-config').database);
 class E extends Error{constructor(code,message){super(message);this.code=code;}}
 let deletedAuth=0;
 const admin={auth:()=>({updateUser:async()=>{},revokeRefreshTokens:async()=>{},deleteUser:async()=>{deletedAuth++;}}),storage:()=>({bucket:()=>({deleteFiles:async()=>{}})})};
-const service=require('./deletion')({db,admin,FieldValue:sdk.firestore.FieldValue,Timestamp:sdk.firestore.Timestamp,HttpsError:E,requireUid:r=>r.auth.uid});
+const service=require('./deletion')({db,admin,FieldValue:FieldValue||sdk.firestore?.FieldValue,Timestamp:Timestamp||sdk.firestore?.Timestamp,HttpsError:E,requireUid:r=>r.auth.uid});
 const request=()=>({auth:{uid:'p',token:{auth_time:Date.now()/1000}},data:{confirm:'DELETE'}});
-beforeEach(async()=>{deletedAuth=0;for(const name of ['providers','users','sadhaks','sessions','sessionLocks','accountDeletionJobs','deleted_providers','account_deletions'])await db.recursiveDelete(db.collection(name));await db.doc('providers/p').set({status:'APPROVED'});});
-after(()=>app.delete());
-test('deletion refuses stale auth, active sessions and nonzero balances',async()=>{
+beforeEach(async()=>{deletedAuth=0;for(const name of ['providers','users','sadhaks','sessions','sessionLocks','accountDeletionJobs','deleted_providers','account_deletions','public_dreams','support_tickets','reviews','remedies'])await db.recursiveDelete(db.collection(name));await db.doc('providers/p').set({status:'APPROVED'});});
+after(()=>deleteApp(app));
+test('deletion refuses stale auth, active sessions and nonzero balances (including pending providers)',async()=>{
  const old=request();old.auth.token.auth_time-=1000;await assert.rejects(service.request(old),{code:'failed-precondition'});
  await db.doc('sessionLocks/p').set({sessionId:'s'});await assert.rejects(service.request(request()),{code:'failed-precondition'});
  await db.doc('sessionLocks/p').delete();await db.doc('providers/p/wallet/summary').set({balance:500});await assert.rejects(service.request(request()),{code:'failed-precondition'});
+ await db.doc('providers/pend').set({status:'PENDING',walletBalance:250});
+ await assert.rejects(service.request({auth:{uid:'pend',token:{auth_time:Date.now()/1000}},data:{confirm:'DELETE'}}),{code:'failed-precondition'});
 });
 test('durable deletion archives financial records, scrubs PII and is retry safe',async()=>{
  await db.doc('providers/p/wallet/summary').set({balance:0,pendingPayout:0,totalEarnings:9000});
@@ -23,17 +29,34 @@ test('durable deletion archives financial records, scrubs PII and is retry safe'
  assert.equal((await db.doc('deleted_providers/p/wallet/summary').get()).get('totalEarnings'),9000);
  assert.equal((await db.doc('accountDeletionJobs/p').get()).get('status'),'completed');
 });
-test('seeker account deletion purges users doc, dreams and scrubs session PII',async()=>{
+test('seeker deletion blocks nonzero walletBalance, recursively deletes subcollections, and scrubs reviews/remedies',async()=>{
  await db.doc('users/u1').set({name:'Seeker',phone:'+919999999999',walletBalance:500,reservedBalance:0});
+ const req={auth:{uid:'u1',token:{auth_time:Date.now()/1000}},data:{confirm:'DELETE'}};
+ await assert.rejects(service.request(req),{code:'failed-precondition'});
+ await db.doc('users/u1').update({walletBalance:0});
  await db.doc('users/u1/dreams/d1').set({text:'private dream'});
  await db.doc('public_dreams/pd1').set({userId:'u1',dreamText:'public dream'});
+ await db.doc('public_dreams/pd1/comments/c1').set({userId:'u2',text:'comment'});
+ await db.doc('public_dreams/pd1/likes/u2').set({userId:'u2'});
+ await db.doc('support_tickets/st1').set({userId:'u1',status:'open'});
+ await db.doc('support_tickets/st1/messages/m1').set({text:'reply'});
+ await db.doc('reviews/rev1').set({seekerId:'u1',userId:'u1',userName:'Seeker',seekerName:'Seeker',phone:'+919999999999',rating:5});
+ await db.doc('remedies/rem1').set({userId:'u1',providerId:'p',devoteeName:'Seeker',email:'a@b.com'});
  await db.doc('sessions/s1').set({seekerId:'u1',providerId:'p',userName:'Seeker',phone:'+919999999999',status:'ended'});
- const req={auth:{uid:'u1',token:{auth_time:Date.now()/1000}},data:{confirm:'DELETE'}};
  const res=await service.request(req);assert.equal(res.status,'queued');
  await service.process({params:{uid:'u1'}});
  assert.equal((await db.doc('users/u1').get()).exists,false);
  assert.equal((await db.doc('users/u1/dreams/d1').get()).exists,false);
  assert.equal((await db.doc('public_dreams/pd1').get()).exists,false);
+ assert.equal((await db.doc('public_dreams/pd1/comments/c1').get()).exists,false);
+ assert.equal((await db.doc('public_dreams/pd1/likes/u2').get()).exists,false);
+ assert.equal((await db.doc('support_tickets/st1').get()).exists,false);
+ assert.equal((await db.doc('support_tickets/st1/messages/m1').get()).exists,false);
+ assert.equal((await db.doc('reviews/rev1').get()).get('userName'),'Deleted account');
+ assert.equal((await db.doc('reviews/rev1').get()).get('seekerName'),'Deleted account');
+ assert.equal((await db.doc('reviews/rev1').get()).get('phone'),undefined);
+ assert.equal((await db.doc('remedies/rem1').get()).get('devoteeName'),'Deleted account');
+ assert.equal((await db.doc('remedies/rem1').get()).get('email'),undefined);
  assert.equal((await db.doc('sessions/s1').get()).get('userName'),'Deleted account');
  assert.equal((await db.doc('sessions/s1').get()).get('phone'),undefined);
 });

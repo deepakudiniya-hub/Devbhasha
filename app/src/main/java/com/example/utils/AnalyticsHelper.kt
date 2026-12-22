@@ -106,7 +106,7 @@ object AnalyticsHelper {
         val bundle = Bundle().apply {
             putString("type", type.lowercase())
         }
-        analytics?.logEvent("session_start", bundle)
+        analytics?.logEvent("consultation_session_start", bundle)
     }
 
     fun logSessionEnd() {

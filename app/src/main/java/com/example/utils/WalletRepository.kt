@@ -1,24 +1,79 @@
 package com.example.utils
 
 import android.util.Log
+import com.example.ui.models.WalletTransaction
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.functions.FirebaseFunctions
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Server-authoritative wallet.
+ * Server-authoritative wallet with cache-first StateFlow display state.
  *
- * The balance lives in Firestore at `users/{uid}.walletBalance` (integer
- * **paise**) and is written ONLY by the Cloud Functions (see functions/index.js).
- * This client never sets a balance — it reads it for display and asks the
- * server to create / verify wallet top-up orders. Debits happen only inside
- * the session callables (see SessionBilling).
+ * SECURITY: The true balance lives in Firestore at `users/{uid}.walletBalance`
+ * (integer **paise**) and is written ONLY by Cloud Functions (us-central1).
+ * Any optimistic credit applied after Razorpay's success callback is strictly an
+ * in-memory UI overlay (`pendingOptimisticCreditRupees`) that is cleared once
+ * `verifyRazorpayAndCredit` confirms, the Razorpay webhook updates Firestore,
+ * or explicit verification failure / payment cancellation triggers rollback.
  */
 object WalletRepository {
     private const val TAG = "WalletRepository"
 
+    const val FIRST_RECHARGE_MIN_RUPEES: Int = 199
+    const val FIRST_RECHARGE_BONUS_RUPEES: Int = 100
+
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val db: FirebaseFirestore get() = FirestoreProvider.get()
-    private val functions: FirebaseFunctions = FirebaseFunctions.getInstance("us-central1")
+    private val functions: FirebaseFunctions by lazy { FirebaseFunctions.getInstance("us-central1") }
+
+    @Volatile
+    private var activeUid: String = ""
+
+    @Volatile
+    private var lastServerBalanceRupees: Double? = null
+
+    @Volatile
+    private var optimisticBaseServerBalanceRupees: Double? = null
+
+    @Volatile
+    private var pendingOptimisticCreditRupees: Double = 0.0
+
+    @Volatile
+    private var firstRechargeBonusClaimed: Boolean = false
+
+    @Volatile
+    private var firstRechargeCompleted: Boolean = false
+
+    @Volatile
+    private var hasLoadedUserDoc: Boolean = false
+
+    @Volatile
+    private var hasLoadedTransactions: Boolean = false
+
+    private val _balanceFlow = MutableStateFlow<Double?>(null)
+    val balanceFlow: StateFlow<Double?> = _balanceFlow.asStateFlow()
+
+    private val _isSyncingFlow = MutableStateFlow(false)
+    val isSyncingFlow: StateFlow<Boolean> = _isSyncingFlow.asStateFlow()
+
+    private val _syncMessageFlow = MutableStateFlow<String?>(null)
+    val syncMessageFlow: StateFlow<String?> = _syncMessageFlow.asStateFlow()
+
+    private val _transactionsFlow = MutableStateFlow<List<WalletTransaction>>(emptyList())
+    val transactionsFlow: StateFlow<List<WalletTransaction>> = _transactionsFlow.asStateFlow()
+
+    private val _isFirstRechargeEligibleFlow = MutableStateFlow(false)
+    val isFirstRechargeEligibleFlow: StateFlow<Boolean> = _isFirstRechargeEligibleFlow.asStateFlow()
 
     private fun userDoc(uid: String) = db.collection("users").document(uid)
 
@@ -26,33 +81,255 @@ object WalletRepository {
     private fun rupeesToPaise(rupees: Double): Long = Math.round(rupees * 100.0)
 
     /**
-     * Observe the balance (in rupees) for display only. The value is owned by
-     * the server; this listener just mirrors it.
+     * Exact parity with `creditCapturedPayment` in `functions/index.js`:
+     * a user is eligible if they have NOT claimed the first-recharge bonus,
+     * have NOT completed a prior paid recharge, and have NO `walletLedger`
+     * entry with `purpose == "recharge"` or `purpose == "first_recharge_cashback"`.
+     * Signup/welcome/referral bonuses do NOT disqualify first-recharge eligibility.
+     */
+    fun isFirstRechargeEligibleFromLedger(
+        transactions: List<WalletTransaction>,
+        bonusClaimed: Boolean,
+        rechargeCompleted: Boolean
+    ): Boolean {
+        if (bonusClaimed || rechargeCompleted) return false
+        return transactions.none { tx ->
+            tx.isCredit && (
+                tx.purpose == "recharge" ||
+                    tx.purpose == "first_recharge_cashback"
+                )
+        }
+    }
+
+    private fun recomputeFirstRechargeEligibilityLocked() {
+        val eligible = if (!hasLoadedUserDoc || !hasLoadedTransactions) {
+            false
+        } else {
+            isFirstRechargeEligibleFromLedger(
+                transactions = _transactionsFlow.value,
+                bonusClaimed = firstRechargeBonusClaimed,
+                rechargeCompleted = firstRechargeCompleted
+            )
+        }
+        _isFirstRechargeEligibleFlow.value = eligible
+    }
+
+    private fun emitCurrentDisplayBalanceLocked() {
+        val base = lastServerBalanceRupees
+        val optimistic = pendingOptimisticCreditRupees
+        _balanceFlow.value = when {
+            base != null -> base + optimistic
+            optimistic > 0.0 -> optimistic
+            else -> null
+        }
+    }
+
+    /**
+     * Reconcile a newly observed server balance against any active optimistic overlay.
+     * Prevents double-display if the Razorpay webhook credits Firestore while the
+     * client verification call is still retrying.
+     */
+    private fun applyServerBalanceLocked(serverBal: Double) {
+        lastServerBalanceRupees = serverBal
+        val optimistic = pendingOptimisticCreditRupees
+        val baseAtStart = optimisticBaseServerBalanceRupees
+        if (optimistic > 0.0 && baseAtStart != null && serverBal >= baseAtStart + optimistic - 0.01) {
+            pendingOptimisticCreditRupees = 0.0
+            optimisticBaseServerBalanceRupees = null
+            _isSyncingFlow.value = false
+            _syncMessageFlow.value = null
+        }
+        emitCurrentDisplayBalanceLocked()
+    }
+
+    /**
+     * Immediately hydrate in-memory balance state from the last known cached value
+     * (0ms UI delay) before the live Firestore snapshot returns.
+     */
+    @Synchronized
+    fun primeFromCache(uid: String, cachedBalanceRupees: Double?) {
+        if (uid != activeUid) {
+            activeUid = uid
+            lastServerBalanceRupees = cachedBalanceRupees
+            optimisticBaseServerBalanceRupees = null
+            pendingOptimisticCreditRupees = 0.0
+            firstRechargeBonusClaimed = false
+            firstRechargeCompleted = false
+            hasLoadedUserDoc = false
+            hasLoadedTransactions = false
+            _isSyncingFlow.value = false
+            _syncMessageFlow.value = null
+            _transactionsFlow.value = emptyList()
+            _isFirstRechargeEligibleFlow.value = false
+        } else if (lastServerBalanceRupees == null && cachedBalanceRupees != null) {
+            lastServerBalanceRupees = cachedBalanceRupees
+        }
+        emitCurrentDisplayBalanceLocked()
+    }
+
+    /**
+     * Apply a strictly temporary in-memory UI credit immediately after Razorpay
+     * returns payment success while server verification runs in the background.
+     * Never written to disk or Firestore.
+     */
+    @Synchronized
+    fun applyOptimisticCredit(uid: String, creditRupees: Double) {
+        if (creditRupees <= 0.0 || uid.isBlank()) return
+        if (uid != activeUid) {
+            activeUid = uid
+            lastServerBalanceRupees = null
+            optimisticBaseServerBalanceRupees = 0.0
+            pendingOptimisticCreditRupees = 0.0
+        } else if (pendingOptimisticCreditRupees <= 0.0) {
+            optimisticBaseServerBalanceRupees = lastServerBalanceRupees ?: 0.0
+        }
+        pendingOptimisticCreditRupees += creditRupees
+        _isSyncingFlow.value = true
+        _syncMessageFlow.value = "Syncing balance..."
+        emitCurrentDisplayBalanceLocked()
+    }
+
+    /**
+     * Keep a calm syncing status after Razorpay payment succeeds locally when
+     * `verifyRazorpayAndCredit` hits a transient network timeout.
+     */
+    @Synchronized
+    fun markPendingSync(
+        uid: String,
+        message: String = "Payment received, syncing balance..."
+    ) {
+        if (uid.isNotBlank() && uid != activeUid) {
+            activeUid = uid
+        }
+        _isSyncingFlow.value = true
+        _syncMessageFlow.value = message
+    }
+
+    /**
+     * Reconcile UI state with the exact server-authoritative balance returned by
+     * `verifyRazorpayAndCredit`.
+     */
+    @Synchronized
+    fun confirmServerBalance(uid: String, serverBalanceRupees: Double) {
+        if (uid.isNotBlank() && uid != activeUid) {
+            activeUid = uid
+        }
+        pendingOptimisticCreditRupees = 0.0
+        optimisticBaseServerBalanceRupees = null
+        lastServerBalanceRupees = serverBalanceRupees
+        _isSyncingFlow.value = false
+        _syncMessageFlow.value = null
+        emitCurrentDisplayBalanceLocked()
+    }
+
+    /**
+     * Roll back any unverified optimistic credit and trigger a fresh background
+     * Firestore sync so the UI reflects only the confirmed server balance.
+     */
+    @Synchronized
+    fun rollbackOptimisticCredit(uid: String = activeUid) {
+        pendingOptimisticCreditRupees = 0.0
+        optimisticBaseServerBalanceRupees = null
+        _isSyncingFlow.value = false
+        _syncMessageFlow.value = null
+        emitCurrentDisplayBalanceLocked()
+        if (uid.isNotBlank() && uid != "guest_explorer") {
+            refreshBalanceInBackground(uid)
+        }
+    }
+
+    /** Trigger a one-shot background balance re-sync on [Dispatchers.IO]. */
+    fun refreshBalanceInBackground(uid: String) {
+        val currentAuth = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+        if (currentAuth == null || currentAuth.uid != uid) return
+        repoScope.launch {
+            runCatching {
+                userDoc(uid).get()
+                    .addOnSuccessListener { snap ->
+                        if (snap != null && snap.exists()) {
+                            val serverBal = paiseToRupees(snap.getLong("walletBalance") ?: 0L)
+                            val claimed = snap.getBoolean("firstRechargeBonusClaimed") == true
+                            val completed = snap.getBoolean("firstRechargeCompleted") == true
+                            synchronized(this@WalletRepository) {
+                                if (uid == activeUid) {
+                                    firstRechargeBonusClaimed = claimed
+                                    firstRechargeCompleted = completed
+                                    hasLoadedUserDoc = true
+                                    recomputeFirstRechargeEligibilityLocked()
+                                    applyServerBalanceLocked(serverBal)
+                                }
+                            }
+                        }
+                    }
+                    .addOnFailureListener { err ->
+                        Log.w(TAG, "background balance refresh failed", err)
+                    }
+            }
+        }
+    }
+
+    /**
+     * Observe the balance (in rupees) and server eligibility flags for display only.
+     * Values are owned by the server; this listener mirrors them in real time while
+     * keeping cached UI instant on first frame.
      */
     fun observeBalance(uid: String, onChange: (Double) -> Unit): ListenerRegistration {
-        val currentAuth = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        val currentAuth = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
         if (currentAuth == null || currentAuth.uid != uid) {
             return ListenerRegistration { }
+        }
+        synchronized(this) {
+            if (activeUid != uid) {
+                activeUid = uid
+                lastServerBalanceRupees = null
+                optimisticBaseServerBalanceRupees = null
+                pendingOptimisticCreditRupees = 0.0
+                firstRechargeBonusClaimed = false
+                firstRechargeCompleted = false
+                hasLoadedUserDoc = false
+                hasLoadedTransactions = false
+                _isSyncingFlow.value = false
+                _syncMessageFlow.value = null
+                _isFirstRechargeEligibleFlow.value = false
+            }
         }
         return userDoc(uid).addSnapshotListener { snap, err ->
             if (err != null) {
                 Log.w(TAG, "balance listener error", err)
                 return@addSnapshotListener
             }
-            onChange(paiseToRupees(snap?.getLong("walletBalance") ?: 0L))
+            val serverBal = paiseToRupees(snap?.getLong("walletBalance") ?: 0L)
+            val claimed = snap?.getBoolean("firstRechargeBonusClaimed") == true
+            val completed = snap?.getBoolean("firstRechargeCompleted") == true
+            val displayBal = synchronized(this) {
+                if (uid == activeUid) {
+                    firstRechargeBonusClaimed = claimed
+                    firstRechargeCompleted = completed
+                    hasLoadedUserDoc = true
+                    recomputeFirstRechargeEligibilityLocked()
+                    applyServerBalanceLocked(serverBal)
+                }
+                _balanceFlow.value ?: serverBal
+            }
+            onChange(displayBal)
         }
     }
 
     /**
      * Observe the authenticated user's wallet ledger transactions in real time.
-     * Sorted client-side by timestamp descending so no extra composite index is needed.
+     * Document parsing and sorting run on [Dispatchers.IO] to keep the UI thread smooth.
      */
     fun observeTransactions(
         uid: String,
-        onChange: (List<com.example.ui.models.WalletTransaction>) -> Unit
+        onChange: (List<WalletTransaction>) -> Unit
     ): ListenerRegistration {
-        val currentAuth = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        val currentAuth = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
         if (currentAuth == null || uid.isBlank() || uid == "guest_explorer" || currentAuth.uid != uid) {
+            synchronized(this) {
+                _transactionsFlow.value = emptyList()
+                hasLoadedTransactions = false
+                _isFirstRechargeEligibleFlow.value = false
+            }
             onChange(emptyList())
             return ListenerRegistration { }
         }
@@ -63,40 +340,55 @@ object WalletRepository {
                     Log.w(TAG, "walletLedger listener error", err)
                     return@addSnapshotListener
                 }
-                val list = snap?.documents?.mapNotNull { doc ->
-                    val amountPaise = doc.getLong("amountPaise") ?: 0L
-                    if (amountPaise == 0L) return@mapNotNull null
-                    val purpose = doc.getString("purpose").orEmpty()
-                    val ref = doc.getString("ref").orEmpty()
-                    val ts = doc.getTimestamp("createdAt")?.toDate()?.time
-                        ?: doc.getLong("timestamp")
-                        ?: 0L
-                    val isCredit = amountPaise > 0L
-                    val amountRupees = kotlin.math.abs(amountPaise) / 100.0
-                    val title = when {
-                        purpose == "recharge" -> "Wallet Recharge"
-                        purpose.startsWith("referral") -> "Referral Bonus"
-                        purpose.contains("refund") || ref.startsWith("refund") -> "Refund Credited"
-                        purpose == "session_chat_per_min" -> "Chat Consultation"
-                        purpose == "session_call_per_min" -> "Call Consultation"
-                        purpose == "session_session_30" -> "30-Min Consultation Session"
-                        purpose.contains("dream") -> "Dream Interpretation"
-                        purpose.contains("question") -> "Sadhak Question"
-                        isCredit -> "Wallet Credit"
-                        else -> "Consultation Charge"
+                val docs = snap?.documents ?: emptyList()
+                repoScope.launch {
+                    val list = docs.mapNotNull { doc ->
+                        val amountPaise = doc.getLong("amountPaise") ?: 0L
+                        if (amountPaise == 0L) return@mapNotNull null
+                        val purpose = doc.getString("purpose").orEmpty()
+                        val ref = doc.getString("ref").orEmpty()
+                        val ts = doc.getTimestamp("createdAt")?.toDate()?.time
+                            ?: doc.getLong("timestamp")
+                            ?: 0L
+                        val isCredit = amountPaise > 0L
+                        val amountRupees = kotlin.math.abs(amountPaise) / 100.0
+                        val title = when {
+                            purpose == "recharge" -> "Wallet Recharge"
+                            purpose == "first_recharge_cashback" -> "First Recharge Cashback"
+                            purpose.startsWith("referral") || purpose.contains("cashback") -> "Cashback / Bonus"
+                            purpose.contains("refund") || ref.startsWith("refund") -> "Refund Credited"
+                            purpose == "session_chat_per_min" -> "Chat Consultation"
+                            purpose == "session_call_per_min" -> "Call Consultation"
+                            purpose == "session_session_30" -> "30-Min Consultation Session"
+                            purpose.contains("dream") -> "Dream Interpretation"
+                            purpose.contains("question") -> "Sadhak Question"
+                            isCredit -> "Wallet Credit"
+                            else -> "Consultation Charge"
+                        }
+                        val subtitle = ref.ifBlank { purpose.replace('_', ' ') }
+                        WalletTransaction(
+                            id = doc.id,
+                            title = title,
+                            subtitle = subtitle,
+                            amount = amountRupees,
+                            isCredit = isCredit,
+                            timestamp = ts,
+                            status = "success",
+                            purpose = purpose
+                        )
+                    }.sortedByDescending { it.timestamp }
+
+                    synchronized(this@WalletRepository) {
+                        if (uid == activeUid || activeUid.isBlank()) {
+                            _transactionsFlow.value = list
+                            hasLoadedTransactions = true
+                            recomputeFirstRechargeEligibilityLocked()
+                        }
                     }
-                    val subtitle = ref.ifBlank { purpose.replace('_', ' ') }
-                    com.example.ui.models.WalletTransaction(
-                        id = doc.id,
-                        title = title,
-                        subtitle = subtitle,
-                        amount = amountRupees,
-                        isCredit = isCredit,
-                        timestamp = ts,
-                        status = "success"
-                    )
-                }?.sortedByDescending { it.timestamp } ?: emptyList()
-                onChange(list)
+                    withContext(Dispatchers.Main) {
+                        onChange(list)
+                    }
+                }
             }
     }
 
@@ -114,7 +406,7 @@ object WalletRepository {
         amountRupees: Double,
         onResult: (Result<Pair<String, String>>) -> Unit
     ) {
-        val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        val currentUser = FirebaseAuth.getInstance().currentUser
         if (currentUser == null) {
             onResult(Result.failure(IllegalStateException("Please sign in again to recharge your wallet.")))
             return
@@ -154,6 +446,9 @@ object WalletRepository {
     data class VerifyCreditResult(
         val balanceRupees: Double,
         val creditedRupees: Double,
+        val rechargeRupees: Double = 0.0,
+        val bonusRupees: Double = 0.0,
+        val referralBonusRupees: Double = 0.0,
         val alreadyProcessed: Boolean = false
     )
 
@@ -164,7 +459,7 @@ object WalletRepository {
         signature: String,
         onResult: (Result<VerifyCreditResult>) -> Unit
     ) {
-        val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        val currentUser = FirebaseAuth.getInstance().currentUser
         val payload = mapOf(
             "orderId" to orderId,
             "paymentId" to paymentId,
@@ -181,12 +476,18 @@ object WalletRepository {
                         onResult(Result.failure(IllegalStateException("Malformed verify response")))
                     } else {
                         val creditedPaise = (data["creditedPaise"] as? Number)?.toLong() ?: 0L
+                        val rechargePaise = (data["rechargePaise"] as? Number)?.toLong() ?: 0L
+                        val bonusPaise = (data["bonusPaise"] as? Number)?.toLong() ?: 0L
+                        val referralPaise = (data["referralBonusPaise"] as? Number)?.toLong() ?: 0L
                         val alreadyProcessed = data["alreadyProcessed"] as? Boolean ?: false
                         onResult(
                             Result.success(
                                 VerifyCreditResult(
                                     balanceRupees = paiseToRupees(bal),
                                     creditedRupees = paiseToRupees(creditedPaise),
+                                    rechargeRupees = paiseToRupees(rechargePaise),
+                                    bonusRupees = paiseToRupees(bonusPaise),
+                                    referralBonusRupees = paiseToRupees(referralPaise),
                                     alreadyProcessed = alreadyProcessed
                                 )
                             )

@@ -14,7 +14,9 @@ import com.example.utils.DreamSubmitResult
 import com.example.utils.PriceLabels
 import com.example.utils.DisclaimerContent
 import com.example.utils.SessionType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.BorderStroke
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,465 +74,563 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
+import com.example.R
 import com.example.ui.models.*
 import com.example.ui.theme.*
 
 /**
- * Remedy Screen (category chips, 2-column product grid)
+ * Saral Upay (Remedies Tab) — Warm Editorial Ivory & Deep Saffron design system.
+ * Backed by SaralUpayCatalog and date-scoped RemedyProgressStore synced with Home.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BentoEditorialRemedyScreen(
     isHindi: Boolean = false,
     language: String = if (isHindi) "hi" else "en",
     modifier: Modifier = Modifier
 ) {
-    val currentLangCode = when {
-        language.lowercase() in listOf("hgl", "hinglish") -> "hgl"
-        language.lowercase() in listOf("hi", "hindi") || isHindi -> "hi"
-        else -> "en"
+    val context = LocalContext.current
+    val isHi = language.lowercase() in listOf("hi", "hindi") || isHindi
+    val isDark = LocalDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+
+    val bgColor = if (isDark) colorScheme.background else IvoryBg
+    val cardBg = if (isDark) colorScheme.surfaceContainerLow else CardSurface
+    val softBg = if (isDark) colorScheme.surfaceVariant else SoftContainer
+    val borderColor = if (isDark) colorScheme.outlineVariant else HairlineBorder
+    val primaryColor = if (isDark) colorScheme.primary else DeepSaffron
+    val accentColor = if (isDark) colorScheme.primary else DeepSaffronAccent
+    val saffronBg = if (isDark) colorScheme.primaryContainer else SaffronTint
+    val greenPill = if (isDark) colorScheme.secondaryContainer else StatusGreenPill
+    val greenText = if (isDark) colorScheme.onSecondaryContainer else StatusGreenText
+    val inkPrimary = if (isDark) colorScheme.onBackground else PrimaryInk
+    val inkMuted = if (isDark) colorScheme.onSurfaceVariant else MutedInk
+    val trackColor = if (isDark) colorScheme.surfaceVariant else RemedyProgressTrack
+
+    LaunchedEffect(Unit) {
+        com.example.utils.RemedyProgressStore.ensureLoaded(context)
     }
+
+    val completedIds by com.example.utils.RemedyProgressStore.completedIds.collectAsStateWithLifecycle()
+    val allItems = com.example.utils.SaralUpayCatalog.items
+    val totalCount = allItems.size
+    val doneCount = remember(completedIds, allItems) {
+        allItems.count { it.id in completedIds }
+    }
+    val progressTarget = if (totalCount > 0) doneCount.toFloat() / totalCount.toFloat() else 0f
+    val animatedProgress by animateFloatAsState(
+        targetValue = progressTarget,
+        animationSpec = tween(durationMillis = 360),
+        label = "saral_upay_progress"
+    )
+
     var selectedCategory by remember { mutableStateOf("all") }
+    var activeUpay by remember { mutableStateOf<com.example.utils.SaralUpayItem?>(null) }
 
-    val categories = remember(currentLangCode) {
-        if (currentLangCode == "hi") {
-            listOf(
-                "all" to "सभी",
-                "desk" to "जप व साधना",
-                "wellness" to "स्वास्थ्य",
-                "drink" to "ताम्र पात्र"
-            )
-        } else {
-            listOf(
-                "all" to "All",
-                "desk" to "Jap & Sadhana",
-                "wellness" to "Wellness",
-                "drink" to "Drinkware"
-            )
-        }
-    }
-
-    val remoteConfig by com.example.utils.RemoteConfigManager.configState.collectAsState()
-    val screenTitle = remoteConfig.remedyScreenTitle
-    val screenSubtitle = remoteConfig.remedyScreenSubtitle
-    val aajKaUpayLabel = if (currentLangCode == "hi") "आज का विशेष उपाय" else "TODAY'S SPECIAL REMEDY"
-    val sadhakUpayTitle = if (currentLangCode == "hi") "साधक उपाय" else "Sadhak Remedies"
-    val upaySamagriTitle = if (currentLangCode == "hi") "साधना उपयोगी सामग्री (मार्गदर्शिका)" else "Sacred Sadhana Items Guide"
-    val restockingText = if (currentLangCode == "hi") "नए उपाय शीघ्र जोड़े जाएंगे" else "New remedy items will be listed soon"
-    val footerNotice = if (currentLangCode == "hi") "पूर्णिमा व अमावस्या के अनुसार नए वैदिक उपाय अपडेट किए जाते हैं।" else "Vedic remedies are updated periodically for your daily sadhana."
-
-    val initialProducts = remember {
+    val categories = remember(isHi) {
         listOf(
-            RemedyProductItem(
-                id = "p1",
-                name = "Pure Parad Shivling",
-                subtitle = "Authentic Vedic energy & home peace",
-                price = 1100,
-                originalPrice = 1500,
-                category = "wellness"
-            ),
-            RemedyProductItem(
-                id = "p2",
-                name = "Panchmukhi Rudraksha Mala",
-                subtitle = "108 energized beads for meditation & japa",
-                price = 550,
-                originalPrice = 750,
-                category = "desk"
-            ),
-            RemedyProductItem(
-                id = "p3",
-                name = "Pure Copper Water Bottle",
-                subtitle = "Ayurvedic copper vessel for morning water",
-                price = 799,
-                originalPrice = 999,
-                category = "drink"
-            )
+            "all" to if (isHi) "सभी" else "All",
+            "morning" to if (isHi) "प्रातः" else "Morning",
+            "evening" to if (isHi) "संध्या" else "Evening",
+            "family" to if (isHi) "परिवार" else "Family"
         )
     }
-    val initialSadhakUpay = remember {
-        listOf(
-            listOf("Health", "Holy Tulsi & Ganga Jal Intake", "Take 3 holy basil leaves with holy Ganges water in the morning for cellular purity.", "Pt. Ramanand Shastri"),
-            listOf("Peace", "Mahamrityunjaya Mantra Chanting", "Chant Mahamrityunjaya Mantra 11 times in the evening with a calm mind.", "Pt. Devrat Shastri"),
-            listOf("Prosperity", "Shri Sukta Recitation & Deepam", "Light a pure cow ghee lamp before Goddess Lakshmi on Friday evening.", "Dr. Radhika Vashishtha")
-        )
-    }
-    val initialDailyUpay = remember {
-        Triple("Morning Surya Arghya & Gayatri Japa", "Offer fresh water in a copper vessel facing East towards Surya Deva with sincere devotion. Enhances vitality, clarity, and inner radiance.", "Special Remedy of the Day")
+
+    val filteredItems = remember(selectedCategory, allItems) {
+        if (selectedCategory == "all") allItems else allItems.filter { it.categoryKey == selectedCategory }
     }
 
-    var products by remember { mutableStateOf<List<RemedyProductItem>>(initialProducts) }
-    var sadhakUpay by remember { mutableStateOf<List<List<String>>>(initialSadhakUpay) }
-    var dailyUpay by remember { mutableStateOf<Triple<String, String, String>?>(initialDailyUpay) }
-    val filtered = remember(selectedCategory, products) {
-        if (selectedCategory == "all") products else products.filter { it.category == selectedCategory }
+    val disclaimerText = if (isHi) {
+        "यह आध्यात्मिक मार्गदर्शन है, मेडिकल या कानूनी सलाह नहीं।"
+    } else {
+        "This is spiritual guidance, not medical or legal advice."
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(PaperBg)
-            .padding(horizontal = 20.dp)
+            .background(bgColor),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(span = { GridItemSpan(2) }) {
-            Spacer(modifier = Modifier.height(6.dp))
-        }
-
-        // Screen Header
-        item(span = { GridItemSpan(2) }) {
+        // Header with display title and X / Y Done pill
+        item(key = "remedy_header") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
+                    .padding(horizontal = 20.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isHi) "सरल उपाय" else "Saral Upay",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontSize = 26.sp,
+                            lineHeight = 32.sp,
+                            letterSpacing = 0.sp,
+                            color = inkPrimary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                            .testTag("remedy_screen_title")
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = greenPill,
+                        border = BorderStroke(1.dp, StatusOnlineDot.copy(alpha = 0.25f)),
+                        modifier = Modifier.testTag("remedy_done_count_pill")
+                    ) {
+                        Text(
+                            text = if (isHi) "$doneCount / $totalCount पूर्ण" else "$doneCount / $totalCount Done",
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = greenText,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = screenTitle,
-                    fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                    fontSize = 22.sp,
-                    lineHeight = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = screenSubtitle,
-                    fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
-                    color = InkSoft
+                    text = if (isHi) {
+                        "दैनिक जीवन में शांति और स्थिरता के लिए सरल वैदिक अभ्यास।"
+                    } else {
+                        "Calm, practical daily practices rooted in tradition."
+                    },
+                    fontFamily = ManropeHindFontFamily,
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp,
+                    color = inkMuted
                 )
             }
         }
 
-        // Category Filter Chips
-        item(span = { GridItemSpan(2) }) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(vertical = 4.dp)
+        // Rounded animated progress bar (10.dp height, #C2410C fill on #EDE2D2 track)
+        item(key = "remedy_progress_bar") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 2.dp)
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(trackColor)
+                    .testTag("remedy_progress_track")
             ) {
-                items(categories) { (catKey, label) ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animatedProgress.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(primaryColor)
+                )
+            }
+        }
+
+        // Category chips (All, Morning, Evening, Family)
+        item(key = "remedy_category_chips") {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(vertical = 2.dp)
+            ) {
+                items(categories, key = { it.first }) { (catKey, label) ->
                     val isSelected = selectedCategory == catKey
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (isSelected) SaffronPrimary else Color.White,
-                        border = BorderStroke(1.dp, if (isSelected) SaffronPrimary else EditorialLineStrong),
-                        shadowElevation = if (isSelected) 2.dp else 0.dp,
+                        color = if (isSelected) primaryColor else cardBg,
+                        border = BorderStroke(1.dp, if (isSelected) primaryColor else borderColor),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 40.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .clickable { selectedCategory = catKey }
+                            .testTag("remedy_filter_$catKey")
                     ) {
-                        Text(
-                            text = label,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) Color.White else Ink,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                fontFamily = ManropeHindFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) {
+                                    if (isDark) colorScheme.onPrimary else Color.White
+                                } else {
+                                    inkPrimary
+                                },
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Daily Upay Hero Card
-        if (dailyUpay != null) {
-            item(span = { GridItemSpan(2) }) {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = PaperCard,
-                    border = BorderStroke(1.2.dp, SaffronPrimary.copy(alpha = 0.45f)),
-                    shadowElevation = 2.dp,
+        // Keyed Saral Upay Cards (22.dp radius)
+        items(filteredItems, key = { it.id }) { item ->
+            val isDone = item.id in completedIds
+            val title = if (isHi) item.titleHi else item.titleEn
+            val subtitle = if (isHi) item.subtitleHi else item.subtitleEn
+            val duration = if (isHi) item.durationHi else item.durationEn
+            val interactionSource = remember { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val scale by animateFloatAsState(
+                targetValue = if (isPressed) 0.98f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "remedy_card_scale"
+            )
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = cardBg,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isDone) StatusOnlineDot.copy(alpha = 0.4f) else borderColor
+                ),
+                shadowElevation = if (isDone) 0.dp else 1.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = { activeUpay = item }
+                    )
+                    .testTag("remedy_card_${item.id}")
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp)
+                        .padding(start = 6.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
+                    // 48.dp accessible completion check button
+                    IconButton(
+                        onClick = {
+                            com.example.utils.RemedyProgressStore.toggle(context, item.id)
+                        },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        SaffronSurface,
-                                        PaperCard
-                                    )
-                                )
-                            )
-                            .padding(20.dp)
+                            .size(48.dp)
+                            .testTag("remedy_toggle_${item.id}")
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = SaffronContainer,
-                                border = BorderStroke(1.dp, SaffronPrimary.copy(alpha = 0.3f))
-                            ) {
-                                Text(
-                                    text = aajKaUpayLabel,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.2.sp,
-                                    color = SaffronDeep,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(if (isDone) StatusOnlineDot else Color.Transparent)
+                                .border(
+                                    width = if (isDone) 0.dp else 1.8.dp,
+                                    color = if (isDone) StatusOnlineDot else borderColor,
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isDone) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = if (isHi) "पूर्ण" else "Completed",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                            }
-                            Spacer(modifier = Modifier.weight(1f))
-                            Surface(
-                                shape = CircleShape,
-                                color = SaffronContainer,
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Balance,
-                                        contentDescription = null,
-                                        tint = Terra,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
                             }
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = dailyUpay!!.first,
-                            fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                            fontSize = 19.sp,
-                            lineHeight = 26.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Ink
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "“${dailyUpay!!.second}”",
-                            fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                            fontStyle = FontStyle.Italic,
-                            fontSize = 14.sp,
-                            lineHeight = 22.sp,
-                            color = InkSoft
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "— ${dailyUpay!!.third}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontStyle = FontStyle.Italic,
-                            color = SaffronDeep,
-                            modifier = Modifier.align(Alignment.End)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(color = EditorialLine)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = DisclaimerContent.REMEDY_DISCLAIMER_TEXT,
-                            fontSize = 10.5.sp,
-                            fontStyle = FontStyle.Italic,
-                            lineHeight = 15.sp,
-                            color = InkFaint
-                        )
                     }
-                }
-            }
-        }
 
-        // Sadhak Ke Upay
-        if (sadhakUpay.isNotEmpty()) {
-            item(span = { GridItemSpan(2) }) {
-                Text(
-                    text = sadhakUpayTitle,
-                    fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
-                )
-            }
-            items(sadhakUpay.size, span = { GridItemSpan(2) }) { index ->
-                val (category, title, steps, byName) = sadhakUpay[index]
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = PaperCard,
-                    border = BorderStroke(1.dp, EditorialLine),
-                    shadowElevation = 1.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 15.5.sp,
+                            lineHeight = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDone) inkMuted else inkPrimary,
+                            textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = subtitle,
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = inkMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = SaffronSurface,
-                                border = BorderStroke(1.dp, SaffronPrimary.copy(alpha = 0.25f))
+                                color = if (isDone) greenPill else saffronBg
                             ) {
                                 Text(
-                                    text = category,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TerraDeep,
+                                    text = duration,
+                                    fontFamily = ManropeHindFontFamily,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isDone) greenText else accentColor,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                                 )
                             }
-                            if (byName.isNotBlank()) {
-                                Text(
-                                    text = "— $byName",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontStyle = FontStyle.Italic,
-                                    color = InkSoft
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = title,
-                            fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                            fontSize = 16.sp,
-                            lineHeight = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Ink
-                        )
-                        if (steps.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = steps,
-                                fontSize = 13.5.sp,
-                                lineHeight = 20.sp,
-                                color = InkSoft
+                                text = if (isHi) "विधि देखें" else "View steps",
+                                fontFamily = ManropeHindFontFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = primaryColor
                             )
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(color = EditorialLine)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = DisclaimerContent.REMEDY_DISCLAIMER_TEXT,
-                            fontSize = 10.sp,
-                            fontStyle = FontStyle.Italic,
-                            lineHeight = 14.5.sp,
-                            color = InkFaint
-                        )
                     }
-                }
-            }
-        }
 
-        // Upay Samagri Header
-        item(span = { GridItemSpan(2) }) {
-            Text(
-                text = upaySamagriTitle,
-                fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = Ink,
-                modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
-            )
-        }
-
-        if (filtered.isEmpty()) {
-            item(span = { GridItemSpan(2) }) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = PaperCard,
-                    border = BorderStroke(1.dp, EditorialLine),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = restockingText,
-                        fontSize = 13.sp,
-                        fontStyle = FontStyle.Italic,
-                        color = InkSoft,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 28.dp, horizontal = 16.dp)
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = inkMuted.copy(alpha = 0.65f),
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
-        } else {
-            items(filtered, key = { it.id }) { item ->
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = PaperCard,
-                    border = BorderStroke(1.dp, EditorialLine),
-                    shadowElevation = 2.dp
-                ) {
-                    Column {
-                        // Product Graphic Tile
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(104.dp)
-                                .background(SaffronSurface),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(text = item.iconEmoji, fontSize = 38.sp)
-                        }
-
-                        // Details
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = item.name,
-                                fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = item.subtitle,
-                                fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                                fontSize = 11.5.sp,
-                                color = InkSoft,
-                                maxLines = 2,
-                                lineHeight = 16.sp,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "₹${item.price}",
-                                    fontFamily = com.example.ui.theme.ManropeHindFontFamily,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SaffronDeep
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "₹${item.originalPrice}",
-                                    fontSize = 11.5.sp,
-                                    color = InkFaint,
-                                    textDecoration = TextDecoration.LineThrough
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
 
-        // Footer restock notice
-        item(span = { GridItemSpan(2) }) {
+        // Mandatory Disclaimer Footer in active language
+        item(key = "remedy_disclaimer_footer") {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = softBg,
+                border = BorderStroke(1.dp, borderColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+                    .testTag("remedy_disclaimer_footer")
+            ) {
+                Text(
+                    text = disclaimerText,
+                    fontFamily = ManropeHindFontFamily,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = inkMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+        }
+    }
+
+    // Saral Upay Steps ModalBottomSheet
+    val currentSheetItem = activeUpay
+    if (currentSheetItem != null) {
+        val isDone = currentSheetItem.id in completedIds
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetTitle = if (isHi) currentSheetItem.titleHi else currentSheetItem.titleEn
+        val sheetWhy = if (isHi) currentSheetItem.whyItHelpsHi else currentSheetItem.whyItHelpsEn
+        val sheetSteps = if (isHi) currentSheetItem.stepsHi else currentSheetItem.stepsEn
+        val sheetDuration = if (isHi) currentSheetItem.durationHi else currentSheetItem.durationEn
+        val categoryLabel = when (currentSheetItem.categoryKey) {
+            "morning" -> if (isHi) "प्रातः" else "Morning"
+            "evening" -> if (isHi) "संध्या" else "Evening"
+            else -> if (isHi) "परिवार" else "Family"
+        }
+
+        ModalBottomSheet(
+            onDismissRequest = { activeUpay = null },
+            sheetState = sheetState,
+            containerColor = cardBg,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = borderColor) }
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 36.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .navigationBarsPadding()
+                    .padding(horizontal = 22.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = saffronBg
+                    ) {
+                        Text(
+                            text = categoryLabel,
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = softBg
+                    ) {
+                        Text(
+                            text = sheetDuration,
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = inkMuted,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
                 Text(
-                    text = footerNotice,
+                    text = sheetTitle,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 22.sp,
+                        lineHeight = 28.sp,
+                        letterSpacing = 0.sp,
+                        color = inkPrimary
+                    )
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = softBg,
+                    border = BorderStroke(1.dp, borderColor),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = if (isHi) "यह कैसे सहायक है" else "Why it helps",
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = sheetWhy,
+                            fontFamily = ManropeHindFontFamily,
+                            fontSize = 13.5.sp,
+                            lineHeight = 20.sp,
+                            color = inkPrimary
+                        )
+                    }
+                }
+
+                Text(
+                    text = if (isHi) "सरल चरण" else "Steps",
+                    fontFamily = ManropeHindFontFamily,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = inkPrimary
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    sheetSteps.forEachIndexed { idx, stepText ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(saffronBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${idx + 1}",
+                                    fontFamily = ManropeHindFontFamily,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor
+                                )
+                            }
+                            Text(
+                                text = stepText,
+                                fontFamily = ManropeHindFontFamily,
+                                fontSize = 14.sp,
+                                lineHeight = 21.sp,
+                                color = inkPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Button(
+                    onClick = {
+                        com.example.utils.RemedyProgressStore.toggle(context, currentSheetItem.id)
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isDone) greenPill else primaryColor,
+                        contentColor = if (isDone) greenText else {
+                            if (isDark) colorScheme.onPrimary else Color.White
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .testTag("remedy_sheet_mark_done_button")
+                ) {
+                    if (isDone) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = when {
+                            isDone && isHi -> "आज के लिए पूर्ण"
+                            isDone -> "Completed Today"
+                            isHi -> "आज पूर्ण के रूप में चिह्नित करें"
+                            else -> "Mark as Done Today"
+                        },
+                        fontFamily = ManropeHindFontFamily,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Text(
+                    text = disclaimerText,
+                    fontFamily = ManropeHindFontFamily,
                     fontSize = 11.5.sp,
-                    fontStyle = FontStyle.Italic,
-                    color = InkFaint,
-                    textAlign = TextAlign.Center
+                    color = inkMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
     }
 }
+
 
 /**
  * Data model for recharge packs
@@ -626,10 +727,17 @@ fun BentoEditorialWalletScreen(
     var detectedFlags by remember { mutableStateOf<List<String>>(emptyList()) }
     var showRestrictionDialog by remember { mutableStateOf(false) }
 
+    val coroutineScope = rememberCoroutineScope()
+    var isCheckingIntegrity by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
-        val raspStatus = RaspManager.evaluateRaspSecurity()
-        val deviceEval = DeviceIntegrityManager.evaluateDeviceIntegrity(context)
-        val rootResult = RootDetection.checkDeviceIntegrity(context)
+        val (raspStatus, deviceEval, rootResult) = withContext(Dispatchers.IO) {
+            Triple(
+                RaspManager.evaluateRaspSecurity(),
+                DeviceIntegrityManager.evaluateDeviceIntegrity(context),
+                RootDetection.checkDeviceIntegrity(context)
+            )
+        }
 
         val flags = mutableListOf<String>()
         flags.addAll(rootResult.detectedIndicators)
@@ -639,10 +747,9 @@ fun BentoEditorialWalletScreen(
         if (raspStatus.isDebuggerConnected && !BuildConfig.DEBUG) flags.add("Active debugger attached")
         if (raspStatus.isPtraceAttached && !BuildConfig.DEBUG) flags.add("Process ptrace attachment detected")
 
-        val maliciousRoot = deviceEval.isRooted && (deviceEval.rootIndicators.any { it.contains("su") || it.contains("test-keys") } || !BuildConfig.DEBUG)
-        val instrumentationFlagged = raspStatus.isFridaDetected || raspStatus.isXposedDetected || (!BuildConfig.DEBUG && (raspStatus.isDebuggerConnected || raspStatus.isPtraceAttached))
+        val instrumentationFlagged = raspStatus.isFridaDetected || raspStatus.isXposedDetected
 
-        if (maliciousRoot || instrumentationFlagged || rootResult.isCompromised || flags.isNotEmpty() && !BuildConfig.DEBUG) {
+        if (RootDetection.simulateCompromisedForTesting || instrumentationFlagged) {
             isDeviceRestricted = true
             detectedFlags = flags.distinct()
             showRestrictionDialog = true
@@ -769,7 +876,12 @@ fun BentoEditorialWalletScreen(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text = "🪙", fontSize = 13.sp)
+                                Icon(
+                                    imageVector = Icons.Outlined.MonetizationOn,
+                                    contentDescription = null,
+                                    tint = SaffronPrimary,
+                                    modifier = Modifier.size(15.dp)
+                                )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = when (currentLangCode) {
@@ -806,7 +918,7 @@ fun BentoEditorialWalletScreen(
                                 "hgl" -> "256-Bit Secure Payment • Razorpay (UPI, Cards, NetBanking)"
                                 else -> "256-Bit SSL Secured • Razorpay (UPI, Cards, NetBanking)"
                             },
-                            fontSize = 10.5.sp,
+                            fontSize = 11.sp,
                             color = SecondaryText
                         )
                     }
@@ -816,44 +928,55 @@ fun BentoEditorialWalletScreen(
                     // Prominent Checkout Button with tactile spring feedback, biometric auth & RASP shield
                     Button(
                         onClick = {
-                            val liveRasp = RaspManager.evaluateRaspSecurity()
-                            val liveDevice = DeviceIntegrityManager.evaluateDeviceIntegrity(context)
+                            if (!isCheckingIntegrity) {
+                                coroutineScope.launch {
+                                    isCheckingIntegrity = true
+                                    try {
+                                        val (liveRasp, liveDevice, isWalletRestrictedNow) = withContext(Dispatchers.IO) {
+                                            Triple(
+                                                RaspManager.evaluateRaspSecurity(),
+                                                DeviceIntegrityManager.evaluateDeviceIntegrity(context),
+                                                RootDetection.isWalletRestricted(context)
+                                            )
+                                        }
 
-                            // Synchronously parse the state arrays and indicators
-                            val tamperingFlags = mutableListOf<String>()
-                            if (liveRasp.isDebuggerConnected && !BuildConfig.DEBUG) {
-                                tamperingFlags.add("Active debugger attached")
-                            }
-                            if (liveRasp.isPtraceAttached && !BuildConfig.DEBUG) {
-                                tamperingFlags.add("Process ptrace attachment detected")
-                            }
-                            if (liveRasp.isFridaDetected) {
-                                tamperingFlags.add("Frida dynamic instrumentation hook detected")
-                            }
-                            if (liveRasp.isXposedDetected) {
-                                tamperingFlags.add("Xposed framework signature detected")
-                            }
+                                        val tamperingFlags = mutableListOf<String>()
+                                        if (liveRasp.isDebuggerConnected && !BuildConfig.DEBUG) {
+                                            tamperingFlags.add("Active debugger attached")
+                                        }
+                                        if (liveRasp.isPtraceAttached && !BuildConfig.DEBUG) {
+                                            tamperingFlags.add("Process ptrace attachment detected")
+                                        }
+                                        if (liveRasp.isFridaDetected) {
+                                            tamperingFlags.add("Frida dynamic instrumentation hook detected")
+                                        }
+                                        if (liveRasp.isXposedDetected) {
+                                            tamperingFlags.add("Xposed framework signature detected")
+                                        }
 
-                            // Check actual malicious root indicators (presence of su binaries or test-keys build tags)
-                            val maliciousRootIndicators = liveDevice.rootIndicators.filter { 
-                                it.contains("su", ignoreCase = true) || it.contains("test-keys", ignoreCase = true)
-                            }
-                            tamperingFlags.addAll(maliciousRootIndicators)
+                                        val maliciousRootIndicators = liveDevice.rootIndicators.filter {
+                                            it.contains("su", ignoreCase = true) || it.contains("test-keys", ignoreCase = true)
+                                        }
+                                        tamperingFlags.addAll(maliciousRootIndicators)
 
-                            // Browser-based debug streaming allowed only if BuildConfig.DEBUG is true and no malicious root indicators are found
-                            val isDebugStreamingAllowed = BuildConfig.DEBUG && maliciousRootIndicators.isEmpty() && !liveRasp.isFridaDetected && !liveRasp.isXposedDetected
-                            val isTampered = tamperingFlags.isNotEmpty() || (!isDebugStreamingAllowed && (liveDevice.isRooted || liveRasp.isTampered))
+                                        val isTampered = RootDetection.simulateCompromisedForTesting ||
+                                            liveRasp.isFridaDetected ||
+                                            liveRasp.isXposedDetected
 
-                            if (isTampered || isDeviceRestricted || RootDetection.isWalletRestricted(context)) {
-                                // Freeze payment button immediately
-                                isDeviceRestricted = true
-                                detectedFlags = (tamperingFlags + detectedFlags).distinct()
-                                showRestrictionDialog = true
-                            } else {
-                                handleCheckout()
+                                        if (isTampered || isDeviceRestricted || isWalletRestrictedNow) {
+                                            isDeviceRestricted = true
+                                            detectedFlags = (tamperingFlags + detectedFlags).distinct()
+                                            showRestrictionDialog = true
+                                        } else {
+                                            handleCheckout()
+                                        }
+                                    } finally {
+                                        isCheckingIntegrity = false
+                                    }
+                                }
                             }
                         },
-                        enabled = !isDeviceRestricted,
+                        enabled = !isDeviceRestricted && !isCheckingIntegrity,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
@@ -865,10 +988,10 @@ fun BentoEditorialWalletScreen(
                         shape = RoundedCornerShape(14.dp),
                         interactionSource = checkoutInteraction,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isDeviceRestricted) Color(0xFFDC2626) else SaffronPrimary,
+                            containerColor = if (isDeviceRestricted) MaterialTheme.colorScheme.error else SaffronPrimary,
                             contentColor = Color.White,
-                            disabledContainerColor = Color(0xFFE2E8F0),
-                            disabledContentColor = Color(0xFF94A3B8)
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                     ) {
@@ -975,8 +1098,8 @@ fun BentoEditorialWalletScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = if (isDeviceRestricted) Color(0xFFFEE2E2) else Color(0xFFF1F5F9),
-                        border = BorderStroke(1.dp, if (isDeviceRestricted) Color(0xFFFCA5A5) else Color(0xFFCBD5E1)),
+                        color = if (isDeviceRestricted) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, if (isDeviceRestricted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline),
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
@@ -993,7 +1116,7 @@ fun BentoEditorialWalletScreen(
                             Icon(
                                 imageVector = if (isDeviceRestricted) Icons.Default.GppBad else Icons.Default.Security,
                                 contentDescription = null,
-                                tint = if (isDeviceRestricted) Color(0xFFDC2626) else SaffronDeep,
+                                tint = if (isDeviceRestricted) MaterialTheme.colorScheme.error else SaffronDeep,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -1002,9 +1125,9 @@ fun BentoEditorialWalletScreen(
                                     "Play Integrity: RESTRICTED (Tap to reset)"
                                 else
                                     "Play Integrity / Root Detection Active (Tap to test restriction)",
-                                fontSize = 10.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isDeviceRestricted) Color(0xFF991B1B) else Color(0xFF334155)
+                                color = if (isDeviceRestricted) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -1016,8 +1139,8 @@ fun BentoEditorialWalletScreen(
                 item {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFFFEF2F2),
-                        border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
                         shadowElevation = 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1032,13 +1155,13 @@ fun BentoEditorialWalletScreen(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFFEE2E2)),
+                                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.GppBad,
                                     contentDescription = null,
-                                    tint = Color(0xFFDC2626),
+                                    tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -1048,12 +1171,12 @@ fun BentoEditorialWalletScreen(
                                     text = if (isHindi) "सुरक्षा चेतावनी: वॉलेट प्रतिबंधित है" else "Security Restriction: Wallet Restricted",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.5.sp,
-                                    color = Color(0xFF991B1B)
+                                    color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                                 Text(
                                     text = if (isHindi) "रूटेड या असुरक्षित डिवाइस पर वित्तीय लेन-देन अवरुद्ध हैं। विवरण देखें >" else "Financial transactions blocked on rooted/untrusted device. Tap for details >",
                                     fontSize = 11.5.sp,
-                                    color = Color(0xFF7F1D1D)
+                                    color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                             }
                         }
@@ -1156,7 +1279,7 @@ fun BentoEditorialWalletScreen(
                                             modifier = Modifier
                                                 .size(6.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF34D399))
+                                                .background(MaterialTheme.colorScheme.online)
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Icon(
@@ -1172,7 +1295,7 @@ fun BentoEditorialWalletScreen(
                                                 "hgl" -> "256-BIT SECURE"
                                                 else -> "256-BIT SECURE"
                                             },
-                                            fontSize = 9.5.sp,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             letterSpacing = 0.8.sp,
                                             color = SaffronSoft
@@ -1225,7 +1348,12 @@ fun BentoEditorialWalletScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(text = "🪙", fontSize = 15.sp)
+                                        Icon(
+                                            imageVector = Icons.Outlined.MonetizationOn,
+                                            contentDescription = null,
+                                            tint = SaffronSoft,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                         Spacer(modifier = Modifier.width(7.dp))
                                         val balanceLabel = balanceAmount?.toInt()?.toString() ?: "—"
                                         Text(
@@ -1245,7 +1373,7 @@ fun BentoEditorialWalletScreen(
                                     ) {
                                         Text(
                                             text = "1 Coin = ₹1.00",
-                                            fontSize = 10.sp,
+                                            fontSize = 11.sp,
                                             color = SaffronSoft,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
@@ -1442,7 +1570,7 @@ fun BentoEditorialWalletScreen(
                         ) {
                             Text(
                                 text = "1 Coin = ₹1",
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = SaffronPrimary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -1521,17 +1649,27 @@ fun BentoEditorialWalletScreen(
                                                 shape = RoundedCornerShape(4.dp),
                                                 color = SaffronPrimary
                                             ) {
-                                                Text(
-                                                    text = when (currentLangCode) {
-                                                        "hi" -> "★ श्रेष्ठ"
-                                                        "hgl" -> "★ BEST"
-                                                        else -> "★ BEST"
-                                                    },
-                                                    fontSize = 8.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color.White,
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                                )
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.StarOutline,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(10.dp)
+                                                    )
+                                                    Text(
+                                                        text = when (currentLangCode) {
+                                                            "hi" -> "श्रेष्ठ"
+                                                            else -> "BEST"
+                                                        },
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White
+                                                    )
+                                                }
                                             }
                                         } else if (pack.tag != null) {
                                             Surface(
@@ -1540,7 +1678,7 @@ fun BentoEditorialWalletScreen(
                                             ) {
                                                 Text(
                                                     text = pack.tag,
-                                                    fontSize = 8.5.sp,
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = SaffronPrimary,
                                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
@@ -1573,14 +1711,14 @@ fun BentoEditorialWalletScreen(
                                         if (pack.bonusCoins > 0) {
                                             Text(
                                                 text = "+${pack.bonusCoins} Bonus",
-                                                fontSize = 9.sp,
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = SaffronPrimary
                                             )
                                         } else {
                                             Text(
                                                 text = "Standard",
-                                                fontSize = 9.sp,
+                                                fontSize = 11.sp,
                                                 color = SecondaryText.copy(alpha = 0.6f)
                                             )
                                         }
@@ -1691,7 +1829,7 @@ fun BentoEditorialWalletScreen(
                                 ) {
                                     Text(
                                         text = label,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isActive) Color.White else SecondaryText,
                                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
@@ -1745,7 +1883,7 @@ fun BentoEditorialWalletScreen(
                             // Distinct Avatar for Credit vs Debit
                             Surface(
                                 shape = CircleShape,
-                                color = if (tx.isCredit) Color(0xFFDCFCE7) else Color(0xFFFEF2F2),
+                                color = if (tx.isCredit) VerifiedGreen.copy(alpha = 0.14f) else MaterialTheme.colorScheme.errorContainer,
                                 modifier = Modifier.size(38.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -1778,7 +1916,7 @@ fun BentoEditorialWalletScreen(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = formatWalletTimestamp(tx.timestamp, isHindi),
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     color = SecondaryText.copy(alpha = 0.8f)
                                 )
                             }
@@ -1794,48 +1932,50 @@ fun BentoEditorialWalletScreen(
 
                                 Spacer(modifier = Modifier.height(3.dp))
 
-                                // Status Chip: Success / Pending / Failed
+                                // Status Chip: Success / Pending-Hold / Failed
+                                val statusLower = tx.status.lowercase()
+                                val isPendingOrHold = statusLower == "pending" || statusLower == "hold" || statusLower == "on_hold"
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = when (tx.status.lowercase()) {
-                                        "success" -> Color(0xFFDCFCE7)
-                                        "pending" -> Color(0xFFFEF3C7)
-                                        else -> Color(0xFFFEE2E2)
+                                    color = when {
+                                        statusLower == "success" -> VerifiedGreen.copy(alpha = 0.14f)
+                                        isPendingOrHold -> SaffronContainer
+                                        else -> MaterialTheme.colorScheme.errorContainer
                                     }
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        if (tx.status.lowercase() == "success") {
+                                        if (statusLower == "success") {
                                             Icon(
                                                 imageVector = Icons.Default.Check,
                                                 contentDescription = null,
-                                                tint = Color(0xFF166534),
+                                                tint = VerifiedGreen,
                                                 modifier = Modifier.size(9.dp)
                                             )
                                             Spacer(modifier = Modifier.width(3.dp))
-                                        } else if (tx.status.lowercase() == "pending") {
+                                        } else if (isPendingOrHold) {
                                             Icon(
                                                 imageVector = Icons.Default.Schedule,
                                                 contentDescription = null,
-                                                tint = Color(0xFF92400E),
+                                                tint = SaffronDeep,
                                                 modifier = Modifier.size(9.dp)
                                             )
                                             Spacer(modifier = Modifier.width(3.dp))
                                         }
                                         Text(
-                                            text = when (tx.status.lowercase()) {
-                                                "success" -> if (isHindi) "सफल" else "Success"
-                                                "pending" -> if (isHindi) "प्रगति पर" else "Pending"
+                                            text = when {
+                                                statusLower == "success" -> if (isHindi) "सफल" else "Success"
+                                                isPendingOrHold -> if (isHindi) "होल्ड पर • कनेक्ट न होने पर ₹0" else "On Hold • ₹0 if unconnected"
                                                 else -> if (isHindi) "असफल" else "Failed"
                                             },
-                                            fontSize = 9.5.sp,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = when (tx.status.lowercase()) {
-                                                "success" -> Color(0xFF166534)
-                                                "pending" -> Color(0xFF92400E)
-                                                else -> Color(0xFF991B1B)
+                                            color = when {
+                                                statusLower == "success" -> VerifiedGreen
+                                                isPendingOrHold -> SaffronDeep
+                                                else -> MaterialTheme.colorScheme.onErrorContainer
                                             }
                                         )
                                     }

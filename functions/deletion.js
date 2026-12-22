@@ -10,8 +10,10 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
       if(j.exists)return;
       if(!p.exists && !user.exists)throw new E('permission-denied','Account profile required.');
       if(lock.exists)throw new E('failed-precondition','Finish your pending or active session first.');
-      const isActiveProvider = p.exists && p.get('status') === 'APPROVED' && !p.get('disabled') && !p.get('blocked');
-      if(['balance','pendingPayout','pendingBalance','heldBalancePaise'].some(k=>Number(w.get(k)||0)!==0) || Number(user.get('reservedBalance')||0)!==0 || (isActiveProvider && Number(p.get('walletBalance')||0)!==0))throw new E('failed-precondition','Settle wallet balances and payouts first.');
+      const hasProviderWalletBalance = p.exists && Number(p.get('walletBalance')||0)!==0;
+      const hasSeekerWalletBalance = user.exists && (Number(user.get('walletBalance')||0)!==0 || Number(user.get('reservedBalance')||0)!==0);
+      const hasProviderSummaryBalance = ['balance','pendingPayout','pendingBalance','heldBalancePaise'].some(k=>Number(w.get(k)||0)!==0);
+      if(hasProviderSummaryBalance || hasProviderWalletBalance || hasSeekerWalletBalance)throw new E('failed-precondition','Settle wallet balances and payouts first.');
       const pending=p.exists?await tx.get(provider.collection('payout_requests').where('status','==','pending').limit(1)):{empty:true};
       const legacy=p.exists?await tx.get(db.collection('sessions').where('providerId','==',uid).where('status','in',['pending','active','accepted']).limit(1)):await tx.get(db.collection('sessions').where('seekerId','==',uid).where('status','in',['pending','active','accepted']).limit(1));
       if(!pending.empty || !legacy.empty)throw new E('failed-precondition','Finish pending sessions and payouts.');
@@ -75,16 +77,31 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
       await db.recursiveDelete(db.doc(`sadhaks/${uid}`));
       await db.recursiveDelete(db.doc(`payout_destinations/${uid}`));
     }
-    // Scrub seeker-owned records and delete seeker personal profile & storage files.
-    for(const [coll,field] of [['sessions','seekerId'],['questions','userId'],['consultation_requests','userId'],['consultation_history','userId'],['public_dreams','userId'],['support_tickets','userId'],['scheduled_slots','seekerId'],['waitlist','userId']]) {
+    // Scrub seeker-owned records and delete seeker personal profile, subcollections & storage files.
+    for(const [coll,field] of [['sessions','seekerId'],['questions','userId'],['consultation_requests','userId'],['consultation_history','userId'],['public_dreams','userId'],['support_tickets','userId'],['scheduled_slots','seekerId'],['waitlist','userId'],['reviews','seekerId'],['reviews','userId'],['remedies','userId']]) {
       let cursor;
       while(true){
         let q=db.collection(coll).where(field,'==',uid).orderBy('__name__').limit(200);
         if(cursor)q=q.startAfter(cursor);
         const page=await q.get();if(page.empty)break;
+        if(['public_dreams','support_tickets'].includes(coll)){
+          for(const doc of page.docs){
+            await db.recursiveDelete(doc.ref);
+          }
+          cursor=page.docs.at(-1);
+          continue;
+        }
         const batch=db.batch();
         for(const doc of page.docs){
-          if(['public_dreams','support_tickets','waitlist'].includes(coll)){batch.delete(doc.ref);continue;}
+          if(coll==='waitlist'){batch.delete(doc.ref);continue;}
+          if(coll==='reviews'){
+            batch.update(doc.ref,{userName:'Deleted account',seekerName:'Deleted account',authorName:'Deleted account',phone:F.delete(),email:F.delete()});
+            continue;
+          }
+          if(coll==='remedies'){
+            batch.update(doc.ref,{devoteeName:'Deleted account',userName:'Deleted account',phone:F.delete(),email:F.delete()});
+            continue;
+          }
           const changes={userName:'Deleted account',phone:F.delete(),email:F.delete()};
           if(coll==='scheduled_slots'){
             changes.seekerName='Deleted account';
@@ -98,7 +115,7 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
     await admin.storage().bucket().deleteFiles({prefix:`users/${uid}/`});
     const user=db.doc(`users/${uid}`);
     if(isProvider){
-      if((await user.get()).exists)await user.set({name:'Deleted account',phone:F.delete(),email:F.delete(),fcmToken:F.delete(),birthDate:F.delete(),birthTime:F.delete(),birthPlace:F.delete(),gotra:F.delete(),deletionPending:true},{merge:true});
+      if((await user.get()).exists)await user.set({name:'Deleted account',phone:F.delete(),email:F.delete(),fcmToken:F.delete(),fcmTokens:F.delete(),birthDate:F.delete(),birthTime:F.delete(),birthPlace:F.delete(),gotra:F.delete(),deletionPending:true},{merge:true});
     }else{
       await db.recursiveDelete(user);
     }

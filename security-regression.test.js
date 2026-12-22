@@ -9,18 +9,32 @@ test('self approval and forged consent blocked on both profile paths',async()=>{
  await assertFails(db.doc('providers/p').update({acceptedAgreementVersion:'2.0'}));
  await assertFails(db.doc('sadhaks/p').set({status:'APPROVED',isVerified:true}));
 });
-test('canonical KYC batch succeeds but client admin alert injection is denied',async()=>{
- const db=auth('p'),batch=db.batch();batch.set(db.doc('providers/p'),{name:'P',status:'PENDING'});
- batch.set(db.doc('providers/p/private/verification'),{idProofUrl:'gs://bucket/providers/p/private/doc.jpg'});
- batch.set(db.doc('verification_requests/r'),{providerId:'p',providerName:'P',status:'PENDING',docType:'ID',confirmationId:'r',submittedAt:new Date()});
- await assertSucceeds(batch.commit());
+test('private kyc and verification docs, verification_requests, and admin_alerts client injection are denied',async()=>{
+ const db=auth('p');
+ await assertSucceeds(db.doc('providers/p').set({name:'P',status:'PENDING'}));
+ await assertFails(db.doc('providers/p/private/verification').set({idProofUrl:'gs://bucket/providers/p/private/doc.jpg'}));
+ await assertFails(db.doc('providers/p/private/kyc').set({idProofUrl:'gs://bucket/providers/p/private/doc.jpg'}));
+ await assertFails(db.doc('verification_requests/r').set({providerId:'p',providerName:'P',status:'PENDING',docType:'ID',confirmationId:'r',submittedAt:new Date()}));
  await assertFails(db.doc('admin_alerts/fake').set({providerId:'p'}));
  await assertFails(db.doc('providers/p/notifications/fake').set({isRead:false}));
 });
-test('approved KYC immutable, contact remains editable',async()=>{
- await env.withSecurityRulesDisabled(async c=>{await c.firestore().doc('providers/p').set({status:'APPROVED',isVerified:true});});
+test('approved KYC immutable, contact remains editable, unallowlisted user subcollections and comment spoofing blocked',async()=>{
+ await env.withSecurityRulesDisabled(async c=>{await c.firestore().doc('providers/p').set({status:'APPROVED',isVerified:true});await c.firestore().doc('public_dreams/d1').set({userId:'u',text:'Dream'});});
  const db=auth('p');await assertFails(db.doc('providers/p/private/verification').set({idProofUrl:'changed'}));
  await assertSucceeds(db.doc('providers/p/private/contact').set({phone:'123'}));
+ await assertFails(db.doc('providers/p/private/contact').set({phone:'123',panNumber:'ABCDE1234F'}));
+ await assertFails(db.doc('providers/p/private/contact').set({phone:'1'.repeat(31)}));
+ await assertSucceeds(db.doc('providers/p/private/device').set({fcmToken:'tok123',platform:'android'}));
+ await assertFails(db.doc('providers/p/private/device').set({fcmToken:'t'.repeat(4097)}));
+ await assertFails(db.doc('providers/p/private/device').set({fcmToken:'tok',evil:true}));
+ const u=auth('u');
+ await assertSucceeds(u.doc('users/u/favorites/s1').set({id:'s1'}));
+ await assertSucceeds(u.doc('users/u/dreams/dr1').set({title:'Dream'}));
+ await assertFails(u.doc('users/u/arbitrary_sub/x1').set({evil:true}));
+ await assertFails(u.doc('public_dreams/d1/comments/c1').set({userId:'u',text:'hi',isSadhak:true}));
+ await assertFails(u.doc('public_dreams/d1/comments/c2').set({userId:'u',authorId:'u',text:'hi'}));
+ await assertSucceeds(u.doc('public_dreams/d1/comments/c3').set({userId:'u',authorName:'U',authorRole:'user',text:'Valid'}));
+ await assertFails(u.doc('public_dreams/d1/comments/c3').update({isSadhak:true}));
 });
 test('wallet holds, calls, content versions and linked questions are server owned',async()=>{
  const db=auth('u');await assertFails(db.doc('users/u').set({reservedBalance:999}));
@@ -38,8 +52,8 @@ test('admin can read operating queues and financial summaries, never raw payout 
  await assertSucceeds(admin.collection('verification_requests').get());await assertFails(admin.doc('payout_destinations/p/bank/current').get());
 });
 
-test('unauthenticated provider scraping, waitlist hijacking and consultation reassignment blocked',async()=>{
- const anon=env.unauthenticatedContext().firestore(),u1=auth('u1'),u2=auth('u2');
+test('cross-user provider scraping, waitlist hijacking and consultation reassignment blocked',async()=>{
+ const anon=env.unauthenticatedContext().firestore(),u1=auth('u1'),u2=auth('u2'),p1=auth('p1');
  await env.withSecurityRulesDisabled(async c=>{
   const db=c.firestore();
   await db.doc('providers/p1').set({name:'P1',status:'APPROVED',isVerified:true});
@@ -47,8 +61,43 @@ test('unauthenticated provider scraping, waitlist hijacking and consultation rea
   await db.doc('consultation_requests/cr1').set({userId:'u1',providerId:'p1',status:'PENDING'});
  });
  await assertFails(anon.doc('providers/p1').get());
- await assertSucceeds(u1.doc('providers/p1').get());
+ await assertFails(u1.doc('providers/p1').get());
+ await assertSucceeds(p1.doc('providers/p1').get());
  await assertFails(u2.doc('waitlist/w1').set({userId:'u2',sadhakId:'p1'}));
  await assertSucceeds(u1.doc('waitlist/w1').update({sadhakId:'p2'}));
  await assertFails(u1.doc('consultation_requests/cr1').update({providerId:'p2'}));
 });
+
+ test('public_dreams and comments allow guest and cross-user reads while writes stay authenticated and owner-bound',async()=>{
+ const anon=env.unauthenticatedContext().firestore(),u1=auth('u1'),u2=auth('u2');
+ await assertSucceeds(u1.doc('public_dreams/dr1').set({dreamId:'dr1',userId:'u1',authorName:'Aarav',dreamText:'Sacred temple water dream',likeCount:0,commentCount:0}));
+ await assertSucceeds(u2.collection('public_dreams').get());
+ await assertSucceeds(anon.collection('public_dreams').get());
+ await assertSucceeds(anon.collection('public_dreams/dr1/comments').get());
+ await assertFails(anon.doc('public_dreams/dr2').set({dreamId:'dr2',userId:'anon',dreamText:'Blocked'}));
+ await assertFails(u2.doc('public_dreams/dr3').set({dreamId:'dr3',userId:'u1',dreamText:'Spoofed owner'}));
+ await assertFails(anon.doc('public_dreams/dr1/comments/c1').set({userId:'anon',text:'Blocked'}));
+});
+
+test('scoped admin reads block restricted roles from KYC, ledger, payments, deletions and tickets',async()=>{
+ await env.withSecurityRulesDisabled(async c=>{
+  const db=c.firestore();
+  await db.doc('providers/p/private/kyc').set({panLast4:'1234'});
+  await db.doc('payments/pay1').set({uid:'u',amountPaise:1000});
+  await db.doc('walletLedger/l1').set({uid:'u',amountPaise:1000});
+  await db.doc('account_deletions/u').set({uid:'u',status:'completed'});
+  await db.doc('support_tickets/t1').set({userId:'u',status:'open'});
+ });
+ const support=env.authenticatedContext('sup',{admin:true,role:'support',firebase:{sign_in_provider:'password'}}).firestore();
+ const operator=env.authenticatedContext('op',{role:'operator',firebase:{sign_in_provider:'password'}}).firestore();
+ const superAdmin=env.authenticatedContext('sa',{admin:true,role:'super_admin',firebase:{sign_in_provider:'password'}}).firestore();
+ const legacyAdmin=env.authenticatedContext('leg',{admin:true,firebase:{sign_in_provider:'password'}}).firestore();
+ for (const path of ['providers/p/private/kyc','payments/pay1','walletLedger/l1','account_deletions/u','support_tickets/t1']) {
+  await assertFails(support.doc(path).get());
+  await assertFails(operator.doc(path).get());
+  await assertSucceeds(superAdmin.doc(path).get());
+  await assertSucceeds(legacyAdmin.doc(path).get());
+ }
+});
+
+

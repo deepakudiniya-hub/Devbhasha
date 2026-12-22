@@ -4,6 +4,7 @@ import android.app.Activity
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +20,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,9 +58,14 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 import coil.compose.AsyncImage
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.utils.RemedyProgressStore
+import com.example.utils.SaralUpayCatalog
+import com.example.viewmodel.CommunityDreamViewModel
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.layout.ContentScale
@@ -88,18 +96,41 @@ fun HomeScreen(
         )
     }
     var userEmail by remember { mutableStateOf("") }
-    // Server-authoritative wallet — this is a display mirror only (null until loaded).
+    // Server-authoritative wallet with cache-first StateFlow display (0ms delay).
+    val repoBalance by WalletRepository.balanceFlow.collectAsStateWithLifecycle()
+    val isSyncingBalance by WalletRepository.isSyncingFlow.collectAsStateWithLifecycle()
+    val walletSyncMessage by WalletRepository.syncMessageFlow.collectAsStateWithLifecycle()
+    val isFirstRechargeEligible by WalletRepository.isFirstRechargeEligibleFlow.collectAsStateWithLifecycle()
     var walletBalance by remember { mutableStateOf<Double?>(userSession.getCachedWalletBalance()) }
     var walletTransactions by remember { mutableStateOf<List<WalletTransaction>>(emptyList()) }
+    LaunchedEffect(repoBalance) {
+        if (repoBalance != null) {
+            walletBalance = repoBalance
+        }
+    }
     DisposableEffect(targetUserDocId) {
-        val reg = WalletRepository.observeBalance(targetUserDocId) {
-            walletBalance = it
-            userSession.setCachedWalletBalance(it)
-        }
-        val txReg = WalletRepository.observeTransactions(targetUserDocId) {
-            walletTransactions = it
-        }
-        val authUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        val reg = runCatching {
+            WalletRepository.primeFromCache(targetUserDocId, userSession.getCachedWalletBalance())
+            RazorpayPaymentManager.recoverPendingVerification(context, targetUserDocId)
+            WalletRepository.observeBalance(targetUserDocId) {
+                walletBalance = it
+                if (!WalletRepository.isSyncingFlow.value) {
+                    userSession.setCachedWalletBalance(it)
+                }
+            }
+        }.onFailure {
+            android.util.Log.e("HomeScreen", "Failed to start balance observer", it)
+        }.getOrNull()
+        val txReg = runCatching {
+            WalletRepository.observeTransactions(targetUserDocId) {
+                walletTransactions = it
+            }
+        }.onFailure {
+            android.util.Log.e("HomeScreen", "Failed to start wallet transaction observer", it)
+        }.getOrNull()
+        val authUser = runCatching {
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        }.getOrNull()
         val authUid = authUser?.uid ?: ""
         val userDocReg = if (authUser != null && authUid.isNotBlank() && authUid != "guest_explorer") {
             authUser.email?.trim()?.takeIf { it.isNotBlank() }?.let { userEmail = it }
@@ -111,31 +142,35 @@ fun HomeScreen(
                     userDisplayName = authFallback
                 }
             }
-            com.example.utils.FirestoreProvider.get().collection("users").document(authUid)
-                .addSnapshotListener { snap, _ ->
-                    if (snap != null && snap.exists()) {
-                        val remoteName = (snap.getString("userName") ?: snap.getString("name"))?.trim().orEmpty()
-                        if (remoteName.isNotBlank() && remoteName !in listOf("Devotee", "Sadhak", "Guest", "अतिथि")) {
-                            userDisplayName = remoteName
-                            if (userSession.getUserName() != remoteName) {
-                                userSession.saveUserSession(
-                                    userName = remoteName,
-                                    isLoggedIn = true,
-                                    userId = authUid,
-                                    phoneNumber = authUser.phoneNumber ?: userSession.getPhoneNumber()
-                                )
+            runCatching {
+                com.example.utils.FirestoreProvider.get(context).collection("users").document(authUid)
+                    .addSnapshotListener { snap, _ ->
+                        if (snap != null && snap.exists()) {
+                            val remoteName = (snap.getString("userName") ?: snap.getString("name"))?.trim().orEmpty()
+                            if (remoteName.isNotBlank() && remoteName !in listOf("Devotee", "Sadhak", "Guest", "अतिथि")) {
+                                userDisplayName = remoteName
+                                if (userSession.getUserName() != remoteName) {
+                                    userSession.saveUserSession(
+                                        userName = remoteName,
+                                        isLoggedIn = true,
+                                        userId = authUid,
+                                        phoneNumber = authUser.phoneNumber ?: userSession.getPhoneNumber()
+                                    )
+                                }
+                            }
+                            val remoteAvatar = snap.getString("avatarId")?.trim().orEmpty()
+                            if (remoteAvatar.isNotBlank() && remoteAvatar != com.example.utils.UserSessionViewModel.globalAvatarIdFlow.value) {
+                                userSession.setAvatarId(remoteAvatar)
                             }
                         }
-                        val remoteAvatar = snap.getString("avatarId")?.trim().orEmpty()
-                        if (remoteAvatar.isNotBlank() && remoteAvatar != com.example.utils.UserSessionViewModel.globalAvatarIdFlow.value) {
-                            userSession.setAvatarId(remoteAvatar)
-                        }
                     }
-                }
+            }.onFailure {
+                android.util.Log.e("HomeScreen", "Failed to start user profile listener", it)
+            }.getOrNull()
         } else null
         onDispose {
-            reg.remove()
-            txReg.remove()
+            reg?.remove()
+            txReg?.remove()
             userDocReg?.remove()
         }
     }
@@ -149,6 +184,7 @@ fun HomeScreen(
     var currentView by remember { mutableStateOf("today") }
     var searchQuery by remember { mutableStateOf("") }
     var isSearchFocused by remember { mutableStateOf(false) }
+    var showNotificationsDialog by remember { mutableStateOf(false) }
 
     BackHandler(enabled = isSearchFocused || searchQuery.isNotEmpty()) {
         isSearchFocused = false
@@ -199,20 +235,67 @@ fun HomeScreen(
     val initialDreams = emptyList<DreamJournalEntry>()
 
     var saadhakList by remember { mutableStateOf<List<SadhakItem>>(emptyList()) }
+    var sadhakRefreshTrigger by remember { mutableIntStateOf(0) }
+    var isSadhaksLoading by remember { mutableStateOf(true) }
+    var sadhaksLoadError by remember { mutableStateOf<String?>(null) }
+    var homeInlineTopicId by remember { mutableStateOf<String?>(null) }
+    var openDreamComposerOnLaunch by remember { mutableStateOf(false) }
     var dreamList by remember { mutableStateOf(initialDreams) }
 
+    val appApplication = context.applicationContext as android.app.Application
+    val homeDreamViewModel: CommunityDreamViewModel = viewModel(
+        factory = CommunityDreamViewModel.Factory(appApplication)
+    )
+    val homeDreamState by homeDreamViewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        RemedyProgressStore.ensureLoaded(context)
+    }
+    val completedRemedyIds by RemedyProgressStore.completedIds.collectAsStateWithLifecycle()
+
     // Live listener for sadhaks across sadhaks and providers collections
-    DisposableEffect(context, targetUserDocId) {
-        val listener = com.example.utils.SadhakRepository.observeOnlineSadhaks(
-            context = context,
-            onUpdate = { onlineList ->
-                saadhakList = onlineList
-            },
-            onError = { err ->
-                android.util.Log.e("HomeScreen", "Error observing online sadhaks", err)
+    DisposableEffect(context, targetUserDocId, sadhakRefreshTrigger) {
+        isSadhaksLoading = true
+        sadhaksLoadError = null
+        val listener = runCatching {
+            com.example.utils.SadhakRepository.observeOnlineSadhaks(
+                context = context,
+                onUpdate = { onlineList ->
+                    saadhakList = onlineList
+                    isSadhaksLoading = false
+                    sadhaksLoadError = null
+                },
+                onError = { err ->
+                    android.util.Log.e("HomeScreen", "Error observing online sadhaks", err)
+                    isSadhaksLoading = false
+                    sadhaksLoadError = err?.localizedMessage
+                        ?: if (isHindi) "साधक सूची लोड नहीं हो सकी।" else "Unable to load Sadhaks right now."
+                }
+            )
+        }.onFailure { err ->
+            android.util.Log.e("HomeScreen", "Failed to start online sadhaks listener", err)
+            isSadhaksLoading = false
+            sadhaksLoadError = err.localizedMessage
+                ?: if (isHindi) "साधक सूची लोड नहीं हो सकी।" else "Unable to load Sadhaks right now."
+        }.getOrNull()
+        onDispose { listener?.remove() }
+    }
+
+    // Warm up Razorpay on an idle frame after Home renders (skipped on emulators inside preload).
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching {
+            val appCtx = context.applicationContext
+            val queue = android.os.Looper.myQueue()
+            val idleHandler = android.os.MessageQueue.IdleHandler {
+                runCatching { RazorpayPaymentManager.preload(appCtx) }
+                    .onFailure { android.util.Log.e("HomeScreen", "Razorpay idle preload failed", it) }
+                false
             }
-        )
-        onDispose { listener.remove() }
+            queue.addIdleHandler(idleHandler)
+        }.onFailure {
+            android.util.Log.e("HomeScreen", "Failed to schedule Razorpay idle preload", it)
+        }
     }
 
     // Listen to Razorpay
@@ -249,6 +332,12 @@ fun HomeScreen(
                         showToast("Payment Successful: ${event.transactionId}")
                     }
                 }
+                is PaymentResultEvent.PendingSync -> {
+                    showToast(event.message)
+                }
+                is PaymentResultEvent.PendingSync -> {
+                    showToast(event.message)
+                }
                 is PaymentResultEvent.Error -> {
                     showToast("Payment Error: ${event.errorMessage}")
                 }
@@ -258,8 +347,15 @@ fun HomeScreen(
 
     // Call / Chat Session Starter. Price, balance check and debit happen on the
     // server in startSession (see SessionBilling); the client sends no amounts.
-    val handleStartConsultation: (SadhakItem, String) -> Unit = { sadhak, type ->
+    val handleStartConsultation: (SadhakItem, String) -> Unit = handleStartConsultation@{ sadhak, type ->
         HapticFeedbackHelper.playClick(haptic)
+        if (!sadhak.isOnline && (type == "chat" || type == "call")) {
+            showToast(
+                if (isHindi) "यह साधक अभी ऑफ़लाइन हैं। कृपया ऑनलाइन साधक चुनें या सत्र बुक करें।"
+                else "This Sadhak is currently offline. Please select an online Sadhak or book a session."
+            )
+            return@handleStartConsultation
+        }
         com.example.utils.AnalyticsHelper.logSadhakView(
             sadhakId = sadhak.id,
             specialty = sadhak.titleEn.ifBlank { sadhak.titleHi },
@@ -322,7 +418,7 @@ fun HomeScreen(
     if (showLogDreamDialog) {
         AlertDialog(
             onDismissRequest = { showLogDreamDialog = false },
-            containerColor = Color.White,
+            containerColor = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(22.dp),
             title = {
                 Text(
@@ -330,7 +426,7 @@ fun HomeScreen(
                     fontFamily = com.example.ui.theme.ManropeHindFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = TextDark
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
@@ -338,20 +434,20 @@ fun HomeScreen(
                     Text(
                         text = "Describe the scenes, symbols, and emotions in your dream:",
                         fontSize = 12.5.sp,
-                        color = Color(0xFF64748B)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = newDreamText,
                         onValueChange = { newDreamText = it },
-                        placeholder = { Text("Write your dream details...", fontSize = 13.sp, color = Color(0xFF94A3B8)) },
+                        placeholder = { Text("Write your dream details...", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         modifier = Modifier.fillMaxWidth().height(115.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = SaffronPrimary,
-                            unfocusedBorderColor = Color(0xFFE2E8F0),
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color(0xFFF8FAFC)
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
                         )
                     )
                 }
@@ -381,13 +477,13 @@ fun HomeScreen(
                             showToast("Dream saved successfully")
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Add,
                         contentDescription = "Save",
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -396,7 +492,7 @@ fun HomeScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showLogDreamDialog = false }) {
-                    Text("Cancel", color = Color(0xFF64748B))
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -406,7 +502,7 @@ fun HomeScreen(
     if (showEditNameDialog) {
         AlertDialog(
             onDismissRequest = { showEditNameDialog = false },
-            containerColor = PaperBg,
+            containerColor = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
@@ -414,7 +510,7 @@ fun HomeScreen(
                     fontFamily = AppFontFamily,
                     fontWeight = FontWeight.Medium,
                     fontSize = 18.sp,
-                    color = Ink
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
@@ -422,21 +518,21 @@ fun HomeScreen(
                     Text(
                         text = "Enter your sacred name or preferred name for consultations:",
                         fontSize = 12.sp,
-                        color = InkSoft
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
                         value = editedNameInput,
                         onValueChange = { editedNameInput = it },
-                        placeholder = { Text("e.g. Rahul Sharma", fontSize = 13.sp, color = InkFaint) },
+                        placeholder = { Text("e.g. Rahul Sharma", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Terra,
-                            unfocusedBorderColor = EditorialLineStrong,
-                            focusedContainerColor = PaperCard,
-                            unfocusedContainerColor = PaperCard
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
                         )
                     )
                 }
@@ -463,7 +559,7 @@ fun HomeScreen(
                             showEditNameDialog = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Terra),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Save Name")
@@ -471,7 +567,7 @@ fun HomeScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEditNameDialog = false }) {
-                    Text("Cancel", color = InkSoft)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -480,6 +576,8 @@ fun HomeScreen(
     // Full screen overlays vs main Home Scaffold.
     // Using when/else instead of early return keeps modals (such as showRechargeSheet)
     // functional as overlays while activeChatSadhak remains mounted underneath.
+    val currentChatSadhak = activeChatSadhak
+    val currentCallingSadhak = activeCallingSadhak
     when {
         showHelpSupportScreen -> {
             HelpSupportScreen(
@@ -488,9 +586,9 @@ fun HomeScreen(
             )
         }
 
-        activeChatSadhak != null -> {
+        currentChatSadhak != null -> {
             LiveChatRoomScreen(
-                sadhak = activeChatSadhak!!,
+                sadhak = currentChatSadhak,
                 isHindi = isHindi,
                 userId = targetUserDocId,
                 userName = userDisplayName,
@@ -500,10 +598,9 @@ fun HomeScreen(
                     chatPrefill = ""
                 },
                 onStartCall = {
-                    val s = activeChatSadhak!!
                     activeChatSadhak = null
                     chatPrefill = ""
-                    activeCallingSadhak = s
+                    activeCallingSadhak = currentChatSadhak
                 },
                 onLowBalance = {
                     showRechargeSheet = true
@@ -515,9 +612,9 @@ fun HomeScreen(
             )
         }
 
-        activeCallingSadhak != null -> {
+        currentCallingSadhak != null -> {
             LiveAudioCallScreen(
-                sadhak = activeCallingSadhak!!,
+                sadhak = currentCallingSadhak,
                 isHindi = isHindi,
                 userId = targetUserDocId,
                 userName = userDisplayName,
@@ -564,236 +661,398 @@ fun HomeScreen(
                 }
             }
 
-            // Main Scaffold in Bento Editorial Design
+            val showDock = currentView in listOf("today", "sadhak", "dreams", "remedy", "pooja")
+            val onlineSadhakCount = remember(saadhakList) { saadhakList.count { it.isOnline } }
+            val openWalletSheetOrAuth: () -> Unit = {
+                HapticFeedbackHelper.playClick(haptic)
+                val isGuestSession = targetUserDocId.isBlank() ||
+                    targetUserDocId == "guest_explorer" ||
+                    com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+                if (isGuestSession) {
+                    guestAuthFeatureContext = "wallet"
+                    showGuestAuthSheet = true
+                } else {
+                    showRechargeSheet = true
+                }
+            }
+
+            // Main Scaffold in Warm Editorial Ivory & Deep Saffron design system
             Scaffold(
                 modifier = modifier.fillMaxSize(),
                 containerColor = MaterialTheme.colorScheme.background,
-                // Top bar removed from secondary tabs per user request
-                bottomBar = {
-            if (currentView in listOf("today", "sadhak", "dreams", "remedy")) {
-                BentoEditorialDock(
-                    currentTab = currentView,
-                    onTabSelect = { tab ->
-                        HapticFeedbackHelper.playClick(haptic)
-                        currentView = tab
-                    },
-                    hasUnreadSadhak = !isOfferClaimed || freeMins == 0,
-                    isHindi = isHindi,
-                    language = language
-                )
-            }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (currentView == "today") {
-                        // Saffron header extends behind the status bar; it pads itself.
-                        Modifier.padding(bottom = innerPadding.calculateBottomPadding())
-                    } else {
-                        Modifier.padding(innerPadding)
-                    }
-                )
-        ) {
-            AnimatedContent(
-                // ... (existing content)
-                targetState = currentView,
-                transitionSpec = {
-                    (fadeIn() + slideInVertically(initialOffsetY = { 50 }))
-                        .togetherWith(fadeOut() + slideOutVertically(targetOffsetY = { -50 }))
-                },
-                label = "bento_view_animation",
-                modifier = Modifier.fillMaxSize()
-            ) { view ->
-                when (view) {
-                    "today" -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.background)
-                                .verticalScroll(rememberScrollState())
-                                .padding(bottom = 36.dp)
-                        ) {
-                            // 1. Saffron hero header: brand, wallet, avatar, greeting, search bar, today Panchang & Puja card banner
-                            HomeV2Header(
-                                userName = userDisplayName,
-                                balanceAmount = walletBalance,
-                                language = language,
-                                isHindi = isHindi,
-                                onBalanceClick = { currentView = "wallet" },
-                                onAddMoneyClick = {
-                                    HapticFeedbackHelper.playClick(haptic)
-                                    val isGuestSession = targetUserDocId.isBlank() ||
-                                        targetUserDocId == "guest_explorer" ||
-                                        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
-                                    if (isGuestSession) {
-                                        guestAuthFeatureContext = "wallet"
-                                        showGuestAuthSheet = true
-                                    } else {
-                                        showRechargeSheet = true
+                contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .imePadding()
+                ) {
+                    val saveableStateHolder = rememberSaveableStateHolder()
+                    Crossfade(
+                        targetState = currentView,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "bento_view_animation",
+                        modifier = Modifier.fillMaxSize()
+                    ) { view ->
+                        saveableStateHolder.SaveableStateProvider(key = view) {
+                        when (view) {
+                            "today" -> {
+                                val remoteConfig by com.example.utils.RemoteConfigManager.configState.collectAsStateWithLifecycle()
+                                val activeAnnouncement = appConfig?.announcement?.takeIf { it.isNotBlank() }
+                                    ?: remoteConfig.announcementBannerText.takeIf { it.isNotBlank() }
+                                val trimmedQuery = searchQuery.trim()
+                                val matchedTopics = remember(trimmedQuery, isHindi) {
+                                    if (trimmedQuery.isBlank()) emptyList()
+                                    else HomeLifeTopics.filter { topic ->
+                                        topic.labelEn.contains(trimmedQuery, ignoreCase = true) ||
+                                            topic.labelHi.contains(trimmedQuery, ignoreCase = true) ||
+                                            topic.id.contains(trimmedQuery, ignoreCase = true)
                                     }
-                                },
-                                onProfileClick = {
-                                    HapticFeedbackHelper.playClick(haptic)
-                                    showProfileSheet = true
-                                },
-                                onTodayClick = {
-                                    HapticFeedbackHelper.playClick(haptic)
-                                    currentView = "pooja"
-                                },
-                                searchBar = {
-                                    VedicAnimatedSearchBar(
-                                        searchQuery = searchQuery,
-                                        onSearchQueryChange = { searchQuery = it },
-                                        isFocused = isSearchFocused,
-                                        onFocusChange = { 
-                                            isSearchFocused = it
-                                            if (it) { recentSearches = userSession.getRecentSearches() }
+                                }
+                                val matchedSadhaks = remember(trimmedQuery, saadhakList) {
+                                    if (trimmedQuery.isBlank()) emptyList()
+                                    else saadhakList.filter { sadhak ->
+                                        sadhak.nameEn.contains(trimmedQuery, ignoreCase = true) ||
+                                            sadhak.nameHi.contains(trimmedQuery, ignoreCase = true) ||
+                                            sadhak.titleEn.contains(trimmedQuery, ignoreCase = true) ||
+                                            sadhak.titleHi.contains(trimmedQuery, ignoreCase = true)
+                                    }
+                                }
+                                val hasSearchMatches = matchedTopics.isNotEmpty() || matchedSadhaks.isNotEmpty()
+
+                                LaunchedEffect(currentView, selectedCardId) {
+                                    if (currentView in setOf("remedy", "panchang", "pooja", "japa", "topic_faq", "firestore_card", "guidance", "family", "tarot", "health", "guidance_milan", "match", "negativity", "pitr")) {
+                                        com.example.utils.AnalyticsHelper.logScriptureExploration(
+                                            featureName = currentView,
+                                            topicOrId = selectedCardId ?: currentView
+                                        )
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.background)
+                                ) {
+                                    // 1. Pinned Editorial Header with solid background & statusBarsPadding
+                                    // so scrolling content never overlaps status bar icons or clock.
+                                    EditorialHomeHeader(
+                                        userName = userDisplayName,
+                                        balanceAmount = walletBalance,
+                                        isHindi = isHindi,
+                                        onWalletClick = openWalletSheetOrAuth,
+                                        onNotificationClick = {
+                                            HapticFeedbackHelper.playClick(haptic)
+                                            showNotificationsDialog = true
                                         },
-                                        sadhakList = saadhakList,
-                                        onSadhakClick = { sadhak ->
-                                            isSearchFocused = false
-                                            userSession.addRecentSearch(searchQuery)
-                                            handleStartConsultation(sadhak, "chat")
+                                        onProfileClick = {
+                                            HapticFeedbackHelper.playClick(haptic)
+                                            showProfileSheet = true
                                         },
-                                        onCategoryClick = { target ->
-                                            isSearchFocused = false
-                                            userSession.addRecentSearch(target)
-                                            currentView = target
-                                        },
-                                        isHindi = isHindi
+                                        hasUnreadNotifications = !activeAnnouncement.isNullOrBlank()
                                     )
-                                    
-                                    if (isSearchFocused && searchQuery.isEmpty() && recentSearches.isNotEmpty()) {
-                                        Card(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(top = 8.dp),
-                                            shape = RoundedCornerShape(18.dp),
-                                            border = BorderStroke(1.dp, EditorialLine),
-                                            colors = CardDefaults.cardColors(containerColor = Color.White)
-                                        ) {
-                                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                                Text("Recent Searches", style = MaterialTheme.typography.labelMedium, color = InkSoft)
-                                                Spacer(modifier = Modifier.height(6.dp))
-                                                recentSearches.forEach { query ->
-                                                    TextButton(
-                                                        onClick = { searchQuery = query },
-                                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f)
+                                            .testTag("home_lazy_column"),
+                                        contentPadding = PaddingValues(top = 4.dp, bottom = 128.dp)
+                                    ) {
+                                        // 2. Search Pill
+                                        item(key = "home_search_pill") {
+                                            EditorialSearchPill(
+                                                query = searchQuery,
+                                                onQueryChange = { searchQuery = it },
+                                                isHindi = isHindi
+                                            )
+                                        }
+
+                                    // Inline search results or empty-match card with Clear button
+                                    if (trimmedQuery.isNotBlank()) {
+                                        item(key = "home_search_results") {
+                                            Surface(
+                                                shape = RoundedCornerShape(20.dp),
+                                                color = if (LocalDarkTheme.current) MaterialTheme.colorScheme.surfaceContainerLow else CardSurface,
+                                                border = BorderStroke(1.dp, if (LocalDarkTheme.current) MaterialTheme.colorScheme.outlineVariant else HairlineBorder),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                                                    .testTag("home_search_results_card")
+                                            ) {
+                                                if (!hasSearchMatches) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Text(query, color = Ink)
+                                                        Text(
+                                                            text = if (isHindi) "\"$trimmedQuery\" के लिए कोई परिणाम नहीं।" else "No matches for \"$trimmedQuery\".",
+                                                            fontFamily = ManropeHindFontFamily,
+                                                            fontSize = 13.5.sp,
+                                                            color = if (LocalDarkTheme.current) MaterialTheme.colorScheme.onSurfaceVariant else MutedInk,
+                                                            modifier = Modifier.weight(1f).padding(end = 10.dp)
+                                                        )
+                                                        TextButton(
+                                                            onClick = { searchQuery = "" },
+                                                            modifier = Modifier
+                                                                .minimumInteractiveComponentSize()
+                                                                .testTag("home_search_empty_clear")
+                                                        ) {
+                                                            Text(
+                                                                text = if (isHindi) "साफ़ करें" else "Clear",
+                                                                fontFamily = ManropeHindFontFamily,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.primary
+                                                            )
+                                                        }
+                                                    }
+                                                } else {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(14.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        if (matchedTopics.isNotEmpty()) {
+                                                            Text(
+                                                                text = if (isHindi) "विषय" else "Topics",
+                                                                fontFamily = ManropeHindFontFamily,
+                                                                fontSize = 11.5.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                            matchedTopics.forEach { topic ->
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(12.dp),
+                                                                    color = if (LocalDarkTheme.current) MaterialTheme.colorScheme.surfaceVariant else SoftContainer,
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .heightIn(min = 48.dp)
+                                                                        .clip(RoundedCornerShape(12.dp))
+                                                                        .clickable {
+                                                                            userSession.addRecentSearch(trimmedQuery)
+                                                                            searchQuery = ""
+                                                                            selectedCardId = topic.id
+                                                                            currentView = if (topic.id in com.example.utils.TopicFaqContent.topicIds) "topic_faq" else "firestore_card"
+                                                                        }
+                                                                ) {
+                                                                    Row(
+                                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = topic.icon,
+                                                                            contentDescription = null,
+                                                                            tint = MaterialTheme.colorScheme.primary,
+                                                                            modifier = Modifier.size(18.dp)
+                                                                        )
+                                                                        Text(
+                                                                            text = if (isHindi) topic.labelHi else topic.labelEn,
+                                                                            fontFamily = ManropeHindFontFamily,
+                                                                            fontSize = 14.sp,
+                                                                            fontWeight = FontWeight.SemiBold,
+                                                                            color = MaterialTheme.colorScheme.onSurface
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        if (matchedSadhaks.isNotEmpty()) {
+                                                            Text(
+                                                                text = if (isHindi) "सत्यापित साधक" else "Verified Sadhaks",
+                                                                fontFamily = ManropeHindFontFamily,
+                                                                fontSize = 11.5.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                            matchedSadhaks.take(4).forEach { sadhak ->
+                                                                val sName = if (isHindi) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi }
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(12.dp),
+                                                                    color = if (LocalDarkTheme.current) MaterialTheme.colorScheme.surfaceVariant else SoftContainer,
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .heightIn(min = 48.dp)
+                                                                        .clip(RoundedCornerShape(12.dp))
+                                                                        .clickable {
+                                                                            userSession.addRecentSearch(trimmedQuery)
+                                                                            searchQuery = ""
+                                                                            handleStartConsultation(sadhak, "chat")
+                                                                        }
+                                                                ) {
+                                                                    Row(
+                                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                                    ) {
+                                                                        Text(
+                                                                            text = sName,
+                                                                            fontFamily = ManropeHindFontFamily,
+                                                                            fontSize = 14.sp,
+                                                                            fontWeight = FontWeight.SemiBold,
+                                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                                            modifier = Modifier.weight(1f)
+                                                                        )
+                                                                        Text(
+                                                                            text = if (sadhak.isOnline) {
+                                                                                if (isHindi) "ऑनलाइन" else "Online"
+                                                                            } else {
+                                                                                if (isHindi) "बुक करें" else "Book"
+                                                                            },
+                                                                            fontFamily = ManropeHindFontFamily,
+                                                                            fontSize = 12.sp,
+                                                                            fontWeight = FontWeight.Bold,
+                                                                            color = if (sadhak.isOnline) StatusGreenText else MaterialTheme.colorScheme.primary
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
                                     }
-                                }
-                            )
 
-                            // 2. Quick Question ("Poochho") CTA Card directly below header & search area (controlled by Remote Config feature flag)
-                            val remoteConfig by com.example.utils.RemoteConfigManager.configState.collectAsState()
-                            if (remoteConfig.isPoochhoQuickCardEnabled) {
-                                Spacer(modifier = Modifier.height(16.dp))
-                                HomeV2AskCard(
-                                    onAskClick = {
-                                        HapticFeedbackHelper.playClick(haptic)
-                                        showPoochhoSheet = true
-                                    },
-                                    language = language,
-                                    isHindi = isHindi
+                                        // 3. Five Topic Circles (directly below Search — NO section header)
+                                        item(key = "home_life_topics") {
+                                            Spacer(modifier = Modifier.height(18.dp))
+                                            EditorialLifeTopicsSection(
+                                                topics = HomeLifeTopics,
+                                                selectedTopicId = homeInlineTopicId,
+                                                isHindi = isHindi,
+                                                onSelectTopic = { topicId ->
+                                                    HapticFeedbackHelper.playClick(haptic)
+                                                    homeInlineTopicId = topicId
+                                                },
+                                                onOpenFullTopic = { topicId ->
+                                                    HapticFeedbackHelper.playClick(haptic)
+                                                    selectedCardId = topicId
+                                                    com.example.utils.AnalyticsHelper.logScriptureExploration(
+                                                        featureName = "scripture_topic_selected",
+                                                        topicOrId = topicId
+                                                    )
+                                                    currentView = if (topicId in com.example.utils.TopicFaqContent.topicIds) "topic_faq" else "firestore_card"
+                                                }
+                                            )
+                                        }
+
+                                        // 4. Prominent First Recharge Offer Banner (only when eligible)
+                                        if (isFirstRechargeEligible) {
+                                            item(key = "home_featured_offer") {
+                                                Spacer(modifier = Modifier.height(20.dp))
+                                                FeaturedOfferAndAdSlot(
+                                                    isHindi = isHindi,
+                                                    onClaimClick = openWalletSheetOrAuth,
+                                                    adState = NativeAdSlotState.Collapsed
+                                                )
+                                            }
+                                        }
+
+                                        // Optional Remote Config Announcement Banner
+                                        if (!activeAnnouncement.isNullOrBlank()) {
+                                            item(key = "home_announcement_strip") {
+                                                Spacer(modifier = Modifier.height(14.dp))
+                                                AnnouncementStrip(activeAnnouncement)
+                                            }
+                                        }
+
+                                        // 5. Verified Sadhaks Horizontal Carousel
+                                        item(key = "home_verified_sadhaks") {
+                                            Spacer(modifier = Modifier.height(22.dp))
+                                            EditorialOnlineSadhaksSection(
+                                                sadhaks = saadhakList,
+                                                isHindi = isHindi,
+                                                onChatClick = { sadhak -> handleStartConsultation(sadhak, "chat") },
+                                                onCallClick = { sadhak -> handleStartConsultation(sadhak, "call") },
+                                                onSeeAllClick = {
+                                                    HapticFeedbackHelper.playClick(haptic)
+                                                    currentView = "sadhak"
+                                                }
+                                            )
+                                        }
+
+                                        // 6. Compact Two-Column Bento Pillars (below the fold)
+                                        item(key = "home_bento_pillars") {
+                                            Spacer(modifier = Modifier.height(22.dp))
+                                            EditorialBentoPillars(
+                                                dreamCount = homeDreamState.dreams.size,
+                                                remedyDoneCount = SaralUpayCatalog.items.count { it.id in completedRemedyIds },
+                                                remedyTotalCount = SaralUpayCatalog.items.size,
+                                                isHindi = isHindi,
+                                                onDreamsClick = {
+                                                    HapticFeedbackHelper.playClick(haptic)
+                                                    currentView = "dreams"
+                                                },
+                                                onRemediesClick = {
+                                                    HapticFeedbackHelper.playClick(haptic)
+                                                    currentView = "remedy"
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            "sadhak" -> {
+                                SadhakScreen(
+                                    sadhakList = saadhakList,
+                                    onChatClick = { sadhak -> handleStartConsultation(sadhak, "chat") },
+                                    onCallClick = { sadhak -> handleStartConsultation(sadhak, "call") },
+                                    onSessionClick = { sadhak -> handleStartConsultation(sadhak, "session") },
+                                    onSadhakClick = { sadhak -> handleStartConsultation(sadhak, "chat") },
+                                    onRetry = { sadhakRefreshTrigger++ },
+                                    walletBalance = walletBalance,
+                                    onAddBalance = openWalletSheetOrAuth,
+                                    isHindi = isHindi,
+                                    isLoading = isSadhaksLoading,
+                                    loadError = sadhaksLoadError,
+                                    modifier = Modifier.statusBarsPadding()
                                 )
                             }
 
-                            // 3. "What about?" (किस बारे में?) Categories
-                            Spacer(modifier = Modifier.height(24.dp))
-                            LaunchedEffect(currentView, selectedCardId) {
-                                if (currentView in setOf("remedy", "panchang", "pooja", "japa", "topic_faq", "firestore_card", "guidance", "family", "tarot", "health", "guidance_milan", "match", "negativity", "pitr")) {
-                                    com.example.utils.AnalyticsHelper.logScriptureExploration(
-                                        featureName = currentView,
-                                        topicOrId = selectedCardId ?: currentView
-                                    )
-                                }
-                            }
-                            HomeV2CategoryRow(
-                                onCategoryClick = { category ->
-                                    HapticFeedbackHelper.playClick(haptic)
-                                    selectedCardId = category
-                                    com.example.utils.AnalyticsHelper.logScriptureExploration(
-                                        featureName = "scripture_topic_selected",
-                                        topicOrId = category
-                                    )
-                                    currentView = if (category in com.example.utils.TopicFaqContent.topicIds) "topic_faq" else "firestore_card"
-                                },
-                                language = language,
-                                isHindi = isHindi
-                            )
-
-                            // 4. Config-based Announcement Strip
-                            
-                            val activeAnnouncement = appConfig?.announcement?.takeIf { it.isNotBlank() }
-                                ?: remoteConfig.announcementBannerText.takeIf { it.isNotBlank() }
-                            if (!activeAnnouncement.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(16.dp))
-                                AnnouncementStrip(activeAnnouncement)
+                            "remedy" -> {
+                                BentoEditorialRemedyScreen(
+                                    isHindi = isHindi,
+                                    language = language,
+                                    modifier = Modifier.statusBarsPadding()
+                                )
                             }
 
-                            // 5. Online Sadhaks
-                            Spacer(modifier = Modifier.height(24.dp))
-                            HomeV2OnlineSadhaks(
-                                sadhaks = saadhakList,
-                                onChatClick = { sadhak -> handleStartConsultation(sadhak, "chat") },
-                                onCallClick = { sadhak -> handleStartConsultation(sadhak, "call") },
-                                onSeeAllClick = { currentView = "sadhak" },
-                                language = language,
-                                isHindi = isHindi
-                            )
-                        }
-                    }
-
-                    "sadhak" -> {
-                        Column(modifier = Modifier.statusBarsPadding()) {
-                            SadhakScreen(
-                                sadhakList = saadhakList,
-                                onChatClick = { sadhak -> handleStartConsultation(sadhak, "chat") },
-                                onCallClick = { sadhak -> handleStartConsultation(sadhak, "call") },
-                                onSessionClick = { sadhak -> handleStartConsultation(sadhak, "session") },
-                                onSadhakClick = { sadhak -> handleStartConsultation(sadhak, "chat") }
-                            )
-                        }
-                    }
-
-                    "remedy" -> {
-                        BentoEditorialRemedyScreen(
-                            isHindi = isHindi,
-                            language = language,
-                            modifier = Modifier.statusBarsPadding()
-                        )
-                    }
-
-                    "dreams" -> {
-                        DreamFeedScreen(
-                            userId = targetUserDocId,
-                            userName = userDisplayName,
-                            onBackClick = { currentView = "today" },
-                            onAskSadhakPrivate = { dreamText ->
-                                val firstSadhak = saadhakList.firstOrNull()
-                                if (firstSadhak != null) {
-                                    if (dreamText.isNotBlank()) chatPrefill = dreamText
-                                    handleStartConsultation(firstSadhak, "chat")
-                                } else {
-                                    currentView = "sadhak"
-                                    showToast("Select an online Sadhak for interpretation")
-                                }
-                            },
-                            onRequestLogin = {
-                                guestAuthFeatureContext = "consultation"
-                                showGuestAuthSheet = true
-                            },
-                            showTopAppBar = false,
-                            modifier = Modifier.statusBarsPadding()
-                        )
-                    }
+                            "dreams" -> {
+                                DreamFeedScreen(
+                                    userId = targetUserDocId,
+                                    userName = userDisplayName,
+                                    onBackClick = { currentView = "today" },
+                                    onAskSadhakPrivate = { dreamText ->
+                                        val firstSadhak = saadhakList.firstOrNull { it.isOnline } ?: saadhakList.firstOrNull()
+                                        if (firstSadhak != null) {
+                                            if (dreamText.isNotBlank()) chatPrefill = dreamText
+                                            handleStartConsultation(firstSadhak, "chat")
+                                        } else {
+                                            currentView = "sadhak"
+                                            showToast(
+                                                if (isHindi) "व्याख्या के लिए एक साधक चुनें"
+                                                else "Select an online Sadhak for interpretation"
+                                            )
+                                        }
+                                    },
+                                    onRequestLogin = {
+                                        guestAuthFeatureContext = "consultation"
+                                        showGuestAuthSheet = true
+                                    },
+                                    showTopAppBar = false,
+                                    openComposerOnLaunch = openDreamComposerOnLaunch,
+                                    onComposerOpened = { openDreamComposerOnLaunch = false },
+                                    isHindiOverride = isHindi,
+                                    modifier = Modifier.statusBarsPadding()
+                                )
+                            }
 
                     "wallet" -> {
                         BentoEditorialWalletScreen(
@@ -824,12 +1083,19 @@ fun HomeScreen(
                                 } else {
                                     val activity = context as? android.app.Activity
                                     if (activity != null) {
+                                        val expectedBonus = if (isFirstRechargeEligible && addedAmt >= WalletRepository.FIRST_RECHARGE_MIN_RUPEES) {
+                                            WalletRepository.FIRST_RECHARGE_BONUS_RUPEES.toDouble()
+                                        } else {
+                                            0.0
+                                        }
                                         RazorpayPaymentManager.startRechargePayment(
                                             activity = activity,
                                             amount = addedAmt.toDouble(),
                                             userId = targetUserDocId,
                                             userName = userDisplayName,
-                                            userEmail = userEmail
+                                            userPhone = userSession.getPhoneNumber(),
+                                            userEmail = userEmail,
+                                            expectedBonusRupees = expectedBonus
                                         )
                                     } else {
                                         showRechargeSheet = true
@@ -919,6 +1185,30 @@ fun HomeScreen(
                         )
                     }
                 }
+                }
+            }
+
+            // 5-Tab Floating Bottom Navigation Bar with elevated center Poocha action
+            if (showDock) {
+                BentoEditorialDock(
+                    currentTab = when {
+                        showPoochhoSheet -> "poocha"
+                        currentView == "pooja" -> "remedy"
+                        else -> currentView
+                    },
+                    onTabSelect = { tab ->
+                        HapticFeedbackHelper.playClick(haptic)
+                        if (tab == "poocha") {
+                            showPoochhoSheet = true
+                        } else {
+                            currentView = tab
+                        }
+                    },
+                    onlineSadhakCount = onlineSadhakCount,
+                    isHindi = isHindi,
+                    language = language,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
 
             // Floating Toast Message
@@ -928,16 +1218,17 @@ fun HomeScreen(
                 exit = fadeOut() + slideOutVertically(targetOffsetY = { 20 }),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 16.dp, start = 24.dp, end = 24.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = if (showDock) 96.dp else 20.dp, start = 24.dp, end = 24.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Ink,
+                    color = MaterialTheme.colorScheme.inverseSurface,
                     shadowElevation = 8.dp
                 ) {
                     Text(
                         text = toastMessage ?: "",
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
@@ -1003,16 +1294,51 @@ fun HomeScreen(
     if (showRechargeSheet) {
         BentoEditorialRechargeSheet(
             currentBalance = walletBalance,
+            language = language,
+            isFirstRechargeEligible = isFirstRechargeEligible,
+            isSyncingBalance = isSyncingBalance,
+            syncStatusMessage = walletSyncMessage,
             onDismiss = { showRechargeSheet = false },
             onConfirmRecharge = { addedAmt ->
                 val activity = context as? android.app.Activity
                 if (activity != null) {
+                    val expectedBonus = if (isFirstRechargeEligible && addedAmt >= WalletRepository.FIRST_RECHARGE_MIN_RUPEES) {
+                        WalletRepository.FIRST_RECHARGE_BONUS_RUPEES.toDouble()
+                    } else {
+                        0.0
+                    }
                     RazorpayPaymentManager.startRechargePayment(
                         activity = activity,
                         amount = addedAmt.toDouble(),
                         userId = targetUserDocId,
                         userName = userDisplayName,
-                        userEmail = userEmail
+                        userPhone = userSession.getPhoneNumber(),
+                        userEmail = userEmail,
+                        expectedBonusRupees = expectedBonus,
+                        preferredMethod = com.example.utils.PreferredPaymentMethod.UPI_INTENT
+                    )
+                } else {
+                    showToast("Payment system error")
+                }
+                showRechargeSheet = false
+            },
+            onConfirmRechargeWithMethod = { addedAmt, method ->
+                val activity = context as? android.app.Activity
+                if (activity != null) {
+                    val expectedBonus = if (isFirstRechargeEligible && addedAmt >= WalletRepository.FIRST_RECHARGE_MIN_RUPEES) {
+                        WalletRepository.FIRST_RECHARGE_BONUS_RUPEES.toDouble()
+                    } else {
+                        0.0
+                    }
+                    RazorpayPaymentManager.startRechargePayment(
+                        activity = activity,
+                        amount = addedAmt.toDouble(),
+                        userId = targetUserDocId,
+                        userName = userDisplayName,
+                        userPhone = userSession.getPhoneNumber(),
+                        userEmail = userEmail,
+                        expectedBonusRupees = expectedBonus,
+                        preferredMethod = method
                     )
                 } else {
                     showToast("Payment system error")
@@ -1101,8 +1427,12 @@ fun HomeScreen(
                 isHindi = (normalizedLang == "hi")
                 userSession.setLanguage(normalizedLang)
                 UserManager.updateLanguagePreference(targetUserDocId, normalizedLang)
-                val langStr = if (normalizedLang == "hi") "हिंदी (Hindi)" else "English"
-                showToast("Language changed to $langStr")
+                val langStr = if (normalizedLang == "hi") {
+                    context.getString(com.example.R.string.language_name_hi)
+                } else {
+                    context.getString(com.example.R.string.language_name_en)
+                }
+                showToast(context.getString(com.example.R.string.language_changed_toast, langStr))
                 showProfileSheet = false
             },
             onHelpClick = {
@@ -1112,6 +1442,18 @@ fun HomeScreen(
             onLogoutClick = {
                 showProfileSheet = false
                 onLogoutClick()
+            },
+            onBalanceClick = {
+                showProfileSheet = false
+                val isGuest = targetUserDocId.isBlank() ||
+                    targetUserDocId == "guest_explorer" ||
+                    com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+                if (isGuest) {
+                    guestAuthFeatureContext = "wallet"
+                    showGuestAuthSheet = true
+                } else {
+                    showRechargeSheet = true
+                }
             }
         )
     }
@@ -1128,6 +1470,45 @@ fun HomeScreen(
         )
     }
 
+    // Notifications Dialog (shows active announcement or notification management action)
+    if (showNotificationsDialog) {
+        val remoteCfg by com.example.utils.RemoteConfigManager.configState.collectAsStateWithLifecycle()
+        val liveNotice = appConfig?.announcement?.takeIf { it.isNotBlank() }
+            ?: remoteCfg.announcementBannerText.takeIf { it.isNotBlank() }
+        AlertDialog(
+            onDismissRequest = { showNotificationsDialog = false },
+            title = {
+                Text(
+                    text = if (isHindi) "सूचनाएं" else "Notifications",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = liveNotice ?: if (isHindi) {
+                        "अभी कोई नई सूचना नहीं है। आप सेटिंग्स से दैनिक पंचांग और सत्र अलर्ट प्रबंधित कर सकते हैं।"
+                    } else {
+                        "You are all caught up. Manage daily Panchang and session alerts from Settings."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showNotificationsDialog = false
+                        currentView = "settings"
+                    }
+                ) {
+                    Text(if (isHindi) "सेटिंग्स खोलें" else "Manage Alerts")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNotificationsDialog = false }) {
+                    Text(if (isHindi) "बंद करें" else "Close")
+                }
+            }
+        )
+    }
 
 }
 
@@ -1135,7 +1516,7 @@ fun HomeScreen(
 fun AnnouncementStrip(text: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = Color(0xFFFEF3C7)
+        color = MaterialTheme.colorScheme.secondaryContainer
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1144,7 +1525,7 @@ fun AnnouncementStrip(text: String) {
             Icon(
                 imageVector = Icons.Filled.Campaign,
                 contentDescription = null,
-                tint = Color(0xFFD97706),
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -1152,7 +1533,7 @@ fun AnnouncementStrip(text: String) {
                 text = text,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFF92400E)
+                color = MaterialTheme.colorScheme.onSecondaryContainer
             )
         }
     }

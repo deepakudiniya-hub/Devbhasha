@@ -60,10 +60,9 @@ fun DpdpDisclaimerScreen(
 
     val isDark = LocalDarkTheme.current
     val saffronDark = SaffronDark
-    val goldPrimary = Color(0xFFD4AF37)
-    val goldLight = Color(0xFFFFF8E7)
+    val goldPrimary = MaterialTheme.colorScheme.secondary
     val sectionAccent = if (isDark) MaterialTheme.colorScheme.primary else saffronDark
-    val bannerContainer = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else goldLight
+    val bannerContainer = MaterialTheme.colorScheme.surfaceContainerLow
 
     Surface(
         modifier = modifier
@@ -419,7 +418,7 @@ fun DpdpDisclaimerScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = if (isHindi) "सहमत होकर आगे बढ़ें (Agree & Continue)" else "Agree & Accept Terms",
+                                        text = if (isHindi) "सहमत होकर आगे बढ़ें" else "Agree & Accept Terms",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White
@@ -554,7 +553,7 @@ private fun DpdpPrivacyRightsSection(
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = "${index + 1}",
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = accentColor
                             )
@@ -738,11 +737,11 @@ private fun GrievanceOfficerSection(
                         text = "Email: ${DisclaimerContent.GRIEVANCE_EMAIL}",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = if (isHindi) "प्रतिक्रिया समय: 24 से 48 घंटे" else "Response SLA: Within 24-48 business hours",
+                        text = if (isHindi) "प्रतिक्रिया समय: 48 घंटे के भीतर (within 48 hours)" else "Response SLA: within 48 hours",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

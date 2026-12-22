@@ -94,7 +94,7 @@ fun PreConsultationDisclaimerBottomSheet(
 
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -173,7 +173,7 @@ fun PreConsultationDisclaimerBottomSheet(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (isHindi) "Dobara na dikhayein (दोबारा न दिखाएं)" else "Don't show again",
+                        text = if (isHindi) "दोबारा न दिखाएं" else "Don't show again",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
@@ -200,7 +200,7 @@ fun PreConsultationDisclaimerBottomSheet(
                         .testTag("cancel_consultation_button")
                 ) {
                     Text(
-                        text = if (isHindi) "रद्द करें (Cancel)" else "Cancel",
+                        text = if (isHindi) "रद्द करें" else "Cancel",
                         fontSize = 13.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

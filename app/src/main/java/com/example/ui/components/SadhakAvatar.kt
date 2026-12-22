@@ -2,12 +2,6 @@ package com.example.ui.components
 
 import android.util.Base64
 import android.util.Log
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,9 +36,12 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.example.ui.models.SadhakItem
 import com.example.ui.theme.AppFontFamily
+import com.example.ui.theme.OnlineGreen
 import com.example.ui.theme.SaffronDark
 import com.example.ui.theme.SaffronPrimary
+import com.example.ui.theme.SaffronSoft
 import com.example.ui.theme.SaffronSurface
+import com.example.ui.theme.SecondaryContainerLight
 import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.ConcurrentHashMap
@@ -64,7 +62,7 @@ fun SadhakAvatar(
     isHindi: Boolean,
     size: Dp,
     modifier: Modifier = Modifier,
-    borderColor: Color? = Color(0xFFD0BF75),
+    borderColor: Color? = SecondaryContainerLight,
     borderWidth: Dp = 2.dp,
     backgroundColor: Color = SaffronSurface,
     backgroundBrush: Brush? = null,
@@ -72,7 +70,7 @@ fun SadhakAvatar(
     initialFontSize: TextUnit = 18.sp,
     showOnlineBadge: Boolean = false,
     onlineBadgeSize: Dp = 14.dp,
-    onlineBadgeColor: Color = Color(0xFF16A34A),
+    onlineBadgeColor: Color = OnlineGreen,
     onlineBadgeBorderWidth: Dp = 2.dp
 ) {
     val context = LocalContext.current
@@ -160,20 +158,10 @@ fun SadhakAvatar(
 
     @Composable
     fun ShimmerLoadingPlaceholder() {
-        val transition = rememberInfiniteTransition(label = "avatar_shimmer")
-        val alpha by transition.animateFloat(
-            initialValue = 0.45f,
-            targetValue = 0.9f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 750, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "avatar_shimmer_alpha"
-        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(backgroundColor.copy(alpha = alpha)),
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -181,7 +169,7 @@ fun SadhakAvatar(
                 fontFamily = AppFontFamily,
                 fontSize = initialFontSize,
                 fontWeight = FontWeight.Bold,
-                color = initialTextColor.copy(alpha = 0.45f)
+                color = initialTextColor.copy(alpha = 0.55f)
             )
         }
     }
@@ -191,7 +179,7 @@ fun SadhakAvatar(
             borderColor == null -> null
             sadhak.isOnline -> Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFFF59E0B),
+                    SaffronSoft,
                     borderColor,
                     SaffronPrimary.copy(alpha = 0.85f)
                 )

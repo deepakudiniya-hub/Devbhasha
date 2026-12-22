@@ -25,9 +25,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.theme.*
 import com.example.ui.components.PostConsultationReviewDialog
 import com.example.ui.models.SadhakItem
@@ -162,12 +164,13 @@ fun ConsultationHistoryScreen(
         String.format(Locale.US, "%.1f", historyList.filter { it.rating > 0 }.map { it.rating }.average())
     } else "5.0"
 
+    val colorScheme = MaterialTheme.colorScheme
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Color(0xFFFBF8F2),
+        containerColor = colorScheme.background,
         topBar = {
             Surface(
-                color = Color.White,
+                color = colorScheme.surface,
                 shadowElevation = 1.dp
             ) {
                 Row(
@@ -180,8 +183,8 @@ fun ConsultationHistoryScreen(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        color = colorScheme.surface,
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
@@ -192,7 +195,7 @@ fun ConsultationHistoryScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Back",
-                                tint = Color(0xFF1E293B),
+                                tint = colorScheme.onSurface,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -202,7 +205,7 @@ fun ConsultationHistoryScreen(
                         text = if (isHindi) "परामर्श इतिहास व समीक्षाएं" else "Consultation History & Reviews",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1E293B)
+                        color = colorScheme.onSurface
                     )
 
                     Spacer(modifier = Modifier.size(48.dp))
@@ -221,8 +224,8 @@ fun ConsultationHistoryScreen(
                     .fillMaxWidth()
                     .padding(16.dp),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFE8DFC8))
+                colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
+                border = BorderStroke(1.dp, colorScheme.outlineVariant)
             ) {
                 Row(
                     modifier = Modifier
@@ -236,12 +239,12 @@ fun ConsultationHistoryScreen(
                             text = "$totalCount",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            color = SaffronPrimary
+                            color = colorScheme.primary
                         )
                         Text(
                             text = if (isHindi) "कुल परामर्श" else "Total Sessions",
                             fontSize = 11.5.sp,
-                            color = Color(0xFF64748B)
+                            color = colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -249,7 +252,7 @@ fun ConsultationHistoryScreen(
                         modifier = Modifier
                             .width(1.dp)
                             .height(30.dp)
-                            .background(Color(0xFFE2E8F0))
+                            .background(colorScheme.outlineVariant)
                     )
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -257,12 +260,12 @@ fun ConsultationHistoryScreen(
                             text = "$ratedCount",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFD97706)
+                            color = colorScheme.secondary
                         )
                         Text(
                             text = if (isHindi) "समीक्षा दर्ज" else "Reviews Given",
                             fontSize = 11.5.sp,
-                            color = Color(0xFF64748B)
+                            color = colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -270,7 +273,7 @@ fun ConsultationHistoryScreen(
                         modifier = Modifier
                             .width(1.dp)
                             .height(30.dp)
-                            .background(Color(0xFFE2E8F0))
+                            .background(colorScheme.outlineVariant)
                     )
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -279,45 +282,44 @@ fun ConsultationHistoryScreen(
                                 text = avgRating,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
+                                color = colorScheme.onSurface
                             )
                             Icon(
                                 imageVector = Icons.Filled.Star,
                                 contentDescription = null,
-                                tint = Color(0xFFF59E0B),
+                                tint = colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                         Text(
                             text = if (isHindi) "औसत रेटिंग" else "Average Rating",
                             fontSize = 11.5.sp,
-                            color = Color(0xFF64748B)
+                            color = colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
 
             // Filter Tabs
+            val filters = listOf(
+                "all" to stringResource(R.string.history_filter_all, totalCount),
+                "calls" to stringResource(R.string.history_filter_calls),
+                "chats" to stringResource(R.string.history_filter_chats),
+                "unrated" to stringResource(R.string.history_filter_pending, totalCount - ratedCount),
+                "rated" to stringResource(R.string.history_filter_reviewed, ratedCount)
+            )
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val filters = listOf(
-                    "all" to (if (isHindi) "सभी ($totalCount)" else "All ($totalCount)"),
-                    "calls" to (if (isHindi) "कॉल (Calls)" else "Calls"),
-                    "chats" to (if (isHindi) "चैट (Chats)" else "Chats"),
-                    "unrated" to (if (isHindi) "समीक्षा शेष (${totalCount - ratedCount})" else "Pending Review (${totalCount - ratedCount})"),
-                    "rated" to (if (isHindi) "समीक्षित ($ratedCount)" else "Reviewed ($ratedCount)")
-                )
-
-                items(filters) { (key, label) ->
+                items(filters, key = { it.first }) { (key, label) ->
                     val isSelected = selectedTabFilter == key
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) SaffronPrimary else Color.White,
-                        border = BorderStroke(1.dp, if (isSelected) SaffronPrimary else Color(0xFFE2E8F0)),
+                        color = if (isSelected) colorScheme.primary else colorScheme.surface,
+                        border = BorderStroke(1.dp, if (isSelected) colorScheme.primary else colorScheme.outlineVariant),
                         modifier = Modifier
                             .clickable { selectedTabFilter = key }
                             .testTag("history_filter_$key")
@@ -326,7 +328,7 @@ fun ConsultationHistoryScreen(
                             text = label,
                             fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) Color.White else Color(0xFF475569),
+                            color = if (isSelected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                         )
                     }
@@ -363,7 +365,7 @@ fun ConsultationHistoryScreen(
                         Icon(
                             imageVector = Icons.Outlined.History,
                             contentDescription = null,
-                            tint = Color(0xFF94A3B8),
+                            tint = colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(54.dp)
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -371,7 +373,7 @@ fun ConsultationHistoryScreen(
                             text = if (isHindi) "कोई परामर्श रिकॉर्ड नहीं मिला" else "No consultation records found",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1E293B)
+                            color = colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -380,9 +382,23 @@ fun ConsultationHistoryScreen(
                             else
                                 "Your calls and chat consultations with spiritual mentors will appear here.",
                             fontSize = 13.sp,
-                            color = Color(0xFF64748B),
+                            color = colorScheme.onSurfaceVariant,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        OutlinedButton(
+                            onClick = { refreshHistory() },
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("history_retry_button")
+                        ) {
+                            Text(
+                                text = if (isHindi) "दोबारा लोड करें" else "Refresh",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 } else {
                     LazyColumn(
@@ -390,14 +406,14 @@ fun ConsultationHistoryScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 32.dp)
                     ) {
-                        items(filteredList) { record ->
+                        items(filteredList, key = { it.id }) { record ->
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("history_record_${record.id}"),
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color.White),
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
+                                border = BorderStroke(1.dp, colorScheme.outlineVariant)
                             ) {
                                 Column(modifier = Modifier.padding(16.dp)) {
                                     Row(
@@ -406,14 +422,14 @@ fun ConsultationHistoryScreen(
                                     ) {
                                         Surface(
                                             shape = CircleShape,
-                                            color = SaffronContainer,
+                                            color = colorScheme.primaryContainer,
                                             modifier = Modifier.size(42.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     imageVector = if (record.type.lowercase() == "chat") Icons.Outlined.Chat else Icons.Outlined.Phone,
                                                     contentDescription = null,
-                                                    tint = SaffronPrimary,
+                                                    tint = colorScheme.primary,
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                             }
@@ -426,31 +442,31 @@ fun ConsultationHistoryScreen(
                                                 text = record.sadhakName.ifBlank { "Sadhak #${record.providerId.take(6)}" },
                                                 fontSize = 15.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF1E293B)
+                                                color = colorScheme.onSurface
                                             )
                                             Text(
                                                 text = record.sadhakTitle.ifBlank { record.type.uppercase() },
                                                 fontSize = 11.5.sp,
-                                                color = Color(0xFF64748B)
+                                                color = colorScheme.onSurfaceVariant
                                             )
                                         }
 
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = Color(0xFFF1F5F9)
+                                            color = colorScheme.surfaceContainerHigh
                                         ) {
                                             Text(
                                                 text = record.type.uppercase(),
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = SaffronPrimary,
+                                                color = colorScheme.primary,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                             )
                                         }
                                     }
 
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    HorizontalDivider(color = Color(0xFFF8FAFC))
+                                    HorizontalDivider(color = colorScheme.outlineVariant)
                                     Spacer(modifier = Modifier.height(10.dp))
 
                                     // Rating & Review Section
@@ -465,7 +481,7 @@ fun ConsultationHistoryScreen(
                                                     Icon(
                                                         imageVector = if (i <= record.rating) Icons.Filled.Star else Icons.Outlined.Star,
                                                         contentDescription = null,
-                                                        tint = if (i <= record.rating) Color(0xFFF59E0B) else Color(0xFFCBD5E1),
+                                                        tint = if (i <= record.rating) colorScheme.primary else colorScheme.outline,
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                 }
@@ -474,7 +490,7 @@ fun ConsultationHistoryScreen(
                                                     text = "${record.rating}.0 / 5",
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFFB45309)
+                                                    color = colorScheme.secondary
                                                 )
                                             }
 
@@ -483,7 +499,7 @@ fun ConsultationHistoryScreen(
                                                 Text(
                                                     text = sdf.format(record.createdAt.toDate()),
                                                     fontSize = 11.sp,
-                                                    color = Color(0xFF94A3B8)
+                                                    color = colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         }
@@ -497,12 +513,12 @@ fun ConsultationHistoryScreen(
                                                 record.tags.take(3).forEach { tag ->
                                                     Surface(
                                                         shape = RoundedCornerShape(6.dp),
-                                                        color = Color(0xFFFEF3C7)
+                                                        color = colorScheme.secondaryContainer
                                                     ) {
                                                         Text(
                                                             text = "#$tag",
-                                                            fontSize = 10.5.sp,
-                                                            color = Color(0xFF92400E),
+                                                            fontSize = 11.sp,
+                                                            color = colorScheme.onSecondaryContainer,
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                         )
                                                     }
@@ -514,14 +530,14 @@ fun ConsultationHistoryScreen(
                                             Spacer(modifier = Modifier.height(8.dp))
                                             Surface(
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = Color(0xFFF8FAFC),
-                                                border = BorderStroke(1.dp, Color(0xFFF1F5F9)),
+                                                color = colorScheme.surfaceContainerLow,
+                                                border = BorderStroke(1.dp, colorScheme.outlineVariant),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Text(
                                                     text = "\"${record.feedback}\"",
                                                     fontSize = 12.sp,
-                                                    color = Color(0xFF475569),
+                                                    color = colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.padding(10.dp)
                                                 )
                                             }
@@ -536,12 +552,12 @@ fun ConsultationHistoryScreen(
                                             Text(
                                                 text = if (isHindi) "सत्र की समीक्षा अभी बाकी है" else "Session unrated",
                                                 fontSize = 12.sp,
-                                                color = Color(0xFF64748B)
+                                                color = colorScheme.onSurfaceVariant
                                             )
 
                                             Button(
                                                 onClick = { sessionToReview = record },
-                                                colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                                                colors = ButtonDefaults.buttonColors(containerColor = colorScheme.primary),
                                                 shape = RoundedCornerShape(10.dp),
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                                 modifier = Modifier.testTag("rate_session_btn_${record.id}")
@@ -549,7 +565,7 @@ fun ConsultationHistoryScreen(
                                                 Icon(
                                                     imageVector = Icons.Filled.Star,
                                                     contentDescription = null,
-                                                    tint = Color(0xFFFDE68A),
+                                                    tint = colorScheme.secondaryContainer,
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
@@ -563,23 +579,31 @@ fun ConsultationHistoryScreen(
                                     }
 
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    HorizontalDivider(color = Color(0xFFF1F5F9))
+                                    HorizontalDivider(color = colorScheme.outlineVariant)
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.End
                                     ) {
-                                        Text(
-                                            text = "Report a problem (समस्या दर्ज करें) →",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFFC2410C),
-                                            modifier = Modifier.clickable {
-                                                disputeReason = "Session did not start"
-                                                disputeNote = ""
-                                                disputeRecord = record
-                                            }
-                                        )
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    disputeReason = "Session did not start"
+                                                    disputeNote = ""
+                                                    disputeRecord = record
+                                                }
+                                                .padding(horizontal = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.history_report_problem),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colorScheme.primary
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -591,8 +615,7 @@ fun ConsultationHistoryScreen(
     }
 
     // Modal review dialog when user clicks "Rate & Review" on an unrated session
-    if (sessionToReview != null) {
-        val rec = sessionToReview!!
+    sessionToReview?.let { rec ->
         val matchedSadhak = sadhaks.firstOrNull { it.id == rec.providerId } ?: SadhakItem(
             id = rec.providerId,
             nameHi = rec.sadhakName.ifBlank { "साधक" },
@@ -617,17 +640,18 @@ fun ConsultationHistoryScreen(
         )
     }
 
-    if (disputeRecord != null) {
-        val target = disputeRecord!!
+    disputeRecord?.let { target ->
         AlertDialog(
             onDismissRequest = { disputeRecord = null },
-            title = { Text("Report a Problem", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            title = { Text(stringResource(R.string.history_dispute_title), fontWeight = FontWeight.Bold, fontSize = 18.sp) },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Select reason:", fontSize = 13.sp, color = Color(0xFF64748B))
+                    Text(stringResource(R.string.history_dispute_select_reason), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     disputeReasons.forEach { r ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -644,7 +668,7 @@ fun ConsultationHistoryScreen(
                     OutlinedTextField(
                         value = disputeNote,
                         onValueChange = { if (it.length <= 500) disputeNote = it },
-                        placeholder = { Text("Describe the issue (up to 500 characters)...", fontSize = 12.sp) },
+                        placeholder = { Text(stringResource(R.string.history_dispute_placeholder), fontSize = 12.sp) },
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -658,7 +682,7 @@ fun ConsultationHistoryScreen(
                         if (currentUid.isNullOrBlank()) {
                             android.widget.Toast.makeText(
                                 context,
-                                "Please sign in to submit a support dispute",
+                                context.getString(R.string.history_dispute_sign_in_required),
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                             return@Button
@@ -675,7 +699,7 @@ fun ConsultationHistoryScreen(
                         )
                         db.collection("support_tickets").add(ticket)
                             .addOnSuccessListener {
-                                disputeStatusMessage = "Ticket submitted successfully! Status: OPEN. Our support team will review it."
+                                disputeStatusMessage = context.getString(R.string.history_dispute_success)
                                 disputeRecord = null
                             }
                             .addOnFailureListener { e ->
@@ -684,12 +708,12 @@ fun ConsultationHistoryScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary)
                 ) {
-                    Text("Submit Dispute")
+                    Text(stringResource(R.string.history_dispute_submit))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { disputeRecord = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.history_dispute_cancel))
                 }
             }
         )
@@ -698,11 +722,11 @@ fun ConsultationHistoryScreen(
     if (disputeStatusMessage != null) {
         AlertDialog(
             onDismissRequest = { disputeStatusMessage = null },
-            title = { Text("Dispute Status", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.history_dispute_status_title), fontWeight = FontWeight.Bold) },
             text = { Text(disputeStatusMessage ?: "") },
             confirmButton = {
                 Button(onClick = { disputeStatusMessage = null }) {
-                    Text("OK")
+                    Text(stringResource(R.string.history_dispute_ok))
                 }
             }
         )

@@ -6,9 +6,13 @@ import com.example.ui.models.DreamCommentItem
 import com.example.ui.models.PublicDreamItem
 import com.example.ui.models.SadhakCommentSnippet
 import com.example.utils.FirestoreProvider
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -35,26 +39,23 @@ class CommunityDreamRepository(context: Context) {
 
     /**
      * Observes real-time stream of community dreams from public_dreams collection.
+     * Public reads are enabled in Firestore rules so both guests and signed-in seekers
+     * see live community dreams. Errors are logged and emitted as Result.failure rather
+     * than silently masked with starter dreams.
      */
-    fun observePublicDreams(currentUserId: String): Flow<List<PublicDreamItem>> = callbackFlow {
-        val authUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
-        val isGuest = authUser == null || currentUserId == "guest_explorer" || currentUserId.isBlank()
-
-        // Guests / unauthenticated explorers: return default Vedic starter dreams directly
-        // without tripping Firestore PERMISSION_DENIED rules.
-        if (isGuest) {
-            trySend(getStarterDreams())
-            awaitClose { }
-            return@callbackFlow
-        }
-
+    fun observePublicDreams(currentUserId: String): Flow<Result<List<PublicDreamItem>>> = callbackFlow {
         val listenerRegistration = dreamsCollection
             .orderBy("timestamp", Query.Direction.DESCENDING)
             .limit(60)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.i(TAG, "Public dreams listener status: ${error.message}")
-                    trySend(getStarterDreams())
+                    val firestoreCode = (error as? FirebaseFirestoreException)?.code?.name ?: "UNKNOWN"
+                    Log.e(
+                        TAG,
+                        "Public dreams listener failed [code=$firestoreCode, uid=$currentUserId]: ${error.message}",
+                        error
+                    )
+                    trySend(Result.failure(error))
                     return@addSnapshotListener
                 }
 
@@ -63,74 +64,64 @@ class CommunityDreamRepository(context: Context) {
                         try {
                             val dreamId = doc.getString("dreamId") ?: doc.id
                             val userId = doc.getString("userId") ?: ""
-                            val authorName = doc.getString("authorName") ?: "Anonymous"
+                            val rawAuthorName = doc.getString("authorName")?.trim().orEmpty()
+                            val authorCity = (doc.getString("authorCity") ?: doc.getString("city"))?.trim().orEmpty()
                             var dreamText = doc.getString("dreamText") ?: ""
                             @Suppress("UNCHECKED_CAST")
                             var tags = (doc.get("tags") as? List<String>) ?: emptyList()
-                            val timestamp = doc.getLong("timestamp") ?: System.currentTimeMillis()
+                            val timestamp = doc.getLong("timestamp")
+                                ?: doc.getTimestamp("createdAt")?.toDate()?.time
+                                ?: System.currentTimeMillis()
                             val likeCount = (doc.getLong("likeCount") ?: 0L).toInt()
                             val commentCount = (doc.getLong("commentCount") ?: 0L).toInt()
-                            val isAnonymous = doc.getBoolean("isAnonymous") ?: (authorName.equals("Anonymous", ignoreCase = true))
+
+                            val resolvedAuthorName = if (rawAuthorName.isBlank() || rawAuthorName.equals("Anonymous", ignoreCase = true)) {
+                                "Seeker"
+                            } else {
+                                rawAuthorName
+                            }
+                            val resolvedCity = authorCity
 
                             val topSadhakData = doc.get("topSadhakComment") as? Map<*, *>
-                            var topSadhakComment = topSadhakData?.let {
+                            val topSadhakComment = topSadhakData?.let {
+                                val tsValue = when (val rawTs = it["timestamp"] ?: it["createdAt"]) {
+                                    is Number -> rawTs.toLong()
+                                    is Timestamp -> rawTs.toDate().time
+                                    else -> 0L
+                                }
                                 SadhakCommentSnippet(
                                     commentId = it["commentId"]?.toString() ?: "",
-                                    userId = it["userId"]?.toString() ?: "",
-                                    authorName = it["authorName"]?.toString() ?: "Sadhak",
+                                    userId = (it["userId"] ?: it["sadhakId"])?.toString() ?: "",
+                                    authorName = (it["authorName"] ?: it["sadhakName"])?.toString() ?: "Sadhak",
                                     text = it["text"]?.toString() ?: "",
-                                    timestamp = (it["timestamp"] as? Number)?.toLong() ?: 0L,
+                                    timestamp = tsValue,
                                     authorRole = it["authorRole"]?.toString() ?: "sadhak"
-                                )
-                            }
-
-                            // Ensure starter dreams display in pure English even if previously seeded in Hindi
-                            if (dreamId == "starter_dream_01") {
-                                dreamText = "Early this morning, I saw an ancient Shiva Lingam in my dream with a stream of pure crystal water flowing perpetually over it. The sacred resonance of 'Om Namah Shivaya' echoed all around. Does this indicate a spiritual awakening or sadhana guidance?"
-                                tags = listOf("Lord Shiva", "Temple Vision", "Sacred Water", "Sadhana")
-                                topSadhakComment = SadhakCommentSnippet(
-                                    commentId = "sadhak_cmt_01",
-                                    userId = "sadhak_acharya_ramesh",
-                                    authorName = "Acharya Ramesh Shastri",
-                                    text = "Pranam seeker! Seeing water continuously flowing over the Shiva Lingam is deeply auspicious. It signifies mental tranquility, cleansing of past karmas, and progress in meditation. Consider offering fresh water with gratitude each morning.",
-                                    timestamp = topSadhakComment?.timestamp ?: (timestamp + 1000 * 60 * 25),
-                                    authorRole = "sadhak"
-                                )
-                            } else if (dreamId == "starter_dream_03") {
-                                dreamText = "I saw a radiant white cow peacefully entering our courtyard and gently touching the sacred Tulsi plant with affection and warmth."
-                                tags = listOf("Gau Mata", "Holy Tulsi", "Auspicious Vision")
-                                topSadhakComment = SadhakCommentSnippet(
-                                    commentId = "sadhak_cmt_03",
-                                    userId = "sadhak_devi_ananya",
-                                    authorName = "Sadhvi Maa Gayatri",
-                                    text = "The conjunction of the sacred cow and holy Tulsi signifies divine blessings of prosperity, grace, and harmony within your household. Peace and abundance are arriving.",
-                                    timestamp = topSadhakComment?.timestamp ?: (timestamp + 1000 * 60 * 120),
-                                    authorRole = "sadhak"
                                 )
                             }
 
                             PublicDreamItem(
                                 dreamId = dreamId,
                                 userId = userId,
-                                authorName = authorName,
+                                authorName = resolvedAuthorName,
+                                authorCity = resolvedCity,
                                 dreamText = dreamText,
                                 tags = tags,
                                 timestamp = timestamp,
                                 likeCount = likeCount,
                                 commentCount = commentCount,
-                                isAnonymous = isAnonymous,
+                                isAnonymous = false,
                                 topSadhakComment = topSadhakComment
                             )
                         } catch (e: Exception) {
-                            Log.w(TAG, "Failed to parse dream document: ${e.message}")
+                            Log.w(TAG, "Failed to parse dream document ${doc.id}: ${e.message}")
                             null
                         }
                     }
 
                     if (items.isEmpty()) {
-                        trySend(getStarterDreams())
+                        trySend(Result.success(emptyList()))
                     } else {
-                        trySend(items)
+                        trySend(Result.success(items))
                     }
                 }
             }
@@ -185,25 +176,32 @@ class CommunityDreamRepository(context: Context) {
         userId: String,
         authorName: String,
         dreamText: String,
-        isAnonymous: Boolean,
+        authorCity: String = "",
         customTags: List<String> = emptyList()
     ): Result<PublicDreamItem> {
         return try {
             val dreamId = UUID.randomUUID().toString()
-            val finalAuthor = if (isAnonymous || authorName.isBlank()) "Anonymous" else authorName.trim()
-            val extractedTags = if (customTags.isNotEmpty()) customTags else autoDetectVedicTags(dreamText)
+            val finalAuthor = authorName.trim().takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) } ?: "Seeker"
+            val finalCity = authorCity.trim()
+            val detectedTags = autoDetectVedicTags(dreamText)
+            val extractedTags = if (customTags.isNotEmpty()) {
+                (customTags + detectedTags).distinct().take(4)
+            } else {
+                detectedTags
+            }
             val now = System.currentTimeMillis()
 
             val dreamItem = PublicDreamItem(
                 dreamId = dreamId,
                 userId = userId,
                 authorName = finalAuthor,
+                authorCity = finalCity,
                 dreamText = dreamText.trim(),
                 tags = extractedTags,
                 timestamp = now,
                 likeCount = 0,
                 commentCount = 0,
-                isAnonymous = isAnonymous
+                isAnonymous = false
             )
 
             val payload = hashMapOf<String, Any>(
@@ -215,11 +213,16 @@ class CommunityDreamRepository(context: Context) {
                 "timestamp" to now,
                 "likeCount" to 0,
                 "commentCount" to 0,
-                "isAnonymous" to isAnonymous
+                "isAnonymous" to false
             )
+            if (finalCity.isNotBlank()) {
+                payload["authorCity"] = finalCity
+            }
 
             dreamsCollection.document(dreamId).set(payload).await()
             Result.success(dreamItem)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error posting public dream: ${e.message}", e)
             Result.failure(e)
@@ -228,26 +231,22 @@ class CommunityDreamRepository(context: Context) {
 
     /**
      * Toggles Pranam (Like) for a dream.
+     * Cloud Function trigger onPublicDreamLikeWritten atomically updates likeCount on public_dreams/{dreamId}.
      */
     suspend fun togglePranamLike(dreamId: String, userId: String, isCurrentlyLiked: Boolean): Result<Boolean> {
         return try {
             val dreamDocRef = dreamsCollection.document(dreamId)
             val likeDocRef = dreamDocRef.collection("likes").document(userId)
 
-            db.runTransaction { tx ->
-                val dreamSnap = tx.get(dreamDocRef)
-                val currentLikes = (dreamSnap.getLong("likeCount") ?: 0L).toInt()
-
-                if (isCurrentlyLiked) {
-                    tx.delete(likeDocRef)
-                    tx.update(dreamDocRef, "likeCount", maxOf(0, currentLikes - 1))
-                } else {
-                    tx.set(likeDocRef, mapOf("userId" to userId, "timestamp" to System.currentTimeMillis()))
-                    tx.update(dreamDocRef, "likeCount", currentLikes + 1)
-                }
-            }.await()
+            if (isCurrentlyLiked) {
+                likeDocRef.delete().await()
+            } else {
+                likeDocRef.set(mapOf("userId" to userId, "timestamp" to System.currentTimeMillis())).await()
+            }
 
             Result.success(!isCurrentlyLiked)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error toggling like for dream $dreamId: ${e.message}", e)
             Result.failure(e)
@@ -259,9 +258,14 @@ class CommunityDreamRepository(context: Context) {
      */
     suspend fun isDreamLikedByUser(dreamId: String, userId: String): Boolean {
         return try {
-            if (userId.isBlank()) return false
+            val authUser = FirebaseAuth.getInstance().currentUser
+            if (authUser == null || authUser.isAnonymous || userId.isBlank() || userId == "guest_explorer") {
+                return false
+            }
             val snap = dreamsCollection.document(dreamId).collection("likes").document(userId).get().await()
             snap.exists()
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             false
         }
@@ -269,6 +273,7 @@ class CommunityDreamRepository(context: Context) {
 
     /**
      * Posts a comment to public_dreams/{dreamId}/comments sub-collection.
+     * Cloud Function trigger onPublicDreamCommentWritten atomically updates commentCount and topSadhakComment.
      */
     suspend fun postComment(
         dreamId: String,
@@ -281,7 +286,6 @@ class CommunityDreamRepository(context: Context) {
             val commentId = UUID.randomUUID().toString()
             val now = System.currentTimeMillis()
             val commentDocRef = dreamsCollection.document(dreamId).collection("comments").document(commentId)
-            val dreamDocRef = dreamsCollection.document(dreamId)
 
             val commentItem = DreamCommentItem(
                 commentId = commentId,
@@ -293,7 +297,6 @@ class CommunityDreamRepository(context: Context) {
             )
 
             val commentPayload = hashMapOf<String, Any>(
-                "commentId" to commentId,
                 "userId" to userId,
                 "authorName" to commentItem.authorName,
                 "text" to text.trim(),
@@ -301,25 +304,11 @@ class CommunityDreamRepository(context: Context) {
                 "authorRole" to authorRole
             )
 
-            db.runTransaction { tx ->
-                tx.set(commentDocRef, commentPayload)
-                tx.update(dreamDocRef, "commentCount", FieldValue.increment(1))
-
-                // If sadhak comments, set topSadhakComment for prominent banner highlight
-                if (authorRole == "sadhak") {
-                    val snippet = mapOf(
-                        "commentId" to commentId,
-                        "userId" to userId,
-                        "authorName" to commentItem.authorName,
-                        "text" to text.trim(),
-                        "timestamp" to now,
-                        "authorRole" to "sadhak"
-                    )
-                    tx.update(dreamDocRef, "topSadhakComment", snippet)
-                }
-            }.await()
+            commentDocRef.set(commentPayload).await()
 
             Result.success(commentItem)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error posting comment for dream $dreamId: ${e.message}", e)
             Result.failure(e)
@@ -373,70 +362,5 @@ class CommunityDreamRepository(context: Context) {
         }
 
         return detected
-    }
-
-    /**
-     * Provides initial Vedic community dreams so seekers and guests have a rich discussion feed.
-     */
-    fun getStarterDreams(): List<PublicDreamItem> {
-        return listOf(
-            PublicDreamItem(
-                dreamId = "starter_dream_01",
-                userId = "seeker_divine_01",
-                authorName = "Anonymous",
-                dreamText = "Early this morning, I saw an ancient Shiva Lingam in my dream with a stream of pure crystal water flowing perpetually over it. The sacred resonance of 'Om Namah Shivaya' echoed all around. Does this indicate a spiritual awakening or sadhana guidance?",
-                tags = listOf("Lord Shiva", "Temple Vision", "Sacred Water", "Sadhana"),
-                timestamp = System.currentTimeMillis() - 1000 * 60 * 45,
-                likeCount = 14,
-                commentCount = 2,
-                isAnonymous = true,
-                topSadhakComment = SadhakCommentSnippet(
-                    commentId = "sadhak_cmt_01",
-                    userId = "sadhak_acharya_ramesh",
-                    authorName = "Acharya Ramesh Shastri",
-                    text = "Pranam seeker! Seeing water continuously flowing over the Shiva Lingam is deeply auspicious. It signifies mental tranquility, cleansing of past karmas, and progress in meditation. Consider offering fresh water with gratitude each morning.",
-                    timestamp = System.currentTimeMillis() - 1000 * 60 * 20,
-                    authorRole = "sadhak"
-                )
-            ),
-            PublicDreamItem(
-                dreamId = "starter_dream_02",
-                userId = "seeker_arjun_02",
-                authorName = "Arjun K.",
-                dreamText = "I saw myself climbing a steep golden mountain amidst heavy clouds, and at the summit, a radiant sunrise bathed everything in warm amber light.",
-                tags = listOf("Surya", "Mount Kailash", "Spiritual Ascent"),
-                timestamp = System.currentTimeMillis() - 1000 * 60 * 180,
-                likeCount = 9,
-                commentCount = 1,
-                isAnonymous = false,
-                topSadhakComment = SadhakCommentSnippet(
-                    commentId = "sadhak_cmt_02",
-                    userId = "sadhak_swami_brahmanand",
-                    authorName = "Swami Brahmanand",
-                    text = "The mountain represents the sushumna nadi and inner spiritual ascent. Emerging into the golden sunrise indicates spiritual awakening and overcoming recent career obstacles.",
-                    timestamp = System.currentTimeMillis() - 1000 * 60 * 95,
-                    authorRole = "sadhak"
-                )
-            ),
-            PublicDreamItem(
-                dreamId = "starter_dream_03",
-                userId = "seeker_ananya_03",
-                authorName = "Anonymous",
-                dreamText = "I saw a radiant white cow peacefully entering our courtyard and gently touching the sacred Tulsi plant with affection and warmth.",
-                tags = listOf("Gau Mata", "Holy Tulsi", "Auspicious Vision"),
-                timestamp = System.currentTimeMillis() - 1000 * 60 * 360,
-                likeCount = 22,
-                commentCount = 3,
-                isAnonymous = true,
-                topSadhakComment = SadhakCommentSnippet(
-                    commentId = "sadhak_cmt_03",
-                    userId = "sadhak_devi_ananya",
-                    authorName = "Sadhvi Maa Gayatri",
-                    text = "The conjunction of the sacred cow and holy Tulsi signifies divine blessings of prosperity, grace, and harmony within your household. Peace and abundance are arriving.",
-                    timestamp = System.currentTimeMillis() - 1000 * 60 * 240,
-                    authorRole = "sadhak"
-                )
-            )
-        )
     }
 }

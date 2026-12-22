@@ -232,9 +232,10 @@ test("card_contents & card_comments: allow public read, private author subcollec
 });
 
 // 14. consultation_requests
-test("consultation_requests: allow participant access, restrict updates to allowed keys", async () => {
+test("consultation_requests: allow participant access, restrict status/answer updates to providerId", async () => {
   const u1 = testEnv.authenticatedContext("user1").firestore();
   const u2 = testEnv.authenticatedContext("user2").firestore();
+  const sadhak1 = testEnv.authenticatedContext("sadhak1").firestore();
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const adminDb = ctx.firestore();
     await adminDb.collection("consultation_requests").doc("cr1").set({ userId: "user1", providerId: "sadhak1", status: "pending" });
@@ -242,7 +243,11 @@ test("consultation_requests: allow participant access, restrict updates to allow
 
   await assertSucceeds(u1.collection("consultation_requests").doc("cr1").get());
   await assertFails(u2.collection("consultation_requests").doc("cr1").get());
-  await assertSucceeds(u1.collection("consultation_requests").doc("cr1").update({ status: "completed", sessionId: "s1" }));
+  await assertFails(u1.collection("consultation_requests").doc("cr1").update({ status: "completed", answer: "Forged answer" }));
+  await assertFails(sadhak1.collection("consultation_requests").doc("cr1").update({ sessionId: "forged_session" }));
+  await assertFails(u1.collection("consultation_requests").doc("cr1").update({ sessionId: "forged_session" }));
+  await assertSucceeds(sadhak1.collection("consultation_requests").doc("cr1").update({ status: "completed", answer: "Authentic guidance" }));
+  await assertSucceeds(u1.collection("consultation_requests").doc("cr1").update({ feedback: "Thank you", rating: 5, tags: ["helpful"], hasReviewed: true }));
   await assertFails(u1.collection("consultation_requests").doc("cr1").update({ providerId: "sadhak2" }));
   await assertFails(u1.collection("consultation_requests").doc("cr1").update({ amount: 9999 }));
 });
@@ -441,4 +446,87 @@ test("websiteEnquiries: allow create with expected fields, message under 2000 ch
 
   // Deny non-admin read
   await assertFails(u1.collection("websiteEnquiries").doc("any").get());
+});
+
+// 30. P0 regression: userProtectedKeys, admin update allowlist, scoped fields
+test("P0 users: protect bonus flags and restrict admin update allowlist", async () => {
+  const u1 = testEnv.authenticatedContext("user1").firestore();
+  const admin = testEnv.authenticatedContext("admin1", { admin: true, role: "admin" }).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc("user1").set({
+      name: "Seeker",
+      firstRechargeBonusClaimed: true,
+      firstRechargeCompleted: true,
+      walletBalance: 10000,
+    });
+  });
+  await assertFails(u1.collection("users").doc("user1").update({ firstRechargeBonusClaimed: false }));
+  await assertFails(u1.collection("users").doc("user1").update({ firstRechargeCompleted: false }));
+  await assertFails(u1.collection("users").doc("user1").set({ firstRechargeBonusClaimed: false }, { merge: true }));
+  await assertFails(admin.collection("users").doc("user1").update({ firstRechargeBonusClaimed: false }));
+  await assertFails(admin.collection("users").doc("user1").update({ reservedBalance: 0 }));
+  await assertFails(admin.collection("users").doc("user1").update({ deletionPending: true }));
+  await assertFails(admin.collection("users").doc("user1").update({ role: "super_admin" }));
+  await assertFails(admin.collection("users").doc("user1").update({ status: "suspended" }));
+  await assertSucceeds(admin.collection("users").doc("user1").update({ name: "Seeker Updated", adminNotes: "Checked" }));
+});
+
+// 31. P0 regression: providers.status backend-only & remedies require approved sadhak
+test("P0 providers/remedies: status transitions backend-only and remedies require approved sadhak", async () => {
+  const p = testEnv.authenticatedContext("p1").firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("providers").doc("p1").set({ status: "REJECTED", isVerified: false });
+    await ctx.firestore().collection("sadhaks").doc("p1").set({ status: "PENDING", isVerified: false });
+  });
+  await assertFails(p.collection("providers").doc("p1").update({ status: "PENDING" }));
+  await assertFails(p.collection("remedies").doc("r_pending").set({
+    providerId: "p1", userId: "u1", remedyTitle: "Chant", instruction: "Daily"
+  }));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("sadhaks").doc("p1").set({ status: "APPROVED", isVerified: true });
+  });
+  await assertSucceeds(p.collection("remedies").doc("r_ok").set({
+    providerId: "p1", userId: "u1", remedyTitle: "Chant", instruction: "Daily"
+  }));
+});
+
+// 32. P0 regression: client allowlists on consultation_history, consultation_requests, support_tickets & owner messages read
+test("P0 allowlists: history/requests/tickets enforce keys, status, and owner message reads", async () => {
+  const u1 = testEnv.authenticatedContext("user1").firestore();
+  const u2 = testEnv.authenticatedContext("user2").firestore();
+  const admin = testEnv.authenticatedContext("admin1", { admin: true, role: "admin" }).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("sessions").doc("s1").set({ seekerId: "user1", providerId: "sadhak1", participants: ["user1", "sadhak1"] });
+    await db.collection("support_tickets").doc("t1").set({ userId: "user1", status: "open", message: "Help" });
+    await db.collection("support_tickets").doc("t1").collection("messages").doc("m1").set({ text: "Reply from support" });
+  });
+  // consultation_history rejects extra spoofed fields
+  await assertFails(u1.collection("consultation_history").doc("bad").set({
+    userId: "user1", providerId: "sadhak1", consultationId: "s1", amountPaise: 99999, settled: true
+  }));
+  // consultation_requests enforces initial status & blocks sessionId on create
+  await assertFails(u1.collection("consultation_requests").doc("bad_cr").set({
+    userId: "user1", providerId: "sadhak1", status: "answered"
+  }));
+  await assertFails(u1.collection("consultation_requests").doc("bad_cr2").set({
+    userId: "user1", providerId: "sadhak1", status: "pending", sessionId: "forged"
+  }));
+  await assertSucceeds(u1.collection("consultation_requests").doc("ok_cr").set({
+    requestId: "ok_cr", userId: "user1", providerId: "sadhak1", type: "chat", status: "REQUESTED"
+  }));
+  // support_tickets enforces allowlist + initial status + owner message read
+  await assertFails(u1.collection("support_tickets").doc("bad_t").set({
+    userId: "user1", status: "resolved", message: "Spoofed"
+  }));
+  await assertFails(u1.collection("support_tickets").doc("bad_t2").set({
+    userId: "user1", status: "open", extraField: "nope"
+  }));
+  await assertSucceeds(u1.collection("support_tickets").doc("ok_t").set({
+    userId: "user1", status: "pending", subject: "Billing", message: "Question"
+  }));
+  await assertSucceeds(u1.collection("support_tickets").doc("t1").collection("messages").doc("m1").get());
+  await assertFails(u2.collection("support_tickets").doc("t1").collection("messages").doc("m1").get());
+  await assertFails(u1.collection("support_tickets").doc("t1").collection("messages").doc("m2").set({ text: "Spoof" }));
+  await assertSucceeds(admin.collection("support_tickets").doc("t1").collection("messages").doc("m2").set({ text: "Official reply" }));
 });

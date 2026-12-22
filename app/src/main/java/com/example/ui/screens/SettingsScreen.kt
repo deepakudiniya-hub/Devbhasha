@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -64,6 +65,8 @@ import com.example.utils.WalletRepository
 import com.example.utils.DisclaimerContent
 import com.example.utils.MyFirebaseMessagingService
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.Query
+import kotlinx.coroutines.launch
 
 data class VedicMantraItem(
     val id: String,
@@ -114,7 +117,7 @@ val DEFAULT_VEDIC_MANTRAS = listOf(
         shloka = "ॐ श्रीं ह्रीं क्लीं श्रीं सिद्ध लक्ष्म्यै नमः॥\nॐ हिरण्यवर्णां हरिणीं सुवर्णरजतस्रजाम्।",
         meaningHi = "हे ऐश्वर्य, सौभाग्य एवं समृद्धि की अधिष्ठात्री माँ महालक्ष्मी! हमारे जीवन में धन, सात्विक संपदा व शांति का संचार करें।",
         benefitHi = "दरिद्रता का नाश, धन-धान्य वृद्धि, गृह शांति व ऐश्वर्य प्राप्ति।",
-        symbol = "🪷",
+        symbol = "",
         defaultSaved = false
     )
 )
@@ -132,6 +135,13 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    fun showSnack(message: String) {
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar(message)
+        }
+    }
     val userSession = remember { UserSession(context) }
     val currentAuthUser = remember { FirebaseAuth.getInstance().currentUser }
     val effectiveUserId = userId.ifBlank { currentAuthUser?.uid ?: userSession.getUserId() }
@@ -226,6 +236,7 @@ fun SettingsScreen(
         isLoadingQuestions = true
         val questionsReg = db.collection("consultation_requests")
             .whereEqualTo("userId", effectiveUserId)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(20)
             .addSnapshotListener { snap, err ->
                 isLoadingQuestions = false
@@ -311,6 +322,7 @@ fun SettingsScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -338,7 +350,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
-                        text = "सेटिंग्स एवं नियंत्रण (Settings)",
+                        text = stringResource(R.string.settings_title),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -352,6 +364,7 @@ fun SettingsScreen(
             modifier = modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(top = 16.dp, bottom = 48.dp)
@@ -457,7 +470,7 @@ fun SettingsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.ReceiptLong,
-                                        contentDescription = null,
+                                        contentDescription = stringResource(R.string.cd_history),
                                         tint = SaffronPrimary,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -465,13 +478,13 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = "परामर्श इतिहास (Consultation History)",
+                                        text = stringResource(R.string.settings_consultation_history_title),
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "पूछे गए प्रश्न, समाधान व मार्गदर्शन",
+                                        text = stringResource(R.string.settings_consultation_history_subtitle),
                                         fontSize = 11.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -555,18 +568,18 @@ fun SettingsScreen(
                                         color = if (isDarkTheme) {
                                             MaterialTheme.colorScheme.surfaceContainerLow
                                         } else if (isAnswered) {
-                                            Color(0xFFF0FDF4)
+                                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
                                         } else {
-                                            Color(0xFFFAF6EA)
+                                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
                                         },
                                         border = BorderStroke(
                                             1.dp,
                                             if (isDarkTheme) {
                                                 MaterialTheme.colorScheme.outlineVariant
                                             } else if (isAnswered) {
-                                                Color(0xFFBBF7D0)
+                                                GreenPrimary.copy(alpha = 0.35f)
                                             } else {
-                                                Color(0xFFE9DB97)
+                                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
                                             }
                                         ),
                                         modifier = Modifier
@@ -606,7 +619,7 @@ fun SettingsScreen(
                                                 ) {
                                                     Text(
                                                         text = if (isAnswered) "समाधान प्राप्त" else "प्रतीक्षारत",
-                                                        fontSize = 10.5.sp,
+                                                        fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = if (isAnswered) GreenPrimary else SaffronDeep,
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -668,7 +681,7 @@ fun SettingsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.MenuBook,
-                                        contentDescription = null,
+                                        contentDescription = stringResource(R.string.cd_saved_mantras),
                                         modifier = Modifier.size(20.dp),
                                         tint = MaterialTheme.colorScheme.tertiary
                                     )
@@ -676,13 +689,13 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = "संग्रहीत मंत्र एवं नित्य पाठ (Saved Mantras)",
+                                        text = stringResource(R.string.settings_saved_mantras_title),
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "नित्य जाप व साधना हेतु पावन वैदिक मंत्र",
+                                        text = stringResource(R.string.settings_saved_mantras_subtitle),
                                         fontSize = 11.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -750,11 +763,9 @@ fun SettingsScreen(
                                                         savedMantraIds + mantra.id
                                                     }
                                                     savedMantraIds = newSet
-                                                    Toast.makeText(
-                                                        context,
-                                                        if (newSet.contains(mantra.id)) "${mantra.titleHi} संग्रह में जोड़ा गया" else "${mantra.titleHi} हटाया गया",
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
+                                                    showSnack(
+                                                        if (newSet.contains(mantra.id)) "${mantra.titleHi} संग्रह में जोड़ा गया" else "${mantra.titleHi} हटाया गया"
+                                                    )
                                                 },
                                                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                             ) {
@@ -848,13 +859,13 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "सेटिंग्स एवं सहायता (Settings & Support)",
+                                    text = stringResource(R.string.settings_support_section_title),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "ऐप प्राथमिकताएं, गोपनीयता एवं संपर्क",
+                                    text = stringResource(R.string.settings_support_section_subtitle),
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -880,20 +891,24 @@ fun SettingsScreen(
                             ) {
                                 Icon(
                                     imageVector = if (isDarkTheme) Icons.Filled.DarkMode else Icons.Outlined.LightMode,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.cd_theme_mode),
                                     tint = SaffronPrimary,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "डार्क मोड / लाइट मोड (Theme Mode)",
+                                        text = stringResource(R.string.settings_theme_mode_title),
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = if (isDarkTheme) "वर्तमान में डार्क मोड सक्रिय है" else "वर्तमान में लाइट मोड सक्रिय है",
+                                        text = if (isDarkTheme) {
+                                            stringResource(R.string.settings_theme_dark_active)
+                                        } else {
+                                            stringResource(R.string.settings_theme_light_active)
+                                        },
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -903,11 +918,12 @@ fun SettingsScreen(
                                 checked = isDarkTheme,
                                 onCheckedChange = {
                                     onThemeToggle(it)
-                                    Toast.makeText(
-                                        context,
-                                        if (it) "डार्क मोड सक्रिय किया गया" else "लाइट मोड सक्रिय किया गया",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    showSnack(
+                                        context.getString(
+                                            if (it) R.string.settings_theme_dark_enabled
+                                            else R.string.settings_theme_light_enabled
+                                        )
+                                    )
                                 },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.White,
@@ -933,20 +949,20 @@ fun SettingsScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Notifications,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.cd_notifications),
                                     tint = SaffronPrimary,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "दैनिक पंचांग व शुभ मुहूर्त सूचनाएं",
+                                        text = stringResource(R.string.settings_notifications_title),
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "प्रातःकाल शुभ चौघड़िया व राहुकाल अलर्ट",
+                                        text = stringResource(R.string.settings_notifications_subtitle),
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -956,11 +972,12 @@ fun SettingsScreen(
                                 checked = dailyNotificationsEnabled,
                                 onCheckedChange = {
                                     dailyNotificationsEnabled = it
-                                    Toast.makeText(
-                                        context,
-                                        if (it) "दैनिक सूचनाएं सक्रिय की गईं" else "दैनिक सूचनाएं बंद की गईं",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    showSnack(
+                                        context.getString(
+                                            if (it) R.string.settings_notifications_enabled
+                                            else R.string.settings_notifications_disabled
+                                        )
+                                    )
                                 },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.White,
@@ -984,20 +1001,20 @@ fun SettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.cd_help),
                                     tint = SaffronPrimary,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "साधक सहायता एवं समाधान केंद्र",
+                                        text = stringResource(R.string.settings_help_center_title),
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "कॉल / चैट सहायता एवं प्रश्न निवारण",
+                                        text = stringResource(R.string.settings_help_center_subtitle),
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1005,7 +1022,7 @@ fun SettingsScreen(
                             }
                             Icon(
                                 imageVector = Icons.Filled.ChevronRight,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.cd_open_section),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -1026,20 +1043,20 @@ fun SettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                 Icon(
                                     imageVector = Icons.Outlined.Security,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.cd_security),
                                     tint = SaffronPrimary,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "नियम, शर्तें एवं गोपनीयता नीति",
+                                        text = stringResource(R.string.settings_terms_row_title),
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "साधक गोपनीयता एवं सात्विक सेवा नियम",
+                                        text = stringResource(R.string.settings_terms_row_subtitle),
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1047,7 +1064,7 @@ fun SettingsScreen(
                             }
                             Icon(
                                 imageVector = Icons.Filled.ChevronRight,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.cd_open_section),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -1068,20 +1085,20 @@ fun SettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                 Icon(
                                     imageVector = Icons.Default.Help,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.cd_help),
                                     tint = SaffronPrimary,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "सहायता, समर्थन और डेटा FAQ",
+                                        text = stringResource(R.string.settings_faq_row_title),
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "support@devbhasha.com और सुरक्षा FAQ",
+                                        text = stringResource(R.string.settings_faq_row_subtitle),
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1089,7 +1106,7 @@ fun SettingsScreen(
                             }
                             Icon(
                                 imageVector = Icons.Filled.ChevronRight,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.cd_open_section),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -1113,20 +1130,20 @@ fun SettingsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.PrivacyTip,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.cd_privacy),
                                 tint = SaffronPrimary,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "डेटा अधिकार एवं गोपनीयता (DPDP Act)",
+                                    text = stringResource(R.string.settings_dpdp_title),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "आपकी सहमति, संग्रहीत डेटा व गोपनीयता अधिकार",
+                                    text = stringResource(R.string.settings_dpdp_subtitle),
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1148,21 +1165,21 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Security, contentDescription = null, tint = SaffronPrimary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Security, contentDescription = stringResource(R.string.cd_security), tint = SaffronPrimary, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "गोपनीयता नीति (Privacy Policy)",
+                                    text = stringResource(R.string.settings_privacy_policy),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(R.string.cd_open_section), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                        // Disclaimer / अस्वीकरण
+                        // Disclaimer
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1174,16 +1191,16 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Warning, contentDescription = null, tint = SaffronPrimary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Warning, contentDescription = stringResource(R.string.cd_warning), tint = SaffronPrimary, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "Disclaimer / अस्वीकरण",
+                                    text = stringResource(R.string.settings_disclaimer),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(R.string.cd_open_section), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1199,16 +1216,16 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.FolderShared, contentDescription = null, tint = SaffronPrimary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.FolderShared, contentDescription = stringResource(R.string.cd_my_data), tint = SaffronPrimary, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "मेरा डेटा (My Personal Data)",
+                                    text = stringResource(R.string.settings_my_personal_data),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(R.string.cd_open_section), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1224,16 +1241,16 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Undo, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Undo, contentDescription = stringResource(R.string.cd_withdraw_consent), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "सहमति वापस लें (Withdraw Consent)",
+                                    text = stringResource(R.string.settings_withdraw_consent),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(R.string.cd_open_section), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1249,16 +1266,16 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_delete_account), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "खाता हटाएं (Delete Account)",
+                                    text = stringResource(R.string.settings_delete_account),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(R.string.cd_open_section), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -1281,7 +1298,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Legal (कानूनी नीतियां)",
+                            text = stringResource(R.string.settings_legal_title),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -1327,7 +1344,7 @@ fun SettingsScreen(
                                 )
                                 Icon(
                                     imageVector = Icons.Filled.ChevronRight,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.cd_open_section),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -1350,17 +1367,17 @@ fun SettingsScreen(
                             .height(48.dp)
                             .testTag("logout_button"),
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.2.dp, Color(0xFFEF4444)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444))
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.error),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.Logout,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.cd_logout),
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "लॉगआउट करें (Logout)",
+                            text = stringResource(R.string.settings_logout),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -1395,13 +1412,13 @@ fun SettingsScreen(
                 onDismissRequest = { showDeleteAccountConfirm1Dialog = false },
                 title = {
                     Text(
-                        text = "खाता हटाने की पुष्टि करें (Delete Account)",
+                        text = stringResource(R.string.settings_delete_step1_title),
                         fontWeight = FontWeight.Bold
                     )
                 },
                 text = {
                     Text(
-                        text = "क्या आप वाकई अपना Devbhasha खाता हटाना चाहते हैं? आपकी प्रोफ़ाइल, जन्म विवरण और सक्रिय प्राथमिकताएं हटा दी जाएंगी। कृपया जारी रखने से पहले सुनिश्चित करें कि आपका कोई सक्रिय सत्र शेष नहीं है।"
+                        text = stringResource(R.string.settings_delete_step1_body)
                     )
                 },
                 confirmButton = {
@@ -1411,10 +1428,10 @@ fun SettingsScreen(
                             deleteErrorMessage = null
                             showDeleteAccountConfirm2Dialog = true
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                         modifier = Modifier.testTag("delete_confirm1_continue_button")
                     ) {
-                        Text("आगे बढ़ें (Continue)", color = Color.White)
+                        Text(stringResource(R.string.settings_continue), color = Color.White)
                     }
                 },
                 dismissButton = {
@@ -1422,7 +1439,7 @@ fun SettingsScreen(
                         onClick = { showDeleteAccountConfirm1Dialog = false },
                         modifier = Modifier.testTag("delete_confirm1_cancel_button")
                     ) {
-                        Text("रद्द करें (Cancel)")
+                        Text(stringResource(R.string.settings_cancel))
                     }
                 }
             )
@@ -1436,15 +1453,15 @@ fun SettingsScreen(
                 },
                 title = {
                     Text(
-                        text = "अंतिम चेतावनी — खाता स्थायी रूप से हटाएं",
+                        text = stringResource(R.string.settings_delete_step2_title),
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFDC2626)
+                        color = MaterialTheme.colorScheme.error
                     )
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "यह कार्रवाई पूर्ववत नहीं की जा सकती (Permanent & Irreversible)। आपका खाता, व्यक्तिगत डेटा और सहेजी गई जानकारी स्थायी रूप से हटा दी जाएगी।"
+                            text = stringResource(R.string.settings_delete_step2_body)
                         )
                         if (isDeletingAccount) {
                             Row(
@@ -1454,16 +1471,16 @@ fun SettingsScreen(
                             ) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(20.dp),
-                                    color = Color(0xFFDC2626),
+                                    color = MaterialTheme.colorScheme.error,
                                     strokeWidth = 2.dp
                                 )
-                                Text("खाता हटाने का अनुरोध भेजा जा रहा है...", fontSize = 13.sp)
+                                Text(stringResource(R.string.settings_delete_in_progress), fontSize = 13.sp)
                             }
                         }
                         deleteErrorMessage?.let { errMsg ->
                             Text(
                                 text = errMsg,
-                                color = Color(0xFFDC2626),
+                                color = MaterialTheme.colorScheme.error,
                                 fontSize = 12.5.sp
                             )
                         }
@@ -1480,24 +1497,20 @@ fun SettingsScreen(
                                 if (success) {
                                     showDeleteAccountConfirm2Dialog = false
                                     userSession.clearSession()
-                                    Toast.makeText(
-                                        context,
-                                        "आपका खाता स्थायी रूप से हटाने हेतु दर्ज हो गया है।",
-                                        Toast.LENGTH_LONG
-                                    ).show()
+                                    showSnack(context.getString(R.string.settings_delete_success))
                                     onLogoutClick?.invoke()
                                 } else if (requiresReauth) {
                                     showDeleteAccountConfirm2Dialog = false
                                     showReauthRequiredDialog = true
                                 } else {
-                                    deleteErrorMessage = errorMsg ?: "खाता हटाने में समस्या आई। कृपया पुनः प्रयास करें।"
+                                    deleteErrorMessage = errorMsg ?: context.getString(R.string.settings_delete_error)
                                 }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                         modifier = Modifier.testTag("delete_confirm2_button")
                     ) {
-                        Text("स्थायी रूप से हटाएं (Delete)", color = Color.White)
+                        Text(stringResource(R.string.settings_delete_permanently), color = Color.White)
                     }
                 },
                 dismissButton = {
@@ -1506,7 +1519,7 @@ fun SettingsScreen(
                         onClick = { showDeleteAccountConfirm2Dialog = false },
                         modifier = Modifier.testTag("delete_confirm2_cancel_button")
                     ) {
-                        Text("रद्द करें (Cancel)")
+                        Text(stringResource(R.string.settings_cancel))
                     }
                 }
             )
@@ -1518,13 +1531,13 @@ fun SettingsScreen(
                 onDismissRequest = { showReauthRequiredDialog = false },
                 title = {
                     Text(
-                        text = "पुनः सत्यापन आवश्यक (Re-authentication Required)",
+                        text = stringResource(R.string.settings_reauth_title),
                         fontWeight = FontWeight.Bold
                     )
                 },
                 text = {
                     Text(
-                        text = "सुरक्षा कारणों से खाता हटाने के लिए पिछले 5 मिनट के भीतर लॉगिन सत्यापन आवश्यक है। कृपया साइन आउट करके पुनः लॉगिन करें और फिर खाता हटाने का प्रयास करें।"
+                        text = stringResource(R.string.settings_reauth_body)
                     )
                 },
                 confirmButton = {
@@ -1533,17 +1546,13 @@ fun SettingsScreen(
                             showReauthRequiredDialog = false
                             FirebaseAuth.getInstance().signOut()
                             userSession.clearSession()
-                            Toast.makeText(
-                                context,
-                                "कृपया पुनः लॉगिन करके खाता हटाने की पुष्टि करें।",
-                                Toast.LENGTH_LONG
-                            ).show()
+                            showSnack(context.getString(R.string.settings_reauth_toast))
                             onLogoutClick?.invoke()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
                         modifier = Modifier.testTag("reauth_signout_button")
                     ) {
-                        Text("पुनः लॉगिन करें (Re-verify)", color = Color.White)
+                        Text(stringResource(R.string.settings_reauth_cta), color = Color.White)
                     }
                 },
                 dismissButton = {
@@ -1554,7 +1563,7 @@ fun SettingsScreen(
                         },
                         modifier = Modifier.testTag("reauth_retry_button")
                     ) {
-                        Text("पुनः प्रयास करें (Retry)")
+                        Text(stringResource(R.string.settings_retry))
                     }
                 }
             )
@@ -1568,14 +1577,14 @@ fun SettingsScreen(
                 },
                 title = {
                     Text(
-                        text = "सहमति वापस लें (Withdraw Consent)",
+                        text = stringResource(R.string.settings_withdraw_title),
                         fontWeight = FontWeight.Bold
                     )
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "DPDP अधिनियम के अंतर्गत आप अपनी डेटा प्रसंस्करण सहमति वापस ले सकते हैं। सहमति वापस लेने पर परामर्श और वैयक्तिकृत सेवाएं सीमित हो सकती हैं।"
+                            text = stringResource(R.string.settings_withdraw_body)
                         )
                         if (isWithdrawingConsent) {
                             CircularProgressIndicator(
@@ -1596,24 +1605,16 @@ fun SettingsScreen(
                                 showWithdrawConsentDialog = false
                                 if (ok) {
                                     userSession.setGivenConsent(effectiveUserId, false)
-                                    Toast.makeText(
-                                        context,
-                                        "आपकी डेटा सहमति सफलतापूर्वक वापस ले ली गई है।",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    showSnack(context.getString(R.string.settings_withdraw_success))
                                 } else {
-                                    Toast.makeText(
-                                        context,
-                                        "सहमति अपडेट करने में त्रुटि हुई।",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    showSnack(context.getString(R.string.settings_withdraw_error))
                                 }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E)),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                         modifier = Modifier.testTag("withdraw_consent_confirm_button")
                     ) {
-                        Text("सहमति वापस लें", color = Color.White)
+                        Text(stringResource(R.string.settings_withdraw_consent), color = Color.White)
                     }
                 },
                 dismissButton = {
@@ -1622,7 +1623,7 @@ fun SettingsScreen(
                         onClick = { showWithdrawConsentDialog = false },
                         modifier = Modifier.testTag("withdraw_consent_cancel_button")
                     ) {
-                        Text("रद्द करें")
+                        Text(stringResource(R.string.settings_cancel))
                     }
                 }
             )
@@ -1634,7 +1635,7 @@ fun SettingsScreen(
                 onDismissRequest = { showMeraDataDialog = false },
                 title = {
                     Text(
-                        text = "मेरा व्यक्तिगत डेटा (My Personal Data)",
+                        text = stringResource(R.string.settings_my_personal_data),
                         fontWeight = FontWeight.Bold
                     )
                 },
@@ -1643,16 +1644,20 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.verticalScroll(rememberScrollState())
                     ) {
-                        val notSet = "उपलब्ध नहीं (Not set)"
-                        Text("नाम: ${userName.ifBlank { notSet }}", fontSize = 13.sp)
-                        Text("फ़ोन: ${phone.ifBlank { notSet }}", fontSize = 13.sp)
-                        Text("ईमेल: ${email.ifBlank { notSet }}", fontSize = 13.sp)
-                        Text("जन्म तिथि: ${dob.ifBlank { notSet }}", fontSize = 13.sp)
-                        Text("जन्म समय: ${birthTime.ifBlank { notSet }}", fontSize = 13.sp)
-                        Text("जन्म स्थान: ${birthPlace.ifBlank { notSet }}", fontSize = 13.sp)
-                        Text("गोत्र: ${gotra.ifBlank { notSet }}", fontSize = 13.sp)
-                        Text("लिंग: ${gender.ifBlank { notSet }}", fontSize = 13.sp)
-                        Text("उपयोगकर्ता ID: ${effectiveUserId.ifBlank { notSet }}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val notSet = stringResource(R.string.settings_not_set)
+                        Text(stringResource(R.string.settings_data_label_name, userName.ifBlank { notSet }), fontSize = 13.sp)
+                        Text(stringResource(R.string.settings_data_label_phone, phone.ifBlank { notSet }), fontSize = 13.sp)
+                        Text(stringResource(R.string.settings_data_label_email, email.ifBlank { notSet }), fontSize = 13.sp)
+                        Text(stringResource(R.string.settings_data_label_dob, dob.ifBlank { notSet }), fontSize = 13.sp)
+                        Text(stringResource(R.string.settings_data_label_birth_time, birthTime.ifBlank { notSet }), fontSize = 13.sp)
+                        Text(stringResource(R.string.settings_data_label_birth_place, birthPlace.ifBlank { notSet }), fontSize = 13.sp)
+                        Text(stringResource(R.string.settings_data_label_gotra, gotra.ifBlank { notSet }), fontSize = 13.sp)
+                        Text(stringResource(R.string.settings_data_label_gender, gender.ifBlank { notSet }), fontSize = 13.sp)
+                        Text(
+                            stringResource(R.string.settings_data_label_user_id, effectiveUserId.ifBlank { notSet }),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 },
                 confirmButton = {
@@ -1661,7 +1666,7 @@ fun SettingsScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
                         modifier = Modifier.testTag("mera_data_close_button")
                     ) {
-                        Text("ठीक है (OK)", color = Color.White)
+                        Text(stringResource(R.string.settings_ok), color = Color.White)
                     }
                 },
                 dismissButton = {
@@ -1672,7 +1677,7 @@ fun SettingsScreen(
                         },
                         modifier = Modifier.testTag("mera_data_edit_button")
                     ) {
-                        Text("संपादित करें (Edit)")
+                        Text(stringResource(R.string.settings_edit))
                     }
                 }
             )
@@ -1684,13 +1689,13 @@ fun SettingsScreen(
                 onDismissRequest = { showSupportDialog = false },
                 title = {
                     Text(
-                        text = "साधक सहायता केंद्र",
+                        text = stringResource(R.string.settings_support_dialog_title),
                         fontWeight = FontWeight.Bold
                     )
                 },
                 text = {
                     Text(
-                        text = "किसी भी तकनीकी सहायता, भुगतान पूछताछ या परामर्श शिकायत के लिए support@devbhasha.com पर संपर्क करें या सहायता एवं FAQ अनुभाग खोलें।"
+                        text = stringResource(R.string.settings_support_dialog_body)
                     )
                 },
                 confirmButton = {
@@ -1707,14 +1712,14 @@ fun SettingsScreen(
                                     )
                                     context.startActivity(emailIntent)
                                 } catch (_: Exception) {
-                                    Toast.makeText(context, "support@devbhasha.com", Toast.LENGTH_SHORT).show()
+                                    showSnack("support@devbhasha.com")
                                 }
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
                         modifier = Modifier.testTag("support_dialog_open_button")
                     ) {
-                        Text("सहायता खोलें (Open Support)", color = Color.White)
+                        Text(stringResource(R.string.settings_support_dialog_open), color = Color.White)
                     }
                 },
                 dismissButton = {
@@ -1722,7 +1727,7 @@ fun SettingsScreen(
                         onClick = { showSupportDialog = false },
                         modifier = Modifier.testTag("support_dialog_close_button")
                     ) {
-                        Text("बंद करें (Close)")
+                        Text(stringResource(R.string.settings_close))
                     }
                 }
             )
@@ -1734,13 +1739,13 @@ fun SettingsScreen(
                 onDismissRequest = { showTermsDialog = false },
                 title = {
                     Text(
-                        text = "नियम, शर्तें एवं गोपनीयता नीति",
+                        text = stringResource(R.string.settings_terms_row_title),
                         fontWeight = FontWeight.Bold
                     )
                 },
                 text = {
                     Text(
-                        text = "Devbhasha पर सभी वैदिक एवं स्वप्न परामर्श आध्यात्मिक मार्गदर्शन के लिए हैं। हमारी संपूर्ण सेवा शर्तें, गोपनीयता नीति और DPDP अनुपालन विवरण देखें।"
+                        text = stringResource(R.string.settings_terms_dialog_body)
                     )
                 },
                 confirmButton = {
@@ -1756,7 +1761,7 @@ fun SettingsScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
                         modifier = Modifier.testTag("terms_dialog_view_button")
                     ) {
-                        Text("नीतियां देखें (View Legal)", color = Color.White)
+                        Text(stringResource(R.string.settings_terms_dialog_view), color = Color.White)
                     }
                 },
                 dismissButton = {
@@ -1764,7 +1769,7 @@ fun SettingsScreen(
                         onClick = { showTermsDialog = false },
                         modifier = Modifier.testTag("terms_dialog_close_button")
                     ) {
-                        Text("बंद करें (Close)")
+                        Text(stringResource(R.string.settings_close))
                     }
                 }
             )
@@ -1776,12 +1781,12 @@ fun SettingsScreen(
                 onDismissRequest = { showLogoutConfirmDialog = false },
                 title = {
                     Text(
-                        text = "लॉगआउट करें (Logout)",
+                        text = stringResource(R.string.settings_logout),
                         fontWeight = FontWeight.Bold
                     )
                 },
                 text = {
-                    Text(text = "क्या आप वाकई अपने खाते से लॉगआउट करना चाहते हैं?")
+                    Text(text = stringResource(R.string.settings_logout_confirm_body))
                 },
                 confirmButton = {
                     Button(
@@ -1789,10 +1794,10 @@ fun SettingsScreen(
                             showLogoutConfirmDialog = false
                             onLogoutClick?.invoke()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                         modifier = Modifier.testTag("logout_confirm_button")
                     ) {
-                        Text("लॉगआउट (Logout)", color = Color.White)
+                        Text(stringResource(R.string.settings_logout), color = Color.White)
                     }
                 },
                 dismissButton = {
@@ -1800,7 +1805,7 @@ fun SettingsScreen(
                         onClick = { showLogoutConfirmDialog = false },
                         modifier = Modifier.testTag("logout_cancel_button")
                     ) {
-                        Text("रद्द करें (Cancel)")
+                        Text(stringResource(R.string.settings_cancel))
                     }
                 }
             )
@@ -1817,23 +1822,25 @@ fun SettingsScreen(
 
             AlertDialog(
                 onDismissRequest = { if (!isSavingProfile) showEditProfileDialog = false },
-                title = { Text("प्रोफ़ाइल विवरण अपडेट करें", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.settings_edit_profile_title), fontWeight = FontWeight.Bold) },
                 text = {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.verticalScroll(rememberScrollState())
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .imePadding()
                     ) {
                         OutlinedTextField(
                             value = draftName,
                             onValueChange = { draftName = it },
-                            label = { Text("नाम (Name)") },
+                            label = { Text(stringResource(R.string.settings_field_name)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = draftPhone,
                             onValueChange = { draftPhone = it },
-                            label = { Text("फ़ोन नंबर (Phone)") },
+                            label = { Text(stringResource(R.string.settings_field_phone)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -1841,28 +1848,28 @@ fun SettingsScreen(
                         OutlinedTextField(
                             value = draftDob,
                             onValueChange = { draftDob = it },
-                            label = { Text("जन्म तिथि (Birth Date)") },
+                            label = { Text(stringResource(R.string.settings_field_dob)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = draftBirthTime,
                             onValueChange = { draftBirthTime = it },
-                            label = { Text("जन्म समय (Birth Time)") },
+                            label = { Text(stringResource(R.string.settings_field_birth_time)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = draftBirthPlace,
                             onValueChange = { draftBirthPlace = it },
-                            label = { Text("जन्म स्थान (Birth Place)") },
+                            label = { Text(stringResource(R.string.settings_field_birth_place)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = draftGotra,
                             onValueChange = { draftGotra = it },
-                            label = { Text("गोत्र (Gotra)") },
+                            label = { Text(stringResource(R.string.settings_field_gotra)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1901,15 +1908,15 @@ fun SettingsScreen(
                                     userSession.setBirthPlace(cleanPlace)
                                     userSession.setGotra(cleanGotra)
                                     showEditProfileDialog = false
-                                    Toast.makeText(context, "प्रोफ़ाइल सहेजी गई", Toast.LENGTH_SHORT).show()
+                                    showSnack(context.getString(R.string.settings_profile_saved))
                                 } else {
-                                    Toast.makeText(context, "प्रोफ़ाइल सहेजने में त्रुटि", Toast.LENGTH_SHORT).show()
+                                    showSnack(context.getString(R.string.settings_profile_save_error))
                                 }
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary)
                     ) {
-                        Text("सहेजें (Save)", color = Color.White)
+                        Text(stringResource(R.string.settings_save), color = Color.White)
                     }
                 },
                 dismissButton = {
@@ -1917,7 +1924,7 @@ fun SettingsScreen(
                         enabled = !isSavingProfile,
                         onClick = { showEditProfileDialog = false }
                     ) {
-                        Text("रद्द करें")
+                        Text(stringResource(R.string.settings_cancel))
                     }
                 }
             )

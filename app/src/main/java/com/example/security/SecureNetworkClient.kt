@@ -1,12 +1,17 @@
 package com.example.security
 
 import com.example.BuildConfig
+import com.example.utils.CrashlyticsUtils
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import okhttp3.CertificatePinner
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
-import okhttp3.Response
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -17,7 +22,7 @@ import java.util.concurrent.TimeUnit
  * Features:
  * 1. Strict SSL / Certificate Pinning against MitM attacks.
  * 2. Mandatory HTTPS enforcement on all outbound requests (throws SecurityException on cleartext HTTP).
- * 3. Automatic Bearer Authentication token injection via Firebase Auth.
+ * 3. Non-blocking Bearer Authentication token management via Dispatchers.IO coroutines.
  * 4. Standard defensive security headers (X-Content-Type-Options, X-Frame-Options, X-XSS-Protection, X-App-Platform, Version).
  * 5. Production log stripping: Logging is completely encapsulated within BuildConfig.DEBUG.
  */
@@ -27,16 +32,70 @@ object SecureNetworkClient {
     private const val READ_TIMEOUT_SEC = 20L
     private const val WRITE_TIMEOUT_SEC = 20L
 
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var cachedAuthToken: String? = null
+
+    private val ALLOWED_FIRST_PARTY_HOSTS = setOf(
+        "devbhasha.com",
+        "api.devbhasha.com",
+        "devbhasha-d9e22.web.app",
+        "devbhasha-d9e22.firebaseapp.com",
+        "us-central1-devbhasha-d9e22.cloudfunctions.net"
+    )
+
+    private fun isFirstPartyHost(host: String): Boolean {
+        val normalized = host.lowercase()
+        return normalized in ALLOWED_FIRST_PARTY_HOSTS ||
+            normalized.endsWith(".devbhasha.com") ||
+            normalized.endsWith("-devbhasha-d9e22.cloudfunctions.net")
+    }
+
+    fun clearAuthToken() {
+        cachedAuthToken = null
+    }
+
     /**
      * System-backed TLS verification (avoids breaking when Google/Firebase/Razorpay rotate certificates).
      */
     val certificatePinner: CertificatePinner = CertificatePinner.DEFAULT
 
     /**
+     * Retrieves and caches the current Firebase Auth ID token on Dispatchers.IO without blocking the main thread.
+     */
+    suspend fun fetchAuthToken(forceRefresh: Boolean = false): String? = withContext(Dispatchers.IO) {
+        val currentUser = FirebaseAuth.getInstance().currentUser
+        if (currentUser == null || currentUser.isAnonymous) {
+            cachedAuthToken = null
+            return@withContext null
+        }
+        try {
+            val token = currentUser.getIdToken(forceRefresh).await()?.token
+            if (!token.isNullOrBlank()) {
+                cachedAuthToken = token
+            }
+            token
+        } catch (e: Exception) {
+            CrashlyticsUtils.logNonFatal(e)
+            cachedAuthToken
+        }
+    }
+
+    /**
+     * Asynchronously refreshes the cached Firebase Auth ID token on Dispatchers.IO.
+     */
+    fun refreshAuthTokenAsync(forceRefresh: Boolean = false) {
+        ioScope.launch {
+            fetchAuthToken(forceRefresh)
+        }
+    }
+
+    /**
      * Security & Auth Interceptor:
      * - Intercepts all outbound requests and checks URL protocol scheme. Throws java.security.SecurityException on cleartext HTTP.
      * - Injects global defensive security headers (X-Content-Type-Options, X-Frame-Options, X-XSS-Protection, X-App-Platform, Version).
-     * - Attaches Firebase Auth Bearer JWT tokens securely.
+     * - Attaches cached Firebase Auth Bearer JWT tokens ONLY to allowlisted first-party hosts and triggers background refresh on Dispatchers.IO.
      */
     private val securityInterceptor = Interceptor { chain ->
         val original = chain.request()
@@ -55,24 +114,17 @@ object SecureNetworkClient {
             .header("X-App-Version", BuildConfig.VERSION_NAME)
             .header("X-Client-Build", BuildConfig.VERSION_CODE.toString())
 
-        // Attach Firebase Auth Token if available and not already set
-        if (original.header("Authorization") == null) {
+        // Attach Firebase Auth Token only for allowlisted first-party hosts and non-anonymous users
+        if (original.header("Authorization") == null && isFirstPartyHost(original.url.host)) {
             val currentUser = FirebaseAuth.getInstance().currentUser
-            if (currentUser != null) {
-                try {
-                    val tokenResult = kotlinx.coroutines.runBlocking {
-                        try {
-                            currentUser.getIdToken(false).await()?.token
-                        } catch (_: Exception) {
-                            null
-                        }
-                    }
-                    if (!tokenResult.isNullOrBlank()) {
-                        requestBuilder.header("Authorization", "Bearer $tokenResult")
-                    }
-                } catch (_: Exception) {
-                    // Do not block request if auth token retrieval fails
+            if (currentUser != null && !currentUser.isAnonymous) {
+                val tokenResult = cachedAuthToken
+                if (!tokenResult.isNullOrBlank()) {
+                    requestBuilder.header("Authorization", "Bearer $tokenResult")
                 }
+                refreshAuthTokenAsync(forceRefresh = false)
+            } else {
+                cachedAuthToken = null
             }
         }
 

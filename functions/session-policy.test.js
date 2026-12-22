@@ -17,19 +17,24 @@ test('validRates limits 5 to 100 whole rupees', ()=>{
 });
 
 test('free 5 min then paid with 50rs subsidy', ()=>{
-  const trial={...base,isFreeTrial:true,reservedPaise:10000,startedAt:100000,seekerParticipated:true,providerParticipated:true};
+  const trial={...base,isFreeTrial:true,reservedPaise:10000,startedAt:100000,endsAt:100000+900000,seekerParticipated:true,providerParticipated:true};
   // 6 minutes elapsed: first 5 mins free (subsidy 5000 paise = 50rs), 1 paid minute (1000 paise). Total charged 1000, payout = 5000 + 600 = 5600.
   const res = settlement(trial, 100000 + 360000);
   assert.equal(res.minutes, 6);
   assert.equal(res.charged, 1000);
   assert.equal(res.payout, 5600);
+  // Missing explicit seekerParticipated === true or providerParticipated === true gets 0 subsidy
+  assert.equal(settlement({...trial, providerParticipated: undefined}, 100000 + 240000).payout, 0);
+  assert.equal(settlement({...trial, seekerParticipated: undefined}, 100000 + 240000).payout, 0);
+  // Settlement clamps elapsed time to endsAt
+  assert.equal(settlement({...base, startedAt: 100000, endsAt: 400000}, 900000).minutes, 5);
 });
 
 test('pending call connection has no charge even after provider accepts',()=>assert.equal(settlement({...base,startedAt:null},200000).charged,0));
 
-test('provider must be approved verified online and not deleting',()=>{
+test('provider must be approved verified online and not deleting or suspended',()=>{
  const p={status:'APPROVED',isVerified:true,isOnline:true};assert.equal(eligibleProvider(p),true);
- for(const change of [{status:'PENDING'},{isVerified:false},{isOnline:false},{isAvailable:false},{blocked:true},{disabled:true},{deletionPending:true}])assert.equal(eligibleProvider({...p,...change}),false);
+ for(const change of [{status:'PENDING'},{isVerified:false},{isOnline:false},{isAvailable:false},{blocked:true},{disabled:true},{deletionPending:true},{suspended:true},{isSuspended:true},{accountStatus:'suspended'}])assert.equal(eligibleProvider({...p,...change}),false);
 });
 
 test('sendInitialMessage enforces seeker-only, non-expired pending state, and first-message-only', async () => {
@@ -335,6 +340,91 @@ test('per-minute session with pricePerMinPaise 0 throws error', () => {
       startedAt: 100000,
     }, 100000 + 60000);
   }, /Invalid pricePerMinPaise/);
+});
+
+test('sessions.accept extends endsAt and settleAfter by 120s for call sessions', async () => {
+  const store = new Map();
+  const makeSnap = (path) => {
+    const val = store.get(path);
+    return {
+      exists: val !== undefined,
+      data: () => (val ? { ...val } : undefined),
+      get: (k) => (val ? val[k] : undefined),
+      ref: { path },
+    };
+  };
+  class HttpsError extends Error {
+    constructor(code, message) { super(message); this.code = code; }
+  }
+  const sessions = require('./sessions')({
+    db: {
+      doc: (path) => ({ path }),
+      runTransaction: async (fn) => fn({
+        get: async (ref) => makeSnap(ref.path),
+        create: (ref, data) => store.set(ref.path, { ...data }),
+        set: (ref, data, opts) => store.set(ref.path, { ...(opts?.merge ? (store.get(ref.path) || {}) : {}), ...data }),
+        update: (ref, data) => store.set(ref.path, { ...(store.get(ref.path) || {}), ...data }),
+        delete: (ref) => store.delete(ref.path),
+      }),
+    },
+    FieldValue: { serverTimestamp: () => 'SERVER_TS', increment: (n) => n, delete: () => undefined },
+    Timestamp: { fromMillis: (ms) => ({ toMillis: () => ms }), now: () => ({ toMillis: () => Date.now() }) },
+    HttpsError,
+    config: async () => ({ agreementVersion: '2.0', sadhakSharePercent: 60 }),
+    id: (v) => v,
+    uid: (r) => r.auth.uid,
+    channel: (id) => `devbhasha_${id}`,
+  });
+
+  store.set('users/seekerCall', { name: 'Aarav', walletBalance: 50000 });
+  store.set('providers/provCall', {
+    name: 'Acharya',
+    status: 'APPROVED',
+    isVerified: true,
+    isOnline: true,
+    isAvailable: true,
+    acceptedAgreementVersion: '2.0',
+    callPricePerMin: 20,
+  });
+
+  const started = await sessions.start({
+    auth: { uid: 'seekerCall', token: {} },
+    data: { type: 'CALL_PER_MIN', providerId: 'provCall', idempotencyKey: 'k_call_grace' },
+  });
+  const beforeAccept = Date.now();
+  await sessions.accept({
+    auth: { uid: 'provCall' },
+    data: { sessionId: started.sessionId },
+  });
+  const saved = store.get(`sessions/${started.sessionId}`);
+  assert.equal(saved.status, 'accepted');
+  assert.ok(saved.endsAt.toMillis() >= beforeAccept + 119000);
+  assert.ok(saved.settleAfter.toMillis() >= beforeAccept + 119000);
+});
+
+test('P0 backend contracts: userId-only comment check, webhook status retries, transactional FCM prune, notification_log index', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const indexSrc = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+  const indexesJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'firestore.indexes.json'), 'utf8'));
+
+  assert.match(indexSrc, /async function pruneInvalidFcmToken\(/);
+  assert.doesNotMatch(indexSrc, /arrayRemove\(invalidToken\)/);
+  assert.match(indexSrc, /status:\s*['"]processed['"]/);
+  assert.match(indexSrc, /status:\s*['"]failed['"]/);
+  const commentFnMatch = indexSrc.match(/exports\.onPublicDreamCommentWritten[\s\S]{0,1200}/);
+  assert.ok(commentFnMatch);
+  assert.match(commentFnMatch[0], /afterData\.userId/);
+  assert.doesNotMatch(commentFnMatch[0], /afterData\.authorId/);
+
+  const hasNotificationLogIndex = indexesJson.indexes.some(idx =>
+    idx.collectionGroup === 'notification_log' &&
+    Array.isArray(idx.fields) &&
+    idx.fields.length === 2 &&
+    idx.fields[0].fieldPath === 'audience' &&
+    idx.fields[1].fieldPath === 'sentAt'
+  );
+  assert.equal(hasNotificationLogIndex, true);
 });
 
 

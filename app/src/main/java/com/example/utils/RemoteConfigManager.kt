@@ -29,10 +29,10 @@ data class RemoteConfigState(
 
     // Dynamic UI Strings
     val homeSearchHint: String = "Search sadhaks or topics...",
-    val poochhoCardBadge: String = "Quick Spiritual Guidance",
+    val poochhoCardBadge: String = "Private 1-on-1 Guidance",
     val poochhoCardTitle: String = "Have a question on your mind?",
     val poochhoCardSubtitle: String = "Describe your concern and receive personalized Vedic guidance",
-    val poochhoCardInputHint: String = "Ask your question here...",
+    val poochhoCardInputHint: String = "Write your question...",
     val sadhakScreenTitle: String = "Verified Vedic Sadhaks",
     val sadhakScreenSubtitle: String = "1-on-1 Vedic consultation & spiritual guidance",
     val remedyScreenTitle: String = "Remedy & Vedic Wisdom",

@@ -136,8 +136,9 @@ fun VedicAnimatedSearchBar(
         animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
         label = "search_elevation"
     )
+    val colorScheme = MaterialTheme.colorScheme
     val animatedBorderColor by animateColorAsState(
-        targetValue = if (isFocused) SaffronPrimary else Color(0xFFE2E8F0),
+        targetValue = if (isFocused) colorScheme.primary else colorScheme.outlineVariant,
         animationSpec = tween(durationMillis = 300),
         label = "search_border_color"
     )
@@ -147,12 +148,12 @@ fun VedicAnimatedSearchBar(
         label = "search_border_width"
     )
     val animatedBgColor by animateColorAsState(
-        targetValue = Color.White,
+        targetValue = colorScheme.surface,
         animationSpec = tween(durationMillis = 300),
         label = "search_bg_color"
     )
     val animatedIconTint by animateColorAsState(
-        targetValue = if (isFocused) SaffronPrimary else Color(0xFF64748B),
+        targetValue = if (isFocused) colorScheme.primary else colorScheme.onSurfaceVariant,
         animationSpec = tween(durationMillis = 300),
         label = "search_icon_tint"
     )
@@ -341,23 +342,33 @@ fun VedicAnimatedSearchBar(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        val suggestions = listOf(
-                            "आध्यात्मिक परामर्श",
-                            "स्वप्न विचार",
-                            "मार्गदर्शन मिलान",
-                            "पारिवारिक समस्या",
-                            "स्वास्थ्य"
-                        )
+                        val suggestions = if (isHindi) {
+                            listOf(
+                                "आध्यात्मिक परामर्श",
+                                "स्वप्न विचार",
+                                "पारिवारिक शांति",
+                                "स्वास्थ्य",
+                                "दैनिक साधना"
+                            )
+                        } else {
+                            listOf(
+                                "Spiritual Guidance",
+                                "Dream Meaning",
+                                "Family Peace",
+                                "Health",
+                                "Daily Sadhana"
+                            )
+                        }
 
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            items(suggestions) { item ->
+                            items(suggestions, key = { it }) { item ->
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = SaffronContainer.copy(alpha = 0.45f),
-                                    border = BorderStroke(1.dp, SaffronPrimary.copy(alpha = 0.2f)),
+                                    color = colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                    border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.25f)),
                                     modifier = Modifier.clickable {
                                         onSearchQueryChange(item)
                                     }
@@ -369,7 +380,7 @@ fun VedicAnimatedSearchBar(
                                         Icon(
                                             imageVector = Icons.Filled.AutoAwesome,
                                             contentDescription = null,
-                                            tint = SaffronPrimary,
+                                            tint = colorScheme.primary,
                                             modifier = Modifier.size(13.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
@@ -377,7 +388,7 @@ fun VedicAnimatedSearchBar(
                                             text = item,
                                             style = MaterialTheme.typography.bodySmall.copy(
                                                 fontWeight = FontWeight.Medium,
-                                                color = SaffronPrimary
+                                                color = colorScheme.onPrimaryContainer
                                             )
                                         )
                                     }

@@ -34,13 +34,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -100,7 +100,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -156,8 +156,11 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseException
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
@@ -590,7 +593,7 @@ fun LoginScreen(
     Scaffold(
         modifier = modifier
             .fillMaxSize()
-            .onGloballyPositioned { rootLayoutCoordinates = it }
+            .onPlaced { rootLayoutCoordinates = it }
             .pointerInput(Unit) {
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
@@ -630,7 +633,7 @@ fun LoginScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .imePadding()
+                .consumeWindowInsets(innerPadding)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -1167,7 +1170,7 @@ private fun PhoneInputRow(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 56.dp)
-                .onGloballyPositioned { onPhoneFieldBoundsChanged(it.boundsInRoot()) }
+                .onPlaced { onPhoneFieldBoundsChanged(it.boundsInRoot()) }
                 .focusRequester(focusRequester)
                 .testTag("phone_number_input")
         )
@@ -1353,8 +1356,12 @@ fun LoginScreen(
     LaunchedEffect(Unit) {
         val existing = auth.currentUser
         if (existing != null) {
-            val savedSessionName = userSession.getUserName().takeUnless {
-                it.isBlank() || it.equals("Devotee", ignoreCase = true) || it.equals("Sadhak", ignoreCase = true)
+            val savedSessionName = if (userSession.getUserId() == existing.uid) {
+                userSession.getUserName().takeUnless {
+                    it.isBlank() || it.equals("Devotee", ignoreCase = true) || it.equals("Sadhak", ignoreCase = true)
+                }
+            } else {
+                null
             }
             val name = existing.displayName?.takeIf { it.isNotBlank() }
                 ?: savedSessionName
@@ -1383,6 +1390,13 @@ fun LoginScreen(
                 otpErrorMessage = context.getString(R.string.login_otp_invalid)
             }
 
+            is FirebaseAuthUserCollisionException -> {
+                val collisionMsg = e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: context.getString(R.string.login_error_generic)
+                externalSnackbarMessage = collisionMsg
+                otpErrorMessage = collisionMsg
+            }
+
             else -> {
                 val message = e?.localizedMessage?.takeIf { it.isNotBlank() }
                 if (message != null) {
@@ -1396,20 +1410,59 @@ fun LoginScreen(
         }
     }
 
+    fun authenticateOrLinkCredential(
+        credential: AuthCredential,
+        onAuthenticated: (FirebaseUser) -> Unit,
+        onFailed: (Exception?) -> Unit
+    ) {
+        val existingUser = auth.currentUser?.takeIf { !it.isAnonymous }
+        if (existingUser != null) {
+            existingUser.linkWithCredential(credential).addOnCompleteListener { linkTask ->
+                val linkedUser = linkTask.result?.user ?: auth.currentUser
+                if (linkTask.isSuccessful && linkedUser != null) {
+                    onAuthenticated(linkedUser)
+                } else if (linkTask.exception is FirebaseAuthUserCollisionException) {
+                    auth.signInWithCredential(credential).addOnCompleteListener { signInTask ->
+                        val signedInUser = signInTask.result?.user ?: auth.currentUser
+                        if (signInTask.isSuccessful && signedInUser != null) {
+                            onAuthenticated(signedInUser)
+                        } else {
+                            onFailed(signInTask.exception)
+                        }
+                    }
+                } else {
+                    onFailed(linkTask.exception)
+                }
+            }
+        } else {
+            auth.signInWithCredential(credential).addOnCompleteListener { task ->
+                val signedInUser = task.result?.user ?: auth.currentUser
+                if (task.isSuccessful && signedInUser != null) {
+                    onAuthenticated(signedInUser)
+                } else {
+                    onFailed(task.exception)
+                }
+            }
+        }
+    }
+
     fun signInWithPhoneCredential(credential: PhoneAuthCredential) {
         isSubmitting = true
         otpErrorMessage = null
-        auth.signInWithCredential(credential).addOnCompleteListener { task ->
-            isSubmitting = false
-            if (task.isSuccessful && auth.currentUser != null) {
-                val firebaseUser = auth.currentUser!!
+        authenticateOrLinkCredential(
+            credential = credential,
+            onAuthenticated = { firebaseUser ->
                 val resolvedPhone = if (activePhoneDigits.isNotBlank()) {
                     "$activeDialCode$activePhoneDigits"
                 } else {
                     firebaseUser.phoneNumber ?: ""
                 }
-                val savedName = userSession.getUserName().takeUnless {
-                    it.isBlank() || it.equals("Devotee", ignoreCase = true) || it.equals("Sadhak", ignoreCase = true)
+                val savedName = if (userSession.getUserId() == firebaseUser.uid) {
+                    userSession.getUserName().takeUnless {
+                        it.isBlank() || it.equals("Devotee", ignoreCase = true) || it.equals("Sadhak", ignoreCase = true)
+                    }
+                } else {
+                    null
                 }
                 val finalName = savedName
                     ?: firebaseUser.displayName?.takeIf { it.isNotBlank() }
@@ -1418,15 +1471,19 @@ fun LoginScreen(
                     uid = firebaseUser.uid,
                     userName = finalName,
                     phoneNumber = resolvedPhone,
-                    email = ""
-                )
-                onLoginSuccess(firebaseUser.uid, finalName, resolvedPhone, "user")
-            } else {
+                    email = firebaseUser.email.orEmpty()
+                ) {
+                    isSubmitting = false
+                    onLoginSuccess(firebaseUser.uid, finalName, resolvedPhone, "user")
+                }
+            },
+            onFailed = { exception ->
+                isSubmitting = false
                 otpCode = ""
                 otpStatusMessage = null
-                handleAuthException(task.exception)
+                handleAuthException(exception)
             }
-        }
+        )
     }
 
     fun triggerVerifyOtp() {
@@ -1539,22 +1596,14 @@ fun LoginScreen(
 
         val filter = IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION)
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(
-                    smsReceiver,
-                    filter,
-                    "com.google.android.gms.auth.api.phone.permission.SEND",
-                    null,
-                    Context.RECEIVER_EXPORTED
-                )
-            } else {
-                context.registerReceiver(
-                    smsReceiver,
-                    filter,
-                    "com.google.android.gms.auth.api.phone.permission.SEND",
-                    null
-                )
-            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                context,
+                smsReceiver,
+                filter,
+                "com.google.android.gms.auth.api.phone.permission.SEND",
+                null,
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+            )
         } catch (_: Exception) {
             // Ignore duplicate registration
         }
@@ -1602,32 +1651,38 @@ fun LoginScreen(
                     val idToken = googleCredential.idToken
                     if (idToken.isNotBlank()) {
                         val firebaseCred = GoogleAuthProvider.getCredential(idToken, null)
-                        auth.signInWithCredential(firebaseCred)
-                            .addOnSuccessListener {
-                                isSubmitting = false
-                                val user = auth.currentUser
-                                if (user != null) {
-                                    val resolvedEmail = googleCredential.id.ifBlank { user.email ?: "" }
-                                    val finalName = (googleCredential.displayName ?: "").trim().ifBlank {
-                                        user.displayName?.trim()?.takeIf { it.isNotBlank() }
-                                            ?: resolvedEmail.substringBefore("@").trim().takeIf { it.isNotBlank() }
-                                            ?: context.getString(R.string.login_guest_name)
+                        authenticateOrLinkCredential(
+                            credential = firebaseCred,
+                            onAuthenticated = { user ->
+                                val resolvedEmail = googleCredential.id.ifBlank { user.email ?: "" }
+                                val savedSessionName = if (userSession.getUserId() == user.uid) {
+                                    userSession.getUserName().takeUnless {
+                                        it.isBlank() || it.equals("Devotee", ignoreCase = true) || it.equals("Sadhak", ignoreCase = true)
                                     }
-                                    UserManager.initializeOrSyncUser(
-                                        uid = user.uid,
-                                        userName = finalName,
-                                        phoneNumber = user.phoneNumber ?: "",
-                                        email = resolvedEmail
-                                    )
-                                    onLoginSuccess(user.uid, finalName, user.phoneNumber ?: "", "user")
                                 } else {
-                                    externalSnackbarRes = R.string.login_error_google_failed
+                                    null
                                 }
-                            }
-                            .addOnFailureListener { e ->
+                                val finalName = (googleCredential.displayName ?: "").trim().ifBlank {
+                                    user.displayName?.trim()?.takeIf { it.isNotBlank() }
+                                        ?: savedSessionName
+                                        ?: resolvedEmail.substringBefore("@").trim().takeIf { it.isNotBlank() }
+                                        ?: context.getString(R.string.login_guest_name)
+                                }
+                                UserManager.initializeOrSyncUser(
+                                    uid = user.uid,
+                                    userName = finalName,
+                                    phoneNumber = user.phoneNumber ?: "",
+                                    email = resolvedEmail
+                                ) {
+                                    isSubmitting = false
+                                    onLoginSuccess(user.uid, finalName, user.phoneNumber ?: "", "user")
+                                }
+                            },
+                            onFailed = { e ->
                                 isSubmitting = false
                                 handleAuthException(e)
                             }
+                        )
                     } else {
                         isSubmitting = false
                         externalErrorCount += 1

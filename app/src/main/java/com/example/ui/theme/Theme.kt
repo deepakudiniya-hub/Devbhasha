@@ -32,7 +32,7 @@ val DevbhashaLightColorScheme = lightColorScheme(
     secondaryContainer = SecondaryContainerLight,
     onSecondaryContainer = OnSecondaryContainerLight,
 
-    // Tertiary Palette (Sacred Peacock Teal & Tulsi Emerald)
+    // Tertiary Palette (Warm Sandalwood Gold & Deep Saffron Accents)
     tertiary = TertiaryLight,
     onTertiary = OnTertiaryLight,
     tertiaryContainer = TertiaryContainerLight,
@@ -73,7 +73,7 @@ val DevbhashaDarkColorScheme = darkColorScheme(
     secondaryContainer = SecondaryContainerDark,
     onSecondaryContainer = OnSecondaryContainerDark,
 
-    // Tertiary Palette (Luminous Peacock Teal)
+    // Tertiary Palette (Warm Luminous Sandalwood Gold)
     tertiary = TertiaryDark,
     onTertiary = OnTertiaryDark,
     tertiaryContainer = TertiaryContainerDark,
@@ -128,11 +128,13 @@ fun DevbhashaTheme(
         }
     }
 
+    val typography = rememberDevbhashaTypography()
+
     CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
         ProvideFeedbackHandler {
             MaterialTheme(
                 colorScheme = colorScheme,
-                typography = DevbhashaTypography,
+                typography = typography,
                 shapes = DevbhashaShapes,
                 content = content
             )

@@ -24,14 +24,14 @@ internal val ManropeHindFontFamily = FontFamily(
     Font(R.font.manrope_hind_800, FontWeight.ExtraBold)
 )
 
-/** Preserve every existing typography metric and weight; replace the family only. */
+/** Preserve every existing typography metric and weight; keep display/headline serif and body/UI Hind sans. */
 internal fun Typography.withManropeHindFontFamily(): Typography = copy(
-    displayLarge = displayLarge.copy(fontFamily = ManropeHindFontFamily),
-    displayMedium = displayMedium.copy(fontFamily = ManropeHindFontFamily),
-    displaySmall = displaySmall.copy(fontFamily = ManropeHindFontFamily),
-    headlineLarge = headlineLarge.copy(fontFamily = ManropeHindFontFamily),
-    headlineMedium = headlineMedium.copy(fontFamily = ManropeHindFontFamily),
-    headlineSmall = headlineSmall.copy(fontFamily = ManropeHindFontFamily),
+    displayLarge = displayLarge.copy(fontFamily = TiroFontFamily),
+    displayMedium = displayMedium.copy(fontFamily = TiroFontFamily),
+    displaySmall = displaySmall.copy(fontFamily = TiroFontFamily),
+    headlineLarge = headlineLarge.copy(fontFamily = TiroFontFamily),
+    headlineMedium = headlineMedium.copy(fontFamily = TiroFontFamily),
+    headlineSmall = headlineSmall.copy(fontFamily = TiroFontFamily),
     titleLarge = titleLarge.copy(fontFamily = ManropeHindFontFamily),
     titleMedium = titleMedium.copy(fontFamily = ManropeHindFontFamily),
     titleSmall = titleSmall.copy(fontFamily = ManropeHindFontFamily),

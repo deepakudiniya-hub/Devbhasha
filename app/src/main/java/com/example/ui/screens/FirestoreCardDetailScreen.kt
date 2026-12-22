@@ -112,7 +112,7 @@ fun FirestoreCardDetailScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Color(0xFFFAF7F2),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -124,13 +124,13 @@ fun FirestoreCardDetailScreen(
                             fontFamily = AppFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
-                            color = Ink
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Ink)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
                     }
                 },
                 actions = {
@@ -158,10 +158,10 @@ fun FirestoreCardDetailScreen(
                             context.startActivity(android.content.Intent.createChooser(intent, "Share via"))
                         }
                     ) {
-                        Icon(Icons.Outlined.Share, contentDescription = "Share", tint = Ink)
+                        Icon(Icons.Outlined.Share, contentDescription = "Share", tint = MaterialTheme.colorScheme.onBackground)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFFAF7F2))
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         }
     ) { innerPadding ->
@@ -194,6 +194,7 @@ fun FirestoreCardDetailScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -216,8 +217,8 @@ fun FirestoreCardDetailScreen(
                 item {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFFEF2F2),
-                        border = BorderStroke(1.2.dp, Color(0xFFFCA5A5)),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -225,19 +226,19 @@ fun FirestoreCardDetailScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFF991B1B), modifier = Modifier.size(22.dp))
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(22.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (isHindi) "क्लाउड दस्तावेज़ अनुपलब्ध (Empty State)" else "Cloud Document Not Found",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
-                                    color = Color(0xFF991B1B)
+                                    color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = errorMessage!!,
+                                    text = errorMessage.orEmpty(),
                                     fontSize = 11.5.sp,
-                                    color = Color(0xFF7F1D1D),
+                                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
                                     lineHeight = 16.sp
                                 )
                             }
@@ -254,7 +255,7 @@ fun FirestoreCardDetailScreen(
                                     isLoading = false
                                 }
                             }) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Retry Cloud Fetch", tint = Color(0xFF991B1B))
+                                Icon(Icons.Default.Refresh, contentDescription = "Retry Cloud Fetch", tint = MaterialTheme.colorScheme.onErrorContainer)
                             }
                         }
                     }
@@ -309,13 +310,13 @@ fun FirestoreCardDetailScreen(
 
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = if (displayContent.existsInCloud) Color(0xFFF1F5F9) else Color(0xFFF1F5F9)
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
                         ) {
                             Text(
                                 text = if (displayContent.existsInCloud) "Cloud Synced ID: ${displayContent.cardId}" else "Local Fallback ID: ${displayContent.cardId}",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (displayContent.existsInCloud) SaffronDeep else Color(0xFF475569),
+                                color = if (displayContent.existsInCloud) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -334,7 +335,11 @@ fun FirestoreCardDetailScreen(
                 )
             }
 
-            items(displayContent.remedies) { remedy ->
+            items(
+                count = displayContent.remedies.size,
+                key = { index -> "remedy_${index}_${displayContent.remedies[index].hashCode()}" }
+            ) { index ->
+                val remedy = displayContent.remedies[index]
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = Color.White,
@@ -388,12 +393,12 @@ fun FirestoreCardDetailScreen(
                                     fontFamily = com.example.ui.theme.ManropeHindFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
-                                    color = Color(0xFF000000)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = if (currentLangCode == "hi") "व्यक्तिगत समाधान हेतु चैट या कॉल करें" else "Private chat or voice call guidance",
                                     fontSize = 11.5.sp,
-                                    color = Color(0xFF737373)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -405,7 +410,7 @@ fun FirestoreCardDetailScreen(
                             Text(
                                 text = if (currentLangCode == "hi") "अभी कोई साधक उपलब्ध नहीं हैं।" else "No sadhak available right now.",
                                 fontSize = 12.sp,
-                                color = Color(0xFF737373)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else {
                             Row(
@@ -415,7 +420,7 @@ fun FirestoreCardDetailScreen(
                                 if (targetSadhak.chatPricePerMin > 0) {
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
-                                        color = Color(0xFF000000),
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(RoundedCornerShape(14.dp))
@@ -424,7 +429,7 @@ fun FirestoreCardDetailScreen(
                                                 onStartChat(targetSadhak)
                                             }
                                     ) {
-                                        Text("Chat\n₹${targetSadhak.chatPricePerMin}/min", color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
+                                        Text("Chat\n₹${targetSadhak.chatPricePerMin}/min", color = MaterialTheme.colorScheme.surface, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 if (targetSadhak.callPricePerMin > 0) {
@@ -468,7 +473,7 @@ fun FirestoreCardDetailScreen(
                             ) {
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Sage, modifier = Modifier.size(16.dp))
                                 Text(
-                                    text = submittedMessage!!,
+                                    text = submittedMessage.orEmpty(),
                                     color = Sage,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium
@@ -512,7 +517,7 @@ fun FirestoreCardDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = if (currentLangCode == "hi") "रेटिंग दें (Rating):" else "Rate:",
+                                text = if (currentLangCode == "hi") "रेटिंग दें:" else "Rate:",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Ink
@@ -642,8 +647,8 @@ fun FirestoreCardDetailScreen(
                                 commentsList.forEach { comment ->
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = Color(0xFFFAF7F2),
-                                        border = BorderStroke(1.dp, Color(0xFFF1EDE6)),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp)) {
@@ -677,7 +682,7 @@ fun FirestoreCardDetailScreen(
                                                 val dateStr = java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(comment.timestamp))
                                                 Text(
                                                     text = dateStr,
-                                                    fontSize = 10.5.sp,
+                                                    fontSize = 12.sp,
                                                     color = InkFaint
                                                 )
                                             }

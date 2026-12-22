@@ -3,6 +3,8 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -210,7 +212,7 @@ fun SessionStatusBar(
             ) {
                 Text(
                     text = sessionErrorText(startError, isHindi),
-                    color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 TextButton(
@@ -226,10 +228,29 @@ fun SessionStatusBar(
                     )
                 }
             }
-            session != null && !controller.isActive && !controller.isEnded -> Text(
-                text = if (isHindi) "साधक की स्वीकृति का इंतज़ार… अभी शुल्क नहीं लगा है" else "Waiting for provider acceptance… no charge yet",
-                color = fg, fontSize = 12.sp
-            )
+            session != null && !controller.isActive && !controller.isEnded -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = SaffronContainer,
+                    border = BorderStroke(1.dp, SaffronPrimary.copy(alpha = 0.28f))
+                ) {
+                    Text(
+                        text = "On Hold • ₹0 if unconnected",
+                        color = SaffronDeep,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+                Text(
+                    text = if (isHindi) "साधक की स्वीकृति का इंतज़ार • कनेक्ट न होने पर ₹0 शुल्क" else "Waiting for Sadhak to accept • On Hold • ₹0 if unconnected",
+                    color = fg,
+                    fontSize = 11.5.sp
+                )
+            }
             session != null -> {
                 if (isPerMinute) {
                     val elapsedSec = controller.elapsedSeconds
@@ -272,12 +293,12 @@ fun SessionStatusBar(
                         if (session.isFreeTrial && minutesBilled <= 5L) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = Color(0xFF10B981)
+                                color = MaterialTheme.colorScheme.online
                             ) {
                                 Text(
                                     text = if (isHindi) PriceLabels.FREE_TRIAL_BADGE else PriceLabels.FREE_TRIAL_BADGE_EN,
                                     color = Color.White,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
@@ -290,16 +311,27 @@ fun SessionStatusBar(
                         Spacer(Modifier.height(6.dp))
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFFEF2F2),
-                            border = BorderStroke(1.dp, Color(0xFFEF4444))
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
                         ) {
-                            Text(
-                                text = if (isHindi) "⚠️ केवल 1 मिनट का बैलेंस शेष है" else "⚠️ Low balance: only 1 min left",
-                                color = Color(0xFFDC2626),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.WarningAmber,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = if (isHindi) "केवल 1 मिनट का बैलेंस शेष है" else "Low balance: only 1 min left",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 } else {
@@ -310,10 +342,10 @@ fun SessionStatusBar(
                         )
                         if (session.isFreeTrial) {
                             Spacer(Modifier.width(8.dp))
-                            Surface(shape = RoundedCornerShape(999.dp), color = Color(0xFF10B981)) {
+                            Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.online) {
                                 Text(
                                     text = if (isHindi) PriceLabels.FREE_TRIAL_BADGE else PriceLabels.FREE_TRIAL_BADGE_EN,
-                                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }

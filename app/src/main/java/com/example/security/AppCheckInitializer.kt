@@ -27,9 +27,8 @@ object AppCheckInitializer {
         isInitialized.set(true)
     }
 
-    @SuppressLint("ApplySharedPref")
-    fun configureAppCheck(context: Context, intent: Intent? = null) {
-        try {
+    fun configureAppCheck(context: Context, intent: Intent? = null): Boolean {
+        return try {
             val appContext = context.applicationContext ?: context
             if (FirebaseApp.getApps(appContext).isEmpty()) {
                 FirebaseApp.initializeApp(appContext)
@@ -48,7 +47,7 @@ object AppCheckInitializer {
                     )
                     prefs.edit()
                         .putString(DEBUG_SECRET_KEY, debugToken)
-                        .commit()
+                        .apply()
                     Log.d(TAG, "App Check debug secret configured from intent.")
                 }
 
@@ -68,8 +67,11 @@ object AppCheckInitializer {
                     Log.i(TAG, "Firebase App Check initialized with PlayIntegrityAppCheckProviderFactory.")
                 }
             }
+            true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to initialize Firebase App Check", e)
+            com.example.utils.CrashlyticsUtils.logNonFatal(e)
+            false
         }
     }
 }

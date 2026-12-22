@@ -42,10 +42,11 @@ fun GuestAuthPromptBottomSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.White,
+        containerColor = colorScheme.surface,
         dragHandle = {
             Surface(
                 modifier = Modifier
@@ -53,7 +54,7 @@ fun GuestAuthPromptBottomSheet(
                     .width(44.dp)
                     .height(4.dp),
                 shape = RoundedCornerShape(2.dp),
-                color = Color(0xFFCBD5E1)
+                color = colorScheme.outlineVariant
             ) {}
         },
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -78,8 +79,8 @@ fun GuestAuthPromptBottomSheet(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = Color(0xFFFFF0D6),
-                        border = BorderStroke(1.2.dp, Color(0xFFFDBA74)),
+                        color = colorScheme.primaryContainer,
+                        border = BorderStroke(1.2.dp, colorScheme.primary.copy(alpha = 0.45f)),
                         modifier = Modifier.size(46.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -90,7 +91,7 @@ fun GuestAuthPromptBottomSheet(
                                     else -> Icons.Default.Lock
                                 },
                                 contentDescription = null,
-                                tint = SaffronPrimary,
+                                tint = colorScheme.primary,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -111,7 +112,7 @@ fun GuestAuthPromptBottomSheet(
                             fontSize = 17.5.sp,
                             lineHeight = 22.sp,
                             fontWeight = FontWeight.Bold,
-                            color = SlateDark
+                            color = colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -119,7 +120,7 @@ fun GuestAuthPromptBottomSheet(
                             fontFamily = ManropeHindFontFamily,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = SaffronDeep
+                            color = colorScheme.primary
                         )
                     }
                 }
@@ -127,13 +128,13 @@ fun GuestAuthPromptBottomSheet(
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(48.dp)
                         .testTag("close_guest_auth_sheet_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = if (isHindi) "बंद करें" else "Close",
-                        tint = SlateLight,
+                        tint = colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -150,7 +151,7 @@ fun GuestAuthPromptBottomSheet(
                 fontFamily = ManropeHindFontFamily,
                 fontSize = 13.sp,
                 lineHeight = 19.sp,
-                color = SlateLight
+                color = colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -184,8 +185,8 @@ fun GuestAuthPromptBottomSheet(
                 onClick = onSignInClick,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = SaffronPrimary,
-                    contentColor = Color.White
+                    containerColor = colorScheme.primary,
+                    contentColor = colorScheme.onPrimary
                 ),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
@@ -199,13 +200,13 @@ fun GuestAuthPromptBottomSheet(
                     fontFamily = ManropeHindFontFamily,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = colorScheme.onPrimary
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = colorScheme.onPrimary,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -226,7 +227,7 @@ fun GuestAuthPromptBottomSheet(
                     fontFamily = ManropeHindFontFamily,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = SlateLight
+                    color = colorScheme.onSurfaceVariant
                 )
             }
 
@@ -241,10 +242,11 @@ private fun GuestBenefitRow(
     title: String,
     subtitle: String
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xFFF8FAFC),
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        color = colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -253,14 +255,14 @@ private fun GuestBenefitRow(
         ) {
             Surface(
                 shape = CircleShape,
-                color = Color(0xFFFEF3C7),
+                color = colorScheme.secondaryContainer,
                 modifier = Modifier.size(32.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = Color(0xFFB45309),
+                        tint = colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(17.dp)
                     )
                 }
@@ -274,14 +276,14 @@ private fun GuestBenefitRow(
                     fontFamily = ManropeHindFontFamily,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = SlateDark
+                    color = colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(1.dp))
                 Text(
                     text = subtitle,
                     fontFamily = ManropeHindFontFamily,
                     fontSize = 11.5.sp,
-                    color = SlateLight,
+                    color = colorScheme.onSurfaceVariant,
                     lineHeight = 15.sp
                 )
             }

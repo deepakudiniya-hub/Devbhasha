@@ -80,7 +80,7 @@
     <string name="login_otp_sent_toast">Verification code sent</string>
     <string name="login_otp_auto_detected">OTP auto-detected</string>
     <string name="login_guest_name">Guest</string>
-    <string name="login_language_switched_hi">Language switched to हिंदी</string>
+    <string name="login_language_switched_hi">Language switched to Hindi</string>
     <string name="login_language_switched_en">Language switched to English</string>
 
     <!-- Home Screen -->
@@ -96,7 +96,7 @@
     <string name="sadhak_filter_top">Top Rated</string>
     <string name="sadhak_empty_title">No experts currently online</string>
     <string name="sadhak_notify_btn">Notify when available</string>
-    <string name="sadhak_notify_toast">You will be notified once an expert is online ✓</string>
+    <string name="sadhak_notify_toast">You will be notified once an expert is online</string>
 
     <!-- Svapna (Dream) Screen -->
     <string name="svapna_screen_title">Community Dreams</string>
@@ -120,6 +120,7 @@
     <!-- Wallet &amp; Common -->
     <string name="wallet_title">Spiritual Wallet &amp; Dakshina</string>
     <string name="wallet_add_cash">Add Funds</string>
+    <string name="wallet_session_hold_label">On Hold • ₹0 if unconnected</string>
 
     <!-- Profile &amp; Avatar Picker -->
     <string name="avatar_picker_title">Choose Your Avatar</string>
@@ -167,7 +168,7 @@
     <string name="profile_clock_cd">Select time</string>
 
     <!-- Sadhaks Listing Screen -->
-    <string name="sadhaks_offer_title">100% cashback on your first consultation</string>
+    <string name="sadhaks_offer_title" formatted="false">100% cashback on your first consultation</string>
     <string name="sadhaks_offer_subtitle">T&amp;C apply</string>
     <string name="sadhaks_offer_dismiss_cd">Dismiss offer</string>
 
@@ -186,6 +187,11 @@
     <string name="sadhaks_bullet_separator">" · "</string>
     <string name="sadhaks_meta_online">%1$d+ yrs · Online</string>
     <string name="sadhaks_meta_offline">%1$d+ yrs · Offline</string>
+    <string name="sadhaks_meta_experience">%1$d+ yrs</string>
+    <string name="sadhaks_status_online">Online</string>
+    <string name="sadhaks_status_offline">Offline</string>
+    <string name="sadhaks_currently_offline">Currently offline</string>
+    <string name="sadhaks_book_session_cta">Book session</string>
 
     <string name="sadhaks_action_chat">Chat</string>
     <string name="sadhaks_action_call">Call</string>
@@ -209,5 +215,221 @@
     <string name="sadhaks_nav_sadhaks">Sadhaks</string>
     <string name="sadhaks_nav_dreams">Dreams</string>
     <string name="sadhaks_nav_remedy">Remedy</string>
+
+    <!-- App Update -->
+    <string name="update_required_title">Update Required</string>
+    <string name="update_required_body">A new version of Devbhasha is available. Please update for the best experience.</string>
+    <string name="update_required_cta">Update Now</string>
+    <string name="update_required_icon_cd">App update available</string>
+
+    <!-- Biometric Security -->
+    <string name="biometric_title">Security Verification</string>
+    <string name="biometric_subtitle">Verify your identity to continue</string>
+    <string name="biometric_cancel">Cancel</string>
+    <string name="biometric_auth_failed">Biometric verification failed. Please try again.</string>
+
+    <!-- Crisis Safety Dialog -->
+    <string name="crisis_dialog_title">You Matter</string>
+    <string name="crisis_dialog_body">You matter. If you are in danger or distress, call Tele-MANAS 14416 or 1800-891-4416 (free, 24x7).</string>
+    <string name="crisis_call_tele_manas">Call Tele-MANAS</string>
+    <string name="crisis_send_anyway">Send anyway</string>
+
+    <!-- Consultation History -->
+    <string name="history_filter_all">All (%1$d)</string>
+    <string name="history_filter_calls">Calls</string>
+    <string name="history_filter_chats">Chats</string>
+    <string name="history_filter_pending">Pending Review (%1$d)</string>
+    <string name="history_filter_reviewed">Reviewed (%1$d)</string>
+    <string name="history_report_problem">Report a problem</string>
+    <string name="history_dispute_title">Report a Problem</string>
+    <string name="history_dispute_select_reason">Select reason:</string>
+    <string name="history_dispute_placeholder">Describe the issue (up to 500 characters)...</string>
+    <string name="history_dispute_submit">Submit Dispute</string>
+    <string name="history_dispute_cancel">Cancel</string>
+    <string name="history_dispute_sign_in_required">Please sign in to submit a support dispute</string>
+    <string name="history_dispute_success">Ticket submitted successfully. Status: OPEN. Our support team will review it.</string>
+    <string name="history_dispute_status_title">Dispute Status</string>
+    <string name="history_dispute_ok">OK</string>
+
+    <!-- Retention & Engagement -->
+    <string name="horoscope_daily_title">Daily Horoscope</string>
+    <string name="horoscope_today_badge">Today</string>
+    <string name="promo_badge">Welcome Offer</string>
+    <string name="promo_headline">First Call Free</string>
+    <string name="promo_subtitle">Use coupon code WELCOME100 or FIRSTFREE</string>
+    <string name="promo_claim_cd">Claim Offer</string>
+    <string name="promo_dialog_title">Apply Promo Code</string>
+    <string name="promo_dialog_prompt">Enter your coupon code (for example: WELCOME100, FIRSTFREE):</string>
+    <string name="promo_dialog_apply">Apply</string>
+    <string name="promo_dialog_cancel">Cancel</string>
+    <string name="promo_applied_toast">Coupon %1$s applied successfully</string>
+    <string name="promo_invalid_toast">Please enter a valid coupon code</string>
+    <string name="refer_earn_title">Refer and Earn ₹50</string>
+    <string name="refer_earn_subtitle">Invite friends to Devbhasha and receive a ₹50 wallet bonus on each successful signup.</string>
+    <string name="refer_code_copied">Referral code copied: %1$s</string>
+    <string name="refer_copy_cd">Copy referral code</string>
+    <string name="waitlist_title">Join Waitlist</string>
+    <string name="waitlist_busy_body">%1$s is currently busy or offline.</string>
+    <string name="waitlist_notify_body">You will receive a push notification as soon as this Sadhak comes online.</string>
+    <string name="waitlist_notify_cta">Notify Me</string>
+    <string name="waitlist_cancel">Cancel</string>
+
+    <!-- Language Switching -->
+    <string name="language_name_hi">Hindi</string>
+    <string name="language_name_en">English</string>
+    <string name="language_changed_toast">Language changed to %1$s</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_consultation_history_title">Consultation History</string>
+    <string name="settings_consultation_history_subtitle">Past questions, guidance and solutions</string>
+    <string name="settings_saved_mantras_title">Saved Mantras</string>
+    <string name="settings_saved_mantras_subtitle">Sacred Vedic mantras for daily chanting</string>
+    <string name="settings_support_section_title">Settings &amp; Support</string>
+    <string name="settings_support_section_subtitle">App preferences, privacy and contact</string>
+    <string name="settings_theme_mode_title">Theme Mode</string>
+    <string name="settings_theme_dark_active">Dark mode is currently active</string>
+    <string name="settings_theme_light_active">Light mode is currently active</string>
+    <string name="settings_theme_dark_enabled">Dark mode enabled</string>
+    <string name="settings_theme_light_enabled">Light mode enabled</string>
+    <string name="settings_notifications_title">Daily Panchang &amp; Muhurat Alerts</string>
+    <string name="settings_notifications_subtitle">Morning Choghadiya and Rahu Kaal reminders</string>
+    <string name="settings_notifications_enabled">Daily notifications enabled</string>
+    <string name="settings_notifications_disabled">Daily notifications disabled</string>
+    <string name="settings_help_center_title">Seeker Support Center</string>
+    <string name="settings_help_center_subtitle">Call or chat support and answers</string>
+    <string name="settings_terms_row_title">Terms &amp; Privacy Policy</string>
+    <string name="settings_terms_row_subtitle">Privacy protections and service terms</string>
+    <string name="settings_faq_row_title">Help, Support &amp; Data FAQ</string>
+    <string name="settings_faq_row_subtitle">support@devbhasha.com and security FAQ</string>
+    <string name="settings_dpdp_title">Data Rights &amp; Privacy (DPDP Act)</string>
+    <string name="settings_dpdp_subtitle">Your consent, stored data and privacy rights</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+    <string name="settings_disclaimer">Disclaimer</string>
+    <string name="settings_my_personal_data">My Personal Data</string>
+    <string name="settings_withdraw_consent">Withdraw Consent</string>
+    <string name="settings_delete_account">Delete Account</string>
+    <string name="settings_legal_title">Legal</string>
+    <string name="settings_logout">Logout</string>
+    <string name="settings_logout_confirm_body">Are you sure you want to log out of your account?</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_close">Close</string>
+    <string name="settings_ok">OK</string>
+    <string name="settings_edit">Edit</string>
+    <string name="settings_save">Save</string>
+    <string name="settings_continue">Continue</string>
+    <string name="settings_retry">Retry</string>
+    <string name="settings_not_set">Not set</string>
+    <string name="settings_delete_step1_title">Confirm Account Deletion</string>
+    <string name="settings_delete_step1_body">Are you sure you want to delete your Devbhasha account? Your profile, birth details and active preferences will be removed. Please ensure no active session remains before continuing.</string>
+    <string name="settings_delete_step2_title">Final Warning — Permanently Delete Account</string>
+    <string name="settings_delete_step2_body">This action is permanent and irreversible. Your account, personal data and saved information will be permanently deleted.</string>
+    <string name="settings_delete_in_progress">Submitting account deletion request...</string>
+    <string name="settings_delete_success">Your account has been scheduled for permanent deletion.</string>
+    <string name="settings_delete_error">Could not delete your account. Please try again.</string>
+    <string name="settings_delete_permanently">Delete Permanently</string>
+    <string name="settings_reauth_title">Re-authentication Required</string>
+    <string name="settings_reauth_body">For your security, deleting your account requires signing in within the last 5 minutes. Please sign out, sign in again, and retry deleting your account.</string>
+    <string name="settings_reauth_toast">Please sign in again to confirm account deletion.</string>
+    <string name="settings_reauth_cta">Re-verify</string>
+    <string name="settings_withdraw_title">Withdraw Consent</string>
+    <string name="settings_withdraw_body">Under the DPDP Act, you may withdraw your data processing consent. Withdrawing consent may limit consultations and personalized features.</string>
+    <string name="settings_withdraw_success">Your data consent has been withdrawn successfully.</string>
+    <string name="settings_withdraw_error">Could not update consent. Please try again.</string>
+    <string name="settings_data_label_name">Name: %1$s</string>
+    <string name="settings_data_label_phone">Phone: %1$s</string>
+    <string name="settings_data_label_email">Email: %1$s</string>
+    <string name="settings_data_label_dob">Date of Birth: %1$s</string>
+    <string name="settings_data_label_birth_time">Birth Time: %1$s</string>
+    <string name="settings_data_label_birth_place">Birth Place: %1$s</string>
+    <string name="settings_data_label_gotra">Gotra: %1$s</string>
+    <string name="settings_data_label_gender">Gender: %1$s</string>
+    <string name="settings_data_label_user_id">User ID: %1$s</string>
+    <string name="settings_support_dialog_title">Seeker Support Center</string>
+    <string name="settings_support_dialog_body">For technical help, payment questions or consultation complaints, contact support@devbhasha.com or open the Help &amp; FAQ section.</string>
+    <string name="settings_support_dialog_open">Open Support</string>
+    <string name="settings_terms_dialog_body">All Vedic and dream consultations on Devbhasha are for spiritual guidance. Review our full Terms of Service, Privacy Policy and DPDP compliance details.</string>
+    <string name="settings_terms_dialog_view">View Legal</string>
+    <string name="settings_edit_profile_title">Update Profile Details</string>
+    <string name="settings_field_name">Name</string>
+    <string name="settings_field_phone">Phone Number</string>
+    <string name="settings_field_dob">Birth Date</string>
+    <string name="settings_field_birth_time">Birth Time</string>
+    <string name="settings_field_birth_place">Birth Place</string>
+    <string name="settings_field_gotra">Gotra</string>
+    <string name="settings_profile_saved">Profile saved</string>
+    <string name="settings_profile_save_error">Error saving profile</string>
+
+    <!-- Help & Support Screen -->
+    <string name="help_topbar_title">Help &amp; Data Safety FAQ</string>
+    <string name="help_center_title">Devbhasha Help &amp; Support</string>
+    <string name="help_center_subtitle">Reach our support team right away</string>
+    <string name="help_call_support_label">Call Support</string>
+    <string name="help_call_action">Call</string>
+    <string name="help_call_error">No calling app available.</string>
+    <string name="help_whatsapp_label">WhatsApp Support</string>
+    <string name="help_whatsapp_action">Message</string>
+    <string name="help_whatsapp_error">Could not open WhatsApp link.</string>
+    <string name="help_email_label">Support Email</string>
+    <string name="help_email_action">Send Email</string>
+    <string name="help_email_copied">Email copied to clipboard: %1$s</string>
+    <string name="help_form_title">Send to support@devbhasha.com</string>
+    <string name="help_form_subtitle">Send a message directly to our support team via Firebase</string>
+    <string name="help_form_subject_label">Subject (e.g. Wallet or Data Safety)</string>
+    <string name="help_form_message_label">Write your message...</string>
+    <string name="help_form_missing_fields">Please fill in both the subject and message.</string>
+    <string name="help_form_sign_in_required">Please sign in to submit a support ticket.</string>
+    <string name="help_form_success">Your message has been submitted for support@devbhasha.com.</string>
+    <string name="help_form_error_prefix">Error sending message: %1$s</string>
+    <string name="help_form_sending">Sending...</string>
+    <string name="help_form_send_cta">Send to support@devbhasha.com</string>
+    <string name="help_faq_section_title">Data Protection FAQs</string>
+    <string name="help_faq_search_hint">Search FAQs (data, consent, delete)...</string>
+    <string name="help_faq_empty">No matching FAQ found</string>
+    <string name="help_faq_q1">1. How secure is my personal data?</string>
+    <string name="help_faq_a1">On Devbhasha, your data is encrypted and stored securely on Firebase (Google Cloud) in alignment with the DPDP Act 2023 and industry security standards. Data is used solely for spiritual consultations and authorized app services.</string>
+    <string name="help_faq_q2">2. Can I withdraw my consent anytime?</string>
+    <string name="help_faq_a2">Yes, you can withdraw your consent anytime from Profile, My Data / Withdraw Consent in Settings. When withdrawn, your account and data are handled in accordance with our security policies.</string>
+    <string name="help_faq_q3">3. How can I delete my account and data?</string>
+    <string name="help_faq_a3">Use the Delete Account option in Settings to permanently delete your account, Firestore records and associated storage files.</string>
+    <string name="help_faq_q4">4. How do I contact the Grievance Officer?</string>
+    <string name="help_faq_a4">For any data security or privacy grievance, email our Grievance Officer Kapil Udiniya at support@devbhasha.com (response SLA: within 48 hours).</string>
+    <string name="help_faq_q5">5. Who are the data processors?</string>
+    <string name="help_faq_a5">We use Google Firebase / Google Cloud as our authorized data processor for cloud storage and infrastructure under strict security controls.</string>
+
+    <!-- Topic FAQ Screen -->
+    <string name="topic_faq_prefill_label">Your question will be pre-filled in chat:</string>
+    <string name="topic_faq_no_verified_sadhaks">No verified Sadhaks are available right now. Please check back shortly.</string>
+    <string name="topic_faq_only_verified_note">Only approved and verified Sadhaks are shown</string>
+    <string name="topic_faq_chat_cta">Start Chat</string>
+    <string name="topic_faq_unavailable_cta">Currently Unavailable</string>
+    <string name="topic_faq_rate_per_min">₹%1$d/min</string>
+
+    <!-- Accessibility Content Descriptions -->
+    <string name="cd_open_section">Open</string>
+    <string name="cd_expand">Expand</string>
+    <string name="cd_collapse">Collapse</string>
+    <string name="cd_security">Security</string>
+    <string name="cd_warning">Warning</string>
+    <string name="cd_privacy">Privacy</string>
+    <string name="cd_notifications">Notifications</string>
+    <string name="cd_help">Help</string>
+    <string name="cd_theme_mode">Theme mode</string>
+    <string name="cd_logout">Logout</string>
+    <string name="cd_history">History</string>
+    <string name="cd_saved_mantras">Saved mantras</string>
+    <string name="cd_my_data">My personal data</string>
+    <string name="cd_withdraw_consent">Withdraw consent</string>
+    <string name="cd_delete_account">Delete account</string>
+    <string name="cd_call">Call</string>
+    <string name="cd_chat">Chat</string>
+    <string name="cd_email">Email</string>
+    <string name="cd_send">Send</string>
+    <string name="cd_rating">Rating</string>
+    <string name="cd_verified">Verified</string>
+    <string name="maintenance_title">Under Maintenance</string>
+    <string name="dont_show_again_label">Don\'t show again</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="chat_status_connected">Connected</string>
 </resources>
 

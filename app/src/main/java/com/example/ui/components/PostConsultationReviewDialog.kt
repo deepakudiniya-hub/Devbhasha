@@ -83,12 +83,13 @@ fun PostConsultationReviewDialog(
 
     val currentTags = if (selectedRating >= 4) positiveTags else constructiveTags
 
+    val colorScheme = MaterialTheme.colorScheme
     val ratingLabel = when (selectedRating) {
-        5 -> if (isHindi) "⭐⭐⭐⭐⭐ अत्यंत लाभकारी व संतुष्ट" else "⭐⭐⭐⭐⭐ Outstanding & Enlightening"
-        4 -> if (isHindi) "⭐⭐⭐⭐ बहुत अच्छा व स्पष्ट" else "⭐⭐⭐⭐ Very Good & Clear"
-        3 -> if (isHindi) "⭐⭐⭐ अच्छा रहा" else "⭐⭐⭐ Good & Helpful"
-        2 -> if (isHindi) "⭐⭐ सामान्य (औसत)" else "⭐⭐ Fair / Average"
-        else -> if (isHindi) "⭐ सुधार की आवश्यकता" else "⭐ Needs Improvement"
+        5 -> if (isHindi) "5/5 • अत्यंत लाभकारी व संतुष्ट" else "5/5 • Outstanding & Enlightening"
+        4 -> if (isHindi) "4/5 • बहुत अच्छा व स्पष्ट" else "4/5 • Very Good & Clear"
+        3 -> if (isHindi) "3/5 • अच्छा रहा" else "3/5 • Good & Helpful"
+        2 -> if (isHindi) "2/5 • सामान्य (औसत)" else "2/5 • Fair / Average"
+        else -> if (isHindi) "1/5 • सुधार की आवश्यकता" else "1/5 • Needs Improvement"
     }
 
     val formattedDuration = if (durationSeconds > 0) {
@@ -113,13 +114,14 @@ fun PostConsultationReviewDialog(
                 .padding(vertical = 16.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .testTag("post_consultation_review_dialog"),
-            color = Color.White,
+            color = colorScheme.surface,
             shadowElevation = 10.dp,
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+            border = BorderStroke(1.dp, colorScheme.outlineVariant)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .imePadding()
                     .padding(20.dp)
                     .verticalScroll(rememberScrollState())
             ) {
@@ -132,14 +134,14 @@ fun PostConsultationReviewDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFFFEF3C7),
+                            color = colorScheme.secondaryContainer,
                             modifier = Modifier.size(36.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Filled.Star,
                                     contentDescription = null,
-                                    tint = Color(0xFFD97706),
+                                    tint = colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -150,12 +152,12 @@ fun PostConsultationReviewDialog(
                                 text = if (isHindi) "परामर्श की समीक्षा दें" else "Rate Consultation",
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
+                                color = colorScheme.onSurface
                             )
                             Text(
                                 text = if (isHindi) "आपका अनुभव हमारे लिए मूल्यवान है" else "Your feedback helps the spiritual community",
                                 fontSize = 11.5.sp,
-                                color = Color(0xFF64748B)
+                                color = colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -170,7 +172,7 @@ fun PostConsultationReviewDialog(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Close",
-                            tint = Color(0xFF94A3B8),
+                            tint = colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -181,8 +183,8 @@ fun PostConsultationReviewDialog(
                 // Sadhak Info Card
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFFBF8F2),
-                    border = BorderStroke(1.dp, Color(0xFFE8DFC8)),
+                    color = colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -195,10 +197,10 @@ fun PostConsultationReviewDialog(
                             sadhak = sadhak,
                             isHindi = isHindi,
                             size = 46.dp,
-                            borderColor = Color(0xFFD4AF37),
+                            borderColor = colorScheme.secondary,
                             borderWidth = 1.5.dp,
-                            backgroundColor = SaffronPrimary,
-                            initialTextColor = Color.White,
+                            backgroundColor = colorScheme.primary,
+                            initialTextColor = colorScheme.onPrimary,
                             initialFontSize = 18.sp,
                             showOnlineBadge = false
                         )
@@ -210,18 +212,18 @@ fun PostConsultationReviewDialog(
                                 text = if (isHindi) sadhak.nameHi else sadhak.nameEn,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B)
+                                color = colorScheme.onSurface
                             )
                             Text(
                                 text = if (isHindi) sadhak.titleHi.ifBlank { "वैदिक Sadhak" } else sadhak.titleEn.ifBlank { "Vedic Sadhak" },
                                 fontSize = 12.sp,
-                                color = Color(0xFF64748B)
+                                color = colorScheme.onSurfaceVariant
                             )
                         }
 
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = SaffronContainer
+                            color = colorScheme.primaryContainer
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -230,7 +232,7 @@ fun PostConsultationReviewDialog(
                                 Icon(
                                     imageVector = if (sessionType.lowercase() == "chat") Icons.Outlined.Chat else Icons.Outlined.Phone,
                                     contentDescription = null,
-                                    tint = SaffronPrimary,
+                                    tint = colorScheme.primary,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -238,7 +240,7 @@ fun PostConsultationReviewDialog(
                                     text = if (formattedDuration.isNotBlank()) formattedDuration else sessionType.uppercase(),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = SaffronPrimary
+                                    color = colorScheme.primary
                                 )
                             }
                         }
@@ -252,7 +254,7 @@ fun PostConsultationReviewDialog(
                     text = if (isHindi) "आपका समग्र अनुभव कैसा रहा?" else "How was your overall session?",
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF334155),
+                    color = colorScheme.onSurface,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
 
@@ -279,7 +281,7 @@ fun PostConsultationReviewDialog(
                             Icon(
                                 imageVector = if (isSelected) Icons.Filled.Star else Icons.Outlined.Star,
                                 contentDescription = "$i Star",
-                                tint = if (isSelected) Color(0xFFF59E0B) else Color(0xFFCBD5E1),
+                                tint = if (isSelected) colorScheme.primary else colorScheme.outline,
                                 modifier = Modifier.size(34.dp)
                             )
                         }
@@ -290,7 +292,7 @@ fun PostConsultationReviewDialog(
                     text = ratingLabel,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color(0xFFB45309),
+                    color = colorScheme.secondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -302,7 +304,7 @@ fun PostConsultationReviewDialog(
                     text = if (isHindi) "महत्वपूर्ण बिंदु चुनें (Tap to select):" else "Select highlights (optional):",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF475569)
+                    color = colorScheme.onSurfaceVariant
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -316,10 +318,10 @@ fun PostConsultationReviewDialog(
                         val isTagSelected = selectedTags.contains(tag)
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isTagSelected) SaffronPrimary else Color(0xFFF1F5F9),
+                            color = if (isTagSelected) colorScheme.primary else colorScheme.surfaceContainerHigh,
                             border = BorderStroke(
                                 1.dp,
-                                if (isTagSelected) SaffronPrimary else Color(0xFFE2E8F0)
+                                if (isTagSelected) colorScheme.primary else colorScheme.outlineVariant
                             ),
                             modifier = Modifier
                                 .clickable {
@@ -331,7 +333,7 @@ fun PostConsultationReviewDialog(
                                 text = (if (isTagSelected) "• " else "+ ") + tag,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (isTagSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isTagSelected) Color.White else Color(0xFF334155),
+                                color = if (isTagSelected) colorScheme.onPrimary else colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
@@ -352,7 +354,7 @@ fun PostConsultationReviewDialog(
                             text = if (isHindi) "अपने अनुभव या साधक द्वारा दिए गए मार्गदर्शन के बारे में लिखें (वैकल्पिक)..."
                             else "Write about your experience or how the session guided you (optional)...",
                             fontSize = 12.sp,
-                            color = Color(0xFF94A3B8)
+                            color = colorScheme.onSurfaceVariant
                         )
                     },
                     maxLines = 4,
@@ -361,8 +363,8 @@ fun PostConsultationReviewDialog(
                     supportingText = {
                         Text(
                             text = "${reviewFeedbackText.length}/500",
-                            fontSize = 10.5.sp,
-                            color = Color(0xFF94A3B8),
+                            fontSize = 11.sp,
+                            color = colorScheme.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.End
                         )
@@ -380,7 +382,7 @@ fun PostConsultationReviewDialog(
                     Checkbox(
                         checked = isAnonymous,
                         onCheckedChange = { isAnonymous = it },
-                        colors = CheckboxDefaults.colors(checkedColor = SaffronPrimary),
+                        colors = CheckboxDefaults.colors(checkedColor = colorScheme.primary),
                         modifier = Modifier.testTag("anonymous_checkbox")
                     )
                     Spacer(modifier = Modifier.width(4.dp))
@@ -389,12 +391,12 @@ fun PostConsultationReviewDialog(
                             text = if (isHindi) "समीक्षा में नाम गुप्त रखें (Post anonymously)" else "Post review anonymously",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            color = Color(0xFF1E293B)
+                            color = colorScheme.onSurface
                         )
                         Text(
                             text = if (isHindi) "आपका नाम अन्य उपयोगकर्ताओं को नहीं दिखेगा" else "Your profile name won't be shown publicly",
-                            fontSize = 10.5.sp,
-                            color = Color(0xFF64748B)
+                            fontSize = 11.sp,
+                            color = colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -413,12 +415,12 @@ fun PostConsultationReviewDialog(
                             .height(48.dp)
                             .testTag("skip_review_button"),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                        border = BorderStroke(1.dp, colorScheme.outline),
                         enabled = !isSubmitting
                     ) {
                         Text(
                             text = if (isHindi) "बाद में दें (Skip)" else "Skip for now",
-                            color = Color(0xFF64748B),
+                            color = colorScheme.onSurfaceVariant,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )

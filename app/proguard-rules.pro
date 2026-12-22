@@ -5,7 +5,6 @@
 # General Obfuscation & Optimization Attributes
 -dontusemixedcaseclassnames
 -dontskipnonpubliclibraryclasses
--dontoptimize
 
 # Preserve attributes required for reflection, generics, annotations, and stack traces
 -keepattributes SourceFile,LineNumberTable
@@ -13,12 +12,13 @@
 -keepattributes Signature,InnerClasses,EnclosingMethod,Exceptions,MethodParameters
 -keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,RuntimeVisibleTypeAnnotations
 
-# Strip verbose debug logs in production release builds
+# Strip verbose, debug, info, and warn logs in production release builds
 -assumenosideeffects class android.util.Log {
     public static boolean isLoggable(java.lang.String, int);
-    public static int v(...);
     public static int d(...);
+    public static int v(...);
     public static int i(...);
+    public static int w(...);
 }
 
 # Preserve standard Java & Android Enum methods accessed via reflection (Gson, Firestore, Retrofit)
@@ -40,9 +40,22 @@
 }
 -keep class com.google.firebase.provider.FirebaseInitProvider { *; }
 -keep class com.example.DevbhashaApp { *; }
--keep class com.example.DevbhashaApplication { *; }
+-keep class com.example.MainActivity {
+    <init>();
+    public void onPaymentSuccess(java.lang.String, com.razorpay.PaymentData);
+    public void onPaymentError(int, java.lang.String, com.razorpay.PaymentData);
+}
 -keep class com.example.utils.MyFirebaseMessagingService { *; }
 -keep class com.example.utils.CallForegroundService { *; }
+-keep class * implements androidx.startup.Initializer {
+    <init>();
+}
+-keep class * extends androidx.lifecycle.ViewModel {
+    <init>(...);
+}
+-keep class * extends androidx.lifecycle.AndroidViewModel {
+    <init>(android.app.Application, ...);
+}
 
 # Keep classes & members annotated with AndroidX / Firebase / Play Services Keep annotations
 -keep @androidx.annotation.Keep class * { *; }
@@ -86,22 +99,29 @@
 }
 
 # Keep Firebase core entry points, JNI targets, and AppCheck provider factories
--keep,allowobfuscation,allowshrinking class com.google.firebase.firestore.** { *; }
--keep,allowobfuscation,allowshrinking class com.google.firebase.auth.** { *; }
--keep,allowobfuscation,allowshrinking class com.google.firebase.functions.** { *; }
--keep,allowobfuscation,allowshrinking class com.google.firebase.remoteconfig.** { *; }
--keep,allowobfuscation,allowshrinking class com.google.firebase.perf.** { *; }
 -keep class com.google.firebase.firestore.FirebaseFirestore { *; }
 -keep class com.google.firebase.auth.FirebaseAuth { *; }
 -keep class com.google.firebase.functions.FirebaseFunctions { *; }
 -keep class com.google.firebase.remoteconfig.FirebaseRemoteConfig { *; }
 -keep class com.google.firebase.perf.FirebasePerformance { *; }
--keep class com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory {
-    public static ** getInstance();
-}
+-keep class com.google.firebase.crashlytics.FirebaseCrashlytics { *; }
+-keep class com.google.firebase.appcheck.FirebaseAppCheck { *; }
+-keep interface com.google.firebase.appcheck.AppCheckProviderFactory { *; }
 -keep class com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory {
     public static ** getInstance();
+    public com.google.firebase.appcheck.AppCheckProvider create(com.google.firebase.FirebaseApp);
 }
+-keep class androidx.core.splashscreen.SplashScreen { *; }
+-keep class androidx.datastore.preferences.core.Preferences { *; }
+-keep class androidx.datastore.preferences.protobuf.GeneratedMessageLite { *; }
+-keep class * extends androidx.datastore.preferences.protobuf.GeneratedMessageLite { *; }
+
+# Explicitly preserve startup configuration and feed DTOs deserialized or read during cold start
+-keep class com.example.ui.models.AppConfig { *; }
+-keep class com.example.utils.RemoteConfigState { *; }
+-keep class com.example.ui.models.PublicDreamItem { *; }
+-keep class com.example.ui.models.DreamCommentItem { *; }
+-keep class com.example.ui.models.WalletTransaction { *; }
 
 # Protobuf & gRPC (used internally by Cloud Firestore & Firebase Functions)
 -keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
@@ -197,53 +217,8 @@
 # ==============================================================================
 # 5. Reflection-Based Data Classes, DTOs & Serialized Objects
 # ==============================================================================
-# Preserve all domain, UI, and repository data models (constructors, fields, getters/setters, copy())
--keep class com.example.ui.models.** {
-    <init>(...);
-    <fields>;
-    <methods>;
-}
--keepclassmembers class com.example.ui.models.** {
-    *;
-}
-
--keep class com.example.data.** {
-    <init>(...);
-    <fields>;
-    <methods>;
-}
--keepclassmembers class com.example.data.** {
-    *;
-}
-
-# Preserve repository & billing DTOs in com.example.utils and UI component models
--keep class com.example.utils.CardComment { *; }
--keep class com.example.utils.PublicFaqQuestion { *; }
--keep class com.example.utils.FirestoreCardContent { *; }
--keep class com.example.utils.StartedSession { *; }
--keep class com.example.utils.AgoraJoinInfo { *; }
--keep class com.example.utils.VerifiedSadhakInfo { *; }
--keep class com.example.utils.TopicFaqItem { *; }
--keep class com.example.utils.TopicFaq { *; }
--keep class com.example.ui.components.PromoBannerData { *; }
--keep class com.example.ui.components.SpiritualCategoryItem { *; }
--keep class com.example.ui.screens.PaymentReceiptItem { *; }
--keep class com.example.ui.screens.ConsultationRecord { *; }
--keep class com.example.ui.screens.ChatMessage { *; }
--keep class com.example.ui.screens.SattvicChatMessage { *; }
--keep class com.example.ui.screens.ChatScreenMessage { *; }
--keep class com.example.ui.screens.WalletRechargePack { *; }
--keep class com.example.ui.screens.VedicMantraItem { *; }
-
-# Preserve Kotlin data class synthetic componentN() and copy() methods for reflection consumers
--keepclassmembers class com.example.** {
-    public ** component1();
-    public ** component2();
-    public ** component3();
-    public ** component4();
-    public ** component5();
-    public <init>(...);
-}
+# Serialized Firestore / Gson DTOs use @androidx.annotation.Keep or @IgnoreExtraProperties
+# directly on the model class so R8 can shrink and optimize all other app classes.
 
 # Standard Java Serializable preservation
 -keepnames class * implements java.io.Serializable
@@ -279,28 +254,80 @@
 # ==============================================================================
 # 6. Security, Biometrics, Play Integrity, Razorpay & Agora SDKs
 # ==============================================================================
--keep class androidx.biometric.** { *; }
 -dontwarn androidx.biometric.**
--keep class com.google.android.play.core.integrity.** { *; }
 -dontwarn com.google.android.play.core.integrity.**
 
-# Razorpay Checkout SDK
+# Razorpay Checkout SDK (targeted keeps; rely on bundled consumer ProGuard rules where present)
 -dontwarn com.google.android.apps.nbu.paisa.inapp.client.api.**
 -dontwarn proguard.annotation.Keep
 -dontwarn proguard.annotation.KeepClassMembers
 -dontwarn com.razorpay.**
--keep class com.razorpay.** { *; }
--optimizations !class/merging/vertical*,!class/merging/horizontal*
--keepattributes JavascriptInterface
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
+-keepattributes JavascriptInterface
+-keep @proguard.annotation.Keep class com.razorpay.** { *; }
+-keepclasseswithmembers class com.razorpay.** {
+    @proguard.annotation.Keep <fields>;
+    @proguard.annotation.Keep <methods>;
+    @proguard.annotation.Keep <init>(...);
+}
+-keep class com.razorpay.Checkout {
+    public <init>(...);
+    public void setKeyID(java.lang.String);
+    public void open(android.app.Activity, org.json.JSONObject);
+    public static void preload(android.content.Context);
+    public static void handleActivityResult(android.app.Activity, int, int, android.content.Intent, com.razorpay.PaymentResultWithDataListener, com.razorpay.ExternalWalletListener);
+    public static void clearUserData(android.content.Context);
+}
+-keep class com.razorpay.CheckoutActivity { *; }
+-keep class com.razorpay.RzpTokenReceiver { *; }
+-keep class com.razorpay.PaymentData { *; }
+-keep interface com.razorpay.PaymentResultListener { *; }
+-keep interface com.razorpay.PaymentResultWithDataListener { *; }
+-keep interface com.razorpay.ExternalWalletListener { *; }
+-keepclassmembers class * implements com.razorpay.PaymentResultListener {
+    public void onPaymentSuccess(java.lang.String);
+    public void onPaymentError(int, java.lang.String);
+}
+-keepclassmembers class * implements com.razorpay.PaymentResultWithDataListener {
+    public void onPaymentSuccess(java.lang.String, com.razorpay.PaymentData);
+    public void onPaymentError(int, java.lang.String, com.razorpay.PaymentData);
+}
+-keepclassmembers class * implements com.razorpay.ExternalWalletListener {
+    public void onExternalWalletSelected(java.lang.String, com.razorpay.PaymentData);
+}
 
-# Agora Voice SDK
--keep class io.agora.** { *; }
+# Agora Voice SDK (targeted JNI, native bridge, and event handler keeps)
 -dontwarn io.agora.**
+-keepclasseswithmembernames class io.agora.** {
+    native <methods>;
+}
+-keepclasseswithmembers class io.agora.** {
+    @io.agora.base.internal.CalledByNative <methods>;
+    @io.agora.base.internal.CalledByNative <fields>;
+    @io.agora.base.internal.CalledByNative <init>(...);
+}
+-keepclasseswithmembers class io.agora.** {
+    @io.agora.base.internal.CalledByNativeUnchecked <methods>;
+    @io.agora.base.internal.CalledByNativeUnchecked <fields>;
+    @io.agora.base.internal.CalledByNativeUnchecked <init>(...);
+}
+-keep @io.agora.base.internal.CalledByNative class io.agora.** { *; }
+-keep class io.agora.rtc2.RtcEngine { *; }
+-keep class io.agora.rtc2.RtcEngineConfig { *; }
+-keep class io.agora.rtc2.ChannelMediaOptions { *; }
+-keep class io.agora.rtc2.IRtcEngineEventHandler { *; }
+-keep class * extends io.agora.rtc2.IRtcEngineEventHandler {
+    <methods>;
+}
+-keep class io.agora.rtc2.Constants { *; }
+-keep class io.agora.rtc2.internal.RtcEngineEvent { *; }
 
-# Credential Manager & Google Identity Services
--keep class androidx.credentials.** { *; }
--keep class com.google.android.libraries.identity.googleid.** { *; }
+# WorkManager workers (reflection instantiation)
+-keep class com.example.utils.SessionEndWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
+# Credential Manager & Google Identity Services (library ships consumer ProGuard rules)
 -dontwarn android.adservices.topics.**

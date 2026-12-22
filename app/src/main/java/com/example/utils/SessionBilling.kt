@@ -177,7 +177,8 @@ object SessionBilling {
     } catch (e: SessionBillingException) {
         Result.failure(e)
     } catch (e: Exception) {
-        val actual = if (e.message?.contains("underlying tasks failed") == true && e.cause != null) e.cause!! else e
+        val cause = e.cause
+        val actual = if (e.message?.contains("underlying tasks failed") == true && cause != null) cause else e
         Result.failure(SessionBillingException(actual.message ?: "Network error", null, actual))
     }
 

@@ -1,13 +1,12 @@
 package com.example.security
 
-import android.content.Context
 import android.os.Debug
 import android.util.Log
 import com.example.BuildConfig
+import com.example.utils.CrashlyticsUtils
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileReader
-import java.net.Socket
 
 /**
  * Runtime Application Self-Protection (RASP) & Anti-Debugging Engine.
@@ -40,18 +39,19 @@ object RaspManager {
             val statusFile = File("/proc/self/status")
             if (!statusFile.exists()) return false
 
-            val reader = BufferedReader(FileReader(statusFile))
-            var line: String?
             var tracerPid = 0
-            while (reader.readLine().also { line = it } != null) {
-                if (line!!.startsWith("TracerPid:")) {
-                    tracerPid = line!!.substring("TracerPid:".length).trim().toIntOrNull() ?: 0
-                    break
+            BufferedReader(FileReader(statusFile)).use { reader ->
+                while (true) {
+                    val currentLine = reader.readLine() ?: break
+                    if (currentLine.startsWith("TracerPid:")) {
+                        tracerPid = currentLine.substring("TracerPid:".length).trim().toIntOrNull() ?: 0
+                        break
+                    }
                 }
             }
-            reader.close()
             tracerPid > 0
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            CrashlyticsUtils.logNonFatal(e)
             false
         }
     }
@@ -71,18 +71,19 @@ object RaspManager {
         try {
             val mapsFile = File("/proc/self/maps")
             if (mapsFile.exists()) {
-                val reader = BufferedReader(FileReader(mapsFile))
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    val lower = line!!.lowercase()
-                    if (lower.contains("frida") || lower.contains("frida-gadget") || lower.contains("frida-agent")) {
-                        reader.close()
-                        return true
+                BufferedReader(FileReader(mapsFile)).use { reader ->
+                    while (true) {
+                        val currentLine = reader.readLine() ?: break
+                        val lower = currentLine.lowercase()
+                        if (lower.contains("frida") || lower.contains("frida-gadget") || lower.contains("frida-agent")) {
+                            return true
+                        }
                     }
                 }
-                reader.close()
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            CrashlyticsUtils.logNonFatal(e)
+        }
 
         return false
     }
