@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,10 +52,15 @@ fun DpdpDisclaimerScreen(
     onBackClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    BackHandler(enabled = onBackClick != null) {
+        onBackClick?.invoke()
+    }
+
     val context = LocalContext.current
-    var isHindi by remember { mutableStateOf(userSession.isHindi()) }
-    var selectedTab by remember { mutableIntStateOf(0) } // 0: All, 1: DPDP Privacy, 2: Disclaimer, 3: Grievance
-    var isAcknowledgedChecked by remember { mutableStateOf(false) }
+    val effectiveUserId = userId.ifBlank { userSession.getUserId() }
+    var isHindi by rememberSaveable { mutableStateOf(userSession.isHindi()) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0: All, 1: DPDP Privacy, 2: Disclaimer, 3: Grievance
+    var isAcknowledgedChecked by rememberSaveable { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
@@ -104,7 +111,7 @@ fun DpdpDisclaimerScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "Back",
+                                        contentDescription = if (isHindi) "वापस" else "Back",
                                         tint = Color.White
                                     )
                                 }
@@ -319,7 +326,7 @@ fun DpdpDisclaimerScreen(
                     GrievanceOfficerSection(
                         isHindi = isHindi,
                         context = context,
-                        userId = userId,
+                        userId = effectiveUserId,
                         accentColor = sectionAccent,
                         goldPrimary = goldPrimary
                     )
@@ -384,10 +391,19 @@ fun DpdpDisclaimerScreen(
                             onClick = {
                                 if (isAcknowledgedChecked && !isSubmitting) {
                                     isSubmitting = true
-                                    userSession.setAcceptedDisclaimer(userId, Constants.DISCLAIMER_VERSION, true)
-                                    UserManager.recordDisclaimerAcceptance(userId, Constants.DISCLAIMER_VERSION) {
+                                    UserManager.recordDisclaimerAcceptance(effectiveUserId, Constants.DISCLAIMER_VERSION) { ok ->
                                         isSubmitting = false
-                                        onDisclaimerAccepted()
+                                        if (ok) {
+                                            userSession.setAcceptedDisclaimer(effectiveUserId, Constants.DISCLAIMER_VERSION, true)
+                                            onDisclaimerAccepted()
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                if (isHindi) "स्वीकृति सहेजी नहीं जा सकी। कृपया पुनः प्रयास करें।"
+                                                else "Could not save acceptance. Please try again.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
                                     }
                                 }
                             },
@@ -667,7 +683,6 @@ private fun GrievanceOfficerSection(
     accentColor: Color,
     goldPrimary: Color
 ) {
-    val isDark = LocalDarkTheme.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -721,20 +736,20 @@ private fun GrievanceOfficerSection(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "Designated Grievance Officer (DPDP Act, 2023):",
+                        text = if (isHindi) "नामित शिकायत अधिकारी (DPDP अधिनियम, 2023):" else "Designated Grievance Officer (DPDP Act, 2023):",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Name: ${DisclaimerContent.GRIEVANCE_OFFICER_NAME}",
+                        text = if (isHindi) "नाम: ${DisclaimerContent.GRIEVANCE_OFFICER_NAME}" else "Name: ${DisclaimerContent.GRIEVANCE_OFFICER_NAME}",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = accentColor
                     )
                     Text(
-                        text = "Email: ${DisclaimerContent.GRIEVANCE_EMAIL}",
+                        text = if (isHindi) "ईमेल: ${DisclaimerContent.GRIEVANCE_EMAIL}" else "Email: ${DisclaimerContent.GRIEVANCE_EMAIL}",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary

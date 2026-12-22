@@ -147,7 +147,8 @@ object RootDetection {
         var playIntegrityPassed = true
 
         try {
-            val integrityManager = IntegrityManagerFactory.create(context)
+            val appContext = context.applicationContext ?: context
+            val integrityManager = IntegrityManagerFactory.create(appContext)
             val nonce = generateSecureNonce()
 
             val tokenResponse = integrityManager.requestIntegrityToken(
@@ -175,13 +176,14 @@ object RootDetection {
                 it.contains("BusyBox", true) ||
                 it.contains("writable", true)
         }
-        val isCompromised = simulateCompromisedForTesting ||
+        val simulateCompromised = BuildConfig.DEBUG && simulateCompromisedForTesting
+        val isCompromised = simulateCompromised ||
             (!BuildConfig.DEBUG && isDebugger) ||
             (!isEmu && (hasRoot || !playIntegrityPassed))
 
         DetectionResult(
             isCompromised = isCompromised,
-            isRooted = hasRoot || simulateCompromisedForTesting,
+            isRooted = hasRoot || simulateCompromised,
             isEmulator = isEmu,
             isDebuggerAttached = isDebugger,
             playIntegrityPassed = playIntegrityPassed,
@@ -255,20 +257,20 @@ object RootDetection {
                 val dir = File(path)
                 if (dir.exists() && dir.canWrite()) return true
             } catch (_: Exception) {
-                // Ignore restricted system paths
+                // Access denied on protected system paths is normal
             }
         }
         return false
     }
 
     private fun checkEmulatorProps(): Boolean {
-        val fp = Build.FINGERPRINT.lowercase()
-        val model = Build.MODEL.lowercase()
-        val manufacturer = Build.MANUFACTURER.lowercase()
-        val brand = Build.BRAND.lowercase()
-        val device = Build.DEVICE.lowercase()
-        val product = Build.PRODUCT.lowercase()
-        val hardware = Build.HARDWARE.lowercase()
+        val fp = Build.FINGERPRINT?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val model = Build.MODEL?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val manufacturer = Build.MANUFACTURER?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val brand = Build.BRAND?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val device = Build.DEVICE?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val product = Build.PRODUCT?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val hardware = Build.HARDWARE?.lowercase(java.util.Locale.ROOT).orEmpty()
 
         return fp.startsWith("generic") ||
                 fp.startsWith("unknown") ||
@@ -314,7 +316,7 @@ object RootDetection {
         } catch (_: Exception) {
             null
         } finally {
-            process?.destroy()
+            runCatching { process?.destroy() }
         }
     }
 

@@ -2,18 +2,14 @@ package com.example.security
 
 import android.content.Context
 import android.util.Base64
-import android.util.Log
 import com.example.BuildConfig
 import java.security.SecureRandom
-import java.util.UUID
 
 /**
  * Play Integrity API Integration Helper.
  * Prepares cryptographically secure nonces, package binding, and cloud verification requests.
  */
 object PlayIntegrityHelper {
-
-    private const val TAG = "PlayIntegrityHelper"
 
     data class IntegrityVerificationRequest(
         val nonce: String,
@@ -53,8 +49,8 @@ object PlayIntegrityHelper {
     }
 
     /**
-     * Evaluates integrity token response.
-     * In release builds, validates against backend Play Integrity API verification endpoints.
+     * Evaluates local device integrity heuristics.
+     * For release security decisions, pair with backend Play Integrity token verification.
      */
     fun evaluateIntegrity(context: Context): IntegrityVerificationResult {
         val deviceIntegrity = DeviceIntegrityManager.evaluateDeviceIntegrity(context)
@@ -75,7 +71,7 @@ object PlayIntegrityHelper {
             IntegrityVerificationResult(
                 isVerified = BuildConfig.DEBUG, // allow debug fallback
                 appLicensingVerdict = if (BuildConfig.DEBUG) "DEBUG_MODE" else "UNRECOGNIZED",
-                deviceRecognitionVerdict = listOf("MEETS_BASIC_INTEGRITY"),
+                deviceRecognitionVerdict = emptyList(),
                 message = "Integrity warning: ${issues.joinToString(", ")}"
             )
         }

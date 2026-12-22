@@ -191,6 +191,7 @@ service cloud.firestore {
                             && request.time < get(/databases/$(database)/documents/sessions/$(chatId)).data.acceptBy
                             && !('lastMessage' in resource.data)))
                     && changedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'lastSenderId', 'updatedAt'])
+                    && (!('lastMessage' in request.resource.data) || (request.resource.data.lastMessage is string && request.resource.data.lastMessage.size() <= 4000))
                     && request.resource.data.lastSenderId == request.auth.uid;
 
       match /messages/{messageId} {
@@ -222,6 +223,9 @@ service cloud.firestore {
       allow create: if isSignedIn()
                     && request.resource.data.userId == request.auth.uid
                     && request.resource.data.status == 'pending'
+                    && ('providerId' in request.resource.data)
+                    && request.resource.data.providerId is string
+                    && request.resource.data.providerId.size() > 0
                     && request.resource.data.providerId != request.auth.uid
                     && !request.resource.data.keys().hasAny(
                          ['sessionId', 'type', 'kind', 'earningAmount', 'amountPaise', 'chargedPaise', 'settled',
@@ -266,6 +270,9 @@ service cloud.firestore {
         && resource.data.get('accountStatus', '') != 'suspended'
         && resource.data.get('isSuspended', false) != true
         && resource.data.get('suspended', false) != true
+        && resource.data.get('blocked', false) != true
+        && resource.data.get('disabled', false) != true
+        && resource.data.get('deletionPending', false) != true
         && changedKeys().hasOnly([
              'name', 'bio', 'photo', 'photoUrl', 'photoPath', 'rate', 'availability', 'availabilityStatus', 'isAvailable', 'isOnline',
              'lastActiveAt', 'lastHeartbeatAt', 'updatedAt', 'chatPricePerMin', 'callPricePerMin', 'sessionPrice30Min',

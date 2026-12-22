@@ -1,6 +1,5 @@
 package com.example.security
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -47,7 +46,7 @@ object AppCheckInitializer {
                     )
                     prefs.edit()
                         .putString(DEBUG_SECRET_KEY, debugToken)
-                        .apply()
+                        .commit()
                     Log.d(TAG, "App Check debug secret configured from intent.")
                 }
 

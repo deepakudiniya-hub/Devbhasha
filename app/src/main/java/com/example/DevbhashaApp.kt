@@ -22,14 +22,16 @@ open class DevbhashaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        runCatching { AppCheckInitializer.configureAppCheck(this) }
+            .onFailure { Log.e(TAG, "Failed to configure App Check", it) }
+        runCatching { com.example.utils.CrashlyticsUtils.setCrashlyticsCollectionEnabled(!BuildConfig.DEBUG) }
+            .onFailure { Log.e(TAG, "Failed to configure Crashlytics collection", it) }
         runCatching { MyFirebaseMessagingService.ensureNotificationChannel(this) }
             .onFailure { Log.e(TAG, "Failed to ensure notification channel", it) }
         runCatching {
             val isEmulator = com.example.utils.DeviceUtils.isEmulator()
             com.google.firebase.messaging.FirebaseMessaging.getInstance().isAutoInitEnabled = !isEmulator
         }.onFailure { Log.e(TAG, "Failed to configure FCM auto-init", it) }
-        runCatching { AppCheckInitializer.configureAppCheck(this) }
-            .onFailure { Log.e(TAG, "Failed to configure App Check", it) }
         runCatching { PerformanceMonitor.initAndStartAppStartupTrace() }
             .onFailure { Log.e(TAG, "Failed to start performance startup trace", it) }
         runCatching { AnalyticsHelper.init(this) }

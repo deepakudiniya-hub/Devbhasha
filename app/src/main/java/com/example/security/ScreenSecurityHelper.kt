@@ -1,6 +1,9 @@
 package com.example.security
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.Looper
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,15 +18,36 @@ object ScreenSecurityHelper {
 
     private val lockCounts = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.atomic.AtomicInteger>()
 
+    private fun runOnMain(activity: Activity, action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            action()
+        } else {
+            activity.runOnUiThread(action)
+        }
+    }
+
+    internal fun findActivity(context: Context?): Activity? {
+        var current = context
+        while (current is ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return null
+    }
+
     fun acquireScreenProtection(activity: Activity?) {
         if (activity == null || activity.isFinishing || activity.isDestroyed) return
         val key = System.identityHashCode(activity)
         val count = lockCounts.getOrPut(key) { java.util.concurrent.atomic.AtomicInteger(0) }.incrementAndGet()
         if (count >= 1) {
-            try {
-                activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            } catch (_: Exception) {
-                // Ignore if window is detached
+            runOnMain(activity) {
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    try {
+                        activity.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    } catch (_: Exception) {
+                        // Ignore if window is detached
+                    }
+                }
             }
         }
     }
@@ -35,11 +59,13 @@ object ScreenSecurityHelper {
         val remaining = counter?.updateAndGet { current -> (current - 1).coerceAtLeast(0) } ?: 0
         if (remaining <= 0) {
             lockCounts.remove(key)
-            if (!activity.isFinishing && !activity.isDestroyed) {
-                try {
-                    activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                } catch (_: Exception) {
-                    // Ignore if window is detached
+            runOnMain(activity) {
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    try {
+                        activity.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    } catch (_: Exception) {
+                        // Ignore if window is detached
+                    }
                 }
             }
         }
@@ -61,7 +87,7 @@ object ScreenSecurityHelper {
      */
     fun isScreenProtected(activity: Activity?): Boolean {
         if (activity == null) return false
-        val flags = activity.window.attributes.flags
+        val flags = activity.window?.attributes?.flags ?: 0
         return (flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
     }
 }
@@ -74,7 +100,7 @@ object ScreenSecurityHelper {
 fun SecureScreenEffect(enabled: Boolean = true) {
     val context = LocalContext.current
     DisposableEffect(enabled, context) {
-        val activity = context as? Activity
+        val activity = ScreenSecurityHelper.findActivity(context)
         if (enabled && activity != null) {
             ScreenSecurityHelper.acquireScreenProtection(activity)
         }

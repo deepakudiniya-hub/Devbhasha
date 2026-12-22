@@ -65,7 +65,14 @@ object RaspManager {
             "/data/local/tmp/frida-server",
             "/data/local/tmp/re.frida.server"
         )
-        if (fridaFiles.any { File(it).exists() }) return true
+        if (fridaFiles.any { path ->
+                try {
+                    File(path).exists()
+                } catch (_: SecurityException) {
+                    false
+                }
+            }
+        ) return true
 
         // 2. Check /proc/self/maps for frida injection
         try {
@@ -74,7 +81,7 @@ object RaspManager {
                 BufferedReader(FileReader(mapsFile)).use { reader ->
                     while (true) {
                         val currentLine = reader.readLine() ?: break
-                        val lower = currentLine.lowercase()
+                        val lower = currentLine.lowercase(java.util.Locale.ROOT)
                         if (lower.contains("frida") || lower.contains("frida-gadget") || lower.contains("frida-agent")) {
                             return true
                         }

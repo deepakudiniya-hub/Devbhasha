@@ -269,7 +269,7 @@ fun DreamFeedScreen(
                 elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
                 shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
-                    .padding(bottom = if (showTopAppBar) 0.dp else 86.dp)
+                    .padding(bottom = if (showTopAppBar) 0.dp else 104.dp)
                     .testTag("dreams_share_fab")
             )
         },
@@ -340,7 +340,7 @@ fun DreamFeedScreen(
                 start = 20.dp,
                 end = 20.dp,
                 top = 14.dp,
-                bottom = 172.dp
+                bottom = 188.dp
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {

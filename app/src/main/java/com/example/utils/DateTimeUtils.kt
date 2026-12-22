@@ -5,9 +5,8 @@ import java.util.Date
 import java.util.Locale
 
 object DateTimeUtils {
-    private val formatter = SimpleDateFormat("hh:mm a", Locale.getDefault())
-
     fun formatTimestamp(timestamp: Long): String {
+        val formatter = SimpleDateFormat("hh:mm a", Locale.getDefault())
         return formatter.format(Date(timestamp))
     }
 

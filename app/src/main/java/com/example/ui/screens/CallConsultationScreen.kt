@@ -92,8 +92,10 @@ fun LiveAudioCallScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val db = remember { FirestoreProvider.get(context) }
-    val authUid = FirebaseAuth.getInstance().currentUser?.uid
-    val effectiveUserId = authUid ?: userId.ifBlank { "user_${System.currentTimeMillis()}" }
+    val authUid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
+    val effectiveUserId = remember(authUid, userId) {
+        authUid ?: userId.ifBlank { "user_${System.currentTimeMillis()}" }
+    }
 
     var currentCallDocId by remember(sadhak.id, callDocId) { mutableStateOf<String?>(callDocId) }
     var callStatus by remember { mutableStateOf("CALLING") }
@@ -103,8 +105,11 @@ fun LiveAudioCallScreen(
     var isMuted by remember { mutableStateOf(false) }
     var isSpeakerOn by remember { mutableStateOf(true) }
     var showReviewDialog by remember { mutableStateOf(false) }
+    var isLocalEndInitiated by remember { mutableStateOf(false) }
     var callError by remember { mutableStateOf<String?>(null) }
     var activeJoinJob by remember { mutableStateOf<Job?>(null) }
+    val latestIsHindi by rememberUpdatedState(isHindi)
+    val latestOnEndCall by rememberUpdatedState(onEndCall)
     val lifecycleOwner = LocalLifecycleOwner.current
     val hostActivity = remember(context) {
         var ctx = context
@@ -186,17 +191,40 @@ fun LiveAudioCallScreen(
         providerId = sadhak.id,
         autoStart = hasMicPermission,
         onExpired = {
-            AgoraVoiceManager.leave()
-            CallForegroundService.stop(context)
-            currentCallDocId?.let { cid ->
-                db.collection("active_calls").document(cid).update("status", "ENDED")
+            if (!isLocalEndInitiated) {
+                isLocalEndInitiated = true
+                activeJoinJob?.cancel()
+                activeJoinJob = null
+                AgoraVoiceManager.leave()
+                CallForegroundService.stop(context)
+                currentCallDocId?.let { cid ->
+                    db.collection("active_calls").document(cid).update("status", "ENDED")
+                        .addOnFailureListener {}
+                }
+                showReviewDialog = true
             }
-            showReviewDialog = true
         }
     )
 
+    fun endCallWithReview() {
+        if (isLocalEndInitiated) return
+        isLocalEndInitiated = true
+        activeJoinJob?.cancel()
+        activeJoinJob = null
+        sessionController.end()
+        AgoraVoiceManager.leave()
+        CallForegroundService.stop(context)
+        val activeId = currentCallDocId ?: sessionController.sessionId.takeIf { it.isNotBlank() }
+        if (!activeId.isNullOrBlank()) {
+            db.collection("active_calls").document(activeId).update("status", "ENDED")
+                .addOnFailureListener {}
+        }
+        showReviewDialog = true
+    }
+
     // Intercept back button to cleanly hang up and release Agora voice resources
     BackHandler {
+        isLocalEndInitiated = true
         activeJoinJob?.cancel()
         activeJoinJob = null
         sessionController.end()
@@ -204,20 +232,22 @@ fun LiveAudioCallScreen(
         CallForegroundService.stop(context)
         currentCallDocId?.let { cid ->
             db.collection("active_calls").document(cid).update("status", "ENDED")
+                .addOnFailureListener {}
         }
-        onEndCall()
+        latestOnEndCall()
     }
 
     // Attach real-time snapshot listener on active_calls doc and react to status transitions:
     // status == "CALLING"  — show outgoing/ringing call state
     // status == "ACCEPTED" / "CONNECTED" — transition to active/connected call state
-    // status == "ENDED" — end call screen (tear down call UI)
+    // status == "ENDED" — end call screen (tear down call UI unless local end opened review)
     // status == "REJECTED" — show rejected state and end call screen
     DisposableEffect(currentCallDocId) {
         val cid = currentCallDocId
         if (cid == null) return@DisposableEffect onDispose { }
         val docRef = db.collection("active_calls").document(cid)
         var confirmSent = false
+        var connectedUpdateSent = false
         val registration = docRef.addSnapshotListener { snapshot, e ->
             if (e != null) return@addSnapshotListener
             if (snapshot != null && snapshot.exists()) {
@@ -233,26 +263,34 @@ fun LiveAudioCallScreen(
                             confirmSent = true
                             coroutineScope.launch { SessionBilling.confirmConnection(cid) }
                         }
-                        if (status == "ACCEPTED") {
-                            docRef.update("status", "CONNECTED")
+                        if (status == "ACCEPTED" && !connectedUpdateSent) {
+                            connectedUpdateSent = true
+                            docRef.update("status", "CONNECTED").addOnFailureListener {
+                                connectedUpdateSent = false
+                            }
                         }
                     }
                     "ENDED" -> {
-                        sessionController.end()
-                        AgoraVoiceManager.leave()
-                        CallForegroundService.stop(context)
-                        onEndCall()
+                        if (!isLocalEndInitiated && !showReviewDialog) {
+                            sessionController.end()
+                            AgoraVoiceManager.leave()
+                            CallForegroundService.stop(context)
+                            latestOnEndCall()
+                        }
                     }
                     "REJECTED", "MISSED", "FAILED" -> {
-                        sessionController.end()
-                        AgoraVoiceManager.leave()
-                        CallForegroundService.stop(context)
-                        Toast.makeText(
-                            context,
-                            if (isHindi) "Sadhak व्यस्त हैं / कॉल अस्वीकार हुई" else "Call rejected by Sadhak",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        onEndCall()
+                        if (!isLocalEndInitiated) {
+                            isLocalEndInitiated = true
+                            sessionController.end()
+                            AgoraVoiceManager.leave()
+                            CallForegroundService.stop(context)
+                            Toast.makeText(
+                                context,
+                                if (latestIsHindi) "Sadhak व्यस्त हैं / कॉल अस्वीकार हुई" else "Call rejected by Sadhak",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            latestOnEndCall()
+                        }
                     }
                 }
             }

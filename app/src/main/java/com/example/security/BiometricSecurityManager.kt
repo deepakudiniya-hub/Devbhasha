@@ -1,6 +1,7 @@
 package com.example.security
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -36,6 +37,17 @@ object BiometricSecurityManager {
         object Cancelled : AuthResult()
     }
 
+    private fun fallbackAuthenticators(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            // BIOMETRIC_STRONG | DEVICE_CREDENTIAL throws IllegalArgumentException on API < 30.
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        }
+    }
+
     /**
      * Programmatically verifies that hardware key alias 'devbhasha_master_key_v1'
      * exists and initializes EncryptedSessionStorage if needed when context is provided.
@@ -64,8 +76,7 @@ object BiometricSecurityManager {
         }
 
         val biometricManager = BiometricManager.from(context)
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val authenticators = fallbackAuthenticators()
 
         return when (biometricManager.canAuthenticate(authenticators)) {
             BiometricManager.BIOMETRIC_SUCCESS -> BiometricStatus.AVAILABLE
@@ -102,10 +113,16 @@ object BiometricSecurityManager {
         encryptedTokenToDecrypt: String? = null,
         onResult: (AuthResult) -> Unit
     ) {
+        if (activity.isFinishing || activity.isDestroyed) {
+            onResult(AuthResult.Error(-3, "Activity is no longer active"))
+            return
+        }
+
+        val appContext = activity.applicationContext ?: activity
         val resolvedTitle = title ?: activity.getString(R.string.biometric_title)
         val resolvedSubtitle = subtitle ?: activity.getString(R.string.biometric_subtitle)
         // Pre-flight check: initialize EncryptedSessionStorage and verify hardware key alias exists
-        if (!verifyMasterKeyExists(activity)) {
+        if (!verifyMasterKeyExists(appContext)) {
             Log.e(TAG, "Authentication rejected: AndroidKeyStore master key '$KEY_ALIAS' is missing or uninitialized.")
             onResult(AuthResult.Error(-1, "Hardware Security Error: Master Key Missing in KeyStore"))
             return
@@ -119,7 +136,7 @@ object BiometricSecurityManager {
                 Log.d(TAG, "Biometric authentication succeeded with hardware-backed security.")
                 if (!encryptedTokenToDecrypt.isNullOrBlank()) {
                     try {
-                        val storage = EncryptedSessionStorage.getInstance(activity)
+                        val storage = EncryptedSessionStorage.getInstance(appContext)
                         val decrypted = storage.decrypt(encryptedTokenToDecrypt)
                         if (decrypted.isBlank()) {
                             onResult(AuthResult.Error(-2, "Token decryption failed: empty or corrupted payload"))
@@ -148,33 +165,36 @@ object BiometricSecurityManager {
 
             override fun onAuthenticationFailed() {
                 super.onAuthenticationFailed()
-                onResult(AuthResult.Failure(activity.getString(R.string.biometric_auth_failed)))
+                onResult(AuthResult.Failure(appContext.getString(R.string.biometric_auth_failed)))
             }
         }
 
-        val biometricPrompt = BiometricPrompt(activity, executor, callback)
-        val cryptoObject = createKeyStoreCryptoObject()
-        val canUseStrongBiometric = BiometricManager.from(activity)
-            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+        try {
+            val biometricPrompt = BiometricPrompt(activity, executor, callback)
+            val cryptoObject = createKeyStoreCryptoObject()
+            val biometricManager = BiometricManager.from(appContext)
+            val canUseStrongBiometric = biometricManager
+                .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
 
-        if (cryptoObject != null && canUseStrongBiometric) {
-            val cryptoPromptInfo = BiometricPrompt.PromptInfo.Builder()
-                .setTitle(resolvedTitle)
-                .setSubtitle(resolvedSubtitle)
-                .setNegativeButtonText(activity.getString(R.string.biometric_cancel))
-                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                .build()
-            biometricPrompt.authenticate(cryptoPromptInfo, cryptoObject)
-        } else {
-            val fallbackPromptInfo = BiometricPrompt.PromptInfo.Builder()
-                .setTitle(resolvedTitle)
-                .setSubtitle(resolvedSubtitle)
-                .setAllowedAuthenticators(
-                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                            BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                )
-                .build()
-            biometricPrompt.authenticate(fallbackPromptInfo)
+            if (cryptoObject != null && canUseStrongBiometric) {
+                val cryptoPromptInfo = BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(resolvedTitle)
+                    .setSubtitle(resolvedSubtitle)
+                    .setNegativeButtonText(appContext.getString(R.string.biometric_cancel))
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                    .build()
+                biometricPrompt.authenticate(cryptoPromptInfo, cryptoObject)
+            } else {
+                val fallbackPromptInfo = BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(resolvedTitle)
+                    .setSubtitle(resolvedSubtitle)
+                    .setAllowedAuthenticators(fallbackAuthenticators())
+                    .build()
+                biometricPrompt.authenticate(fallbackPromptInfo)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "BiometricPrompt failed to launch", e)
+            onResult(AuthResult.Error(-3, "Biometric authentication could not start"))
         }
     }
 }

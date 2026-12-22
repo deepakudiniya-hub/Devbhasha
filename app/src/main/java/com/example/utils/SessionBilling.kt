@@ -63,9 +63,11 @@ object PriceLabels {
 
     /** Formats a server-provided amount for display. */
     fun formatPaise(amountPaise: Long): String {
-        val rupees = amountPaise / 100
-        val paise = amountPaise % 100
-        return if (paise == 0L) "₹$rupees" else "₹$rupees.${paise.toString().padStart(2, '0')}"
+        val sign = if (amountPaise < 0L) "-" else ""
+        val absPaise = kotlin.math.abs(amountPaise)
+        val rupees = absPaise / 100
+        val paise = absPaise % 100
+        return if (paise == 0L) "${sign}₹$rupees" else "${sign}₹$rupees.${paise.toString().padStart(2, '0')}"
     }
 }
 
@@ -84,6 +86,7 @@ class SessionBillingException(
 }
 
 object SessionBilling {
+    private const val TAG = "SessionBilling"
     private val functions: FirebaseFunctions by lazy { FirebaseFunctions.getInstance("us-central1") }
 
     suspend fun startSession(type: SessionType, providerId: String, idempotencyKey: String = java.util.UUID.randomUUID().toString(), questionText: String = ""): Result<StartedSession> = runCall {
@@ -144,7 +147,11 @@ object SessionBilling {
     fun endSessionAsync(sessionId: String) {
         if (sessionId.isBlank()) return
         AnalyticsHelper.logSessionEnd()
-        functions.getHttpsCallable("endSession").call(mapOf("sessionId" to sessionId))
+        functions.getHttpsCallable("endSession")
+            .call(mapOf("sessionId" to sessionId))
+            .addOnFailureListener { e ->
+                android.util.Log.w(TAG, "endSessionAsync failed for $sessionId: ${e.message}")
+            }
     }
 
     // ---- internals ----
@@ -156,6 +163,8 @@ object SessionBilling {
         ) {
             val res = try {
                 functions.getHttpsCallable(name).call(payload).await()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (e.message?.contains("underlying tasks failed") == true) {
                     com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.getIdToken(true)?.await()

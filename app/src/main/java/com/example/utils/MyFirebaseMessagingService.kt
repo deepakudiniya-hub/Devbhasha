@@ -23,9 +23,15 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         val userSession = UserSession(applicationContext)
+        if (userSession.isFcmRegistrationDisabled()) {
+            Log.d(TAG, "Skipping onNewToken sync because FCM registration is disabled")
+            return
+        }
         userSession.setFcmToken(token)
 
-        val currentUid = FirebaseAuth.getInstance().currentUser?.takeIf { !it.isAnonymous }?.uid
+        val currentUid = runCatching {
+            FirebaseAuth.getInstance().currentUser?.takeIf { !it.isAnonymous }?.uid
+        }.getOrNull()
         if (!currentUid.isNullOrBlank()) {
             UserManager.updateFcmToken(currentUid, token)
         }
@@ -52,6 +58,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     companion object {
         private const val TAG = "MyFirebaseMessaging"
         const val CHANNEL_ID_GENERIC = "consultation_notifications"
+        private val notificationIdSeq = java.util.concurrent.atomic.AtomicInteger(1000)
 
         fun ensureNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -82,6 +89,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
 
+            val notificationId = notificationIdSeq.incrementAndGet()
             val intent = Intent(context, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 if (link.isNotBlank()) {
@@ -91,7 +99,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
 
             val pendingIntent = PendingIntent.getActivity(
                 context,
-                0,
+                notificationId,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -106,7 +114,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 .setContentIntent(pendingIntent)
 
             try {
-                notificationManager.notify((System.currentTimeMillis() % 10000).toInt(), notificationBuilder.build())
+                notificationManager.notify(notificationId, notificationBuilder.build())
             } catch (se: SecurityException) {
                 Log.w(TAG, "Notification blocked by SecurityException: ${se.message}")
                 CrashlyticsUtils.logNonFatal(se)

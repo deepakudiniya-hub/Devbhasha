@@ -47,11 +47,12 @@ async function migrateProviders() {
       migratedContactCount++;
       if (isApply) {
         const contactRef = db.collection("providers").doc(uid).collection("private").doc("contact");
-        await contactRef.set({
-          phone: phone || "",
-          email: email || "",
+        const contactPatch = {
           updatedAt: admin.firestore.FieldValue.serverTimestamp()
-        }, { merge: true });
+        };
+        if (phone) contactPatch.phone = phone;
+        if (email) contactPatch.email = email;
+        await contactRef.set(contactPatch, { merge: true });
 
         // Remove from public document
         const publicDeletes = {};
