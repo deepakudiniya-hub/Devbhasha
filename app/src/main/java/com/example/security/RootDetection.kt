@@ -97,8 +97,11 @@ object RootDetection {
      */
     fun isWalletRestricted(context: Context): Boolean {
         if (BuildConfig.DEBUG && simulateCompromisedForTesting) return true
-        // Do not block emulators or Google Play automated review devices.
-        return false
+        val isDebugger = !BuildConfig.DEBUG && (Debug.isDebuggerConnected() || Debug.waitingForDebugger())
+        if (isDebugger) return true
+        // Exempt emulator heuristics so Google Play automated review devices are not blocked.
+        if (isEmulator()) return false
+        return isRooted(context)
     }
 
     /**
@@ -164,8 +167,17 @@ object RootDetection {
             }
         }
 
-        val hasRoot = indicators.any { it.contains("su binary", true) || it.contains("Root", true) }
-        val isCompromised = simulateCompromisedForTesting
+        val hasRoot = indicators.any {
+            it.contains("su binary", true) ||
+                it.contains("Root", true) ||
+                it.contains("test-keys", true) ||
+                it.contains("Dangerous system properties", true) ||
+                it.contains("BusyBox", true) ||
+                it.contains("writable", true)
+        }
+        val isCompromised = simulateCompromisedForTesting ||
+            (!BuildConfig.DEBUG && isDebugger) ||
+            (!isEmu && (hasRoot || !playIntegrityPassed))
 
         DetectionResult(
             isCompromised = isCompromised,

@@ -206,24 +206,61 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         }
 
         var isAwaitingBiometric by mutableStateOf(needsBiometricGate)
+        var isBiometricUnlocked by mutableStateOf(!needsBiometricGate)
+        var biometricGateError by mutableStateOf<String?>(null)
         splashScreen.setKeepOnScreenCondition { isAwaitingBiometric }
-        if (needsBiometricGate) {
-            runCatching {
-                BiometricSecurityManager.authenticate(this) { result ->
-                    when (result) {
-                        is BiometricSecurityManager.AuthResult.Success,
-                        is BiometricSecurityManager.AuthResult.AuthenticatedWithToken -> {
-                            isAwaitingBiometric = false
-                        }
-                        else -> {
-                            finish()
+
+        val launchBiometricGate: () -> Unit = {
+            biometricGateError = null
+            isAwaitingBiometric = true
+            lifecycleScope.launch {
+                val keyReady = runCatching {
+                    com.example.security.EncryptedSessionStorage
+                        .getInstance(applicationContext)
+                        .awaitMasterKeyReady()
+                }.getOrDefault(false)
+                if (!keyReady) {
+                    Log.e("MainActivity", "Biometric gate blocked: master key unavailable")
+                    isAwaitingBiometric = false
+                    biometricGateError = "Unable to initialize secure storage for biometric unlock."
+                    return@launch
+                }
+                runCatching {
+                    BiometricSecurityManager.authenticate(this@MainActivity) { result ->
+                        when (result) {
+                            is BiometricSecurityManager.AuthResult.Success,
+                            is BiometricSecurityManager.AuthResult.AuthenticatedWithToken -> {
+                                isBiometricUnlocked = true
+                                biometricGateError = null
+                                isAwaitingBiometric = false
+                            }
+                            is BiometricSecurityManager.AuthResult.Failure -> {
+                                // Keep prompt open so BiometricPrompt handles retries on unrecognized touch.
+                            }
+                            is BiometricSecurityManager.AuthResult.Cancelled -> {
+                                finish()
+                            }
+                            is BiometricSecurityManager.AuthResult.Error -> {
+                                Log.e("MainActivity", "Biometric auth error (${result.errorCode}): ${result.errString}")
+                                isBiometricUnlocked = false
+                                isAwaitingBiometric = false
+                                biometricGateError = result.errString.ifBlank {
+                                    "Biometric authentication failed. Please try again."
+                                }
+                            }
                         }
                     }
+                }.onFailure { err ->
+                    Log.e("MainActivity", "Biometric authentication prompt failed on launch", err)
+                    isBiometricUnlocked = false
+                    isAwaitingBiometric = false
+                    biometricGateError = "Biometric prompt could not start. Please try again."
                 }
-            }.onFailure {
-                Log.e("MainActivity", "Biometric authentication prompt failed on launch", it)
-                isAwaitingBiometric = false
             }
+        }
+
+        if (needsBiometricGate) {
+            launchBiometricGate()
         }
 
         setContent {
@@ -496,7 +533,49 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                if (showMaintenance) {
+                if (!isBiometricUnlocked) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(64.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = stringResource(R.string.biometric_title),
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                textAlign = TextAlign.Center
+                            )
+                            if (!biometricGateError.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = biometricGateError.orEmpty(),
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(24.dp))
+                            Button(onClick = { launchBiometricGate() }) {
+                                Text(text = if (isHindiUi) "पुनः प्रयास करें" else "Retry")
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(onClick = { finish() }) {
+                                Text(text = if (isHindiUi) "बंद करें" else "Exit")
+                            }
+                        }
+                    }
+                } else if (showMaintenance) {
                     MaintenanceScreen(currentMaintenanceMessage)
                 } else if (showUpdateRequired) {
                     UpdateRequiredScreen(context)

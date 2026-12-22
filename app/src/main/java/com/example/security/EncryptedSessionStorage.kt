@@ -73,6 +73,19 @@ class EncryptedSessionStorage(private val context: Context) {
     }
 
     /**
+     * Suspends on [Dispatchers.IO] until the Android KeyStore master key is loaded or created.
+     */
+    suspend fun awaitMasterKeyReady(): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        getSecretKey() != null
+    }
+
+    /**
+     * Synchronously ensures the Android KeyStore master key is loaded or created.
+     * Prefer [awaitMasterKeyReady] when called from the main thread.
+     */
+    fun ensureMasterKeyExists(): Boolean = getSecretKey() != null
+
+    /**
      * Ensures an AES-256 master key exists in the Android KeyStore and returns it.
      * Caller must hold [keyLock]. Marks isKeyStoreHealthy = false on failure.
      */

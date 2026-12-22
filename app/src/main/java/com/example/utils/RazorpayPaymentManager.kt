@@ -121,6 +121,17 @@ object RazorpayPaymentManager {
     private fun secureStorage(context: Context): EncryptedSessionStorage =
         EncryptedSessionStorage.getInstance(context.applicationContext)
 
+    private fun showToastOnMain(context: Context, message: String, duration: Int = Toast.LENGTH_LONG) {
+        val appContext = context.applicationContext
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            Toast.makeText(appContext, message, duration).show()
+        } else {
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(appContext, message, duration).show()
+            }
+        }
+    }
+
     private fun purgeLegacyPlaintextPrefs(context: Context) {
         runCatching {
             val legacy = context.applicationContext.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
@@ -324,7 +335,7 @@ object RazorpayPaymentManager {
         if (saved.userId != currentUid || saved.paymentId.isBlank() || saved.signature.isBlank()) return
         if (retryJob?.isActive == true) return
 
-        WalletRepository.markPendingSync(currentUid, PENDING_SYNC_MESSAGE)
+        WalletRepository.markPendingSync(currentUid, PENDING_SYNC_MESSAGE, saved.orderId)
         WalletRepository.refreshBalanceInBackground(currentUid)
         scheduleVerificationRetries(
             appContext = appContext,
@@ -638,7 +649,7 @@ object RazorpayPaymentManager {
         clearPendingOrder(appContext, orderId)
 
         // Reconcile display balance with the exact server-confirmed balance.
-        WalletRepository.confirmServerBalance(resolvedUserId, verifyResult.balanceRupees)
+        WalletRepository.confirmServerBalance(resolvedUserId, verifyResult.balanceRupees, orderId)
 
         Log.d(
             TAG,
@@ -653,7 +664,7 @@ object RazorpayPaymentManager {
             else ->
                 "Payment successful! Wallet balance updated."
         }
-        Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
+        showToastOnMain(appContext, msg, Toast.LENGTH_LONG)
         _paymentEvents.tryEmit(
             PaymentResultEvent.Success(
                 amount = creditedAmount,
@@ -686,8 +697,8 @@ object RazorpayPaymentManager {
             }
             for (waitMs in delays) {
                 if (waitMs > 0L) delay(waitMs)
-                // If the live Firestore listener already received the webhook credit, stop retrying.
-                if (!WalletRepository.isSyncingFlow.value) {
+                // If the live Firestore listener already reconciled this specific order, stop retrying.
+                if (!WalletRepository.isOrderPendingSync(orderId)) {
                     clearPendingOrder(appContext, orderId)
                     return@launch
                 }
@@ -714,8 +725,9 @@ object RazorpayPaymentManager {
                 val err = verified.exceptionOrNull()
                 if (err != null && isExplicitServerRejection(err)) {
                     clearPendingOrder(appContext, orderId)
-                    WalletRepository.rollbackOptimisticCredit(userId)
+                    WalletRepository.rollbackOptimisticCredit(userId, orderId)
                     val msg = "Payment verification failed: ${err.localizedMessage}"
+                    showToastOnMain(appContext, msg, Toast.LENGTH_LONG)
                     _paymentEvents.tryEmit(PaymentResultEvent.Error(fallbackAmount, -3, msg))
                     return@launch
                 }
@@ -787,7 +799,12 @@ object RazorpayPaymentManager {
 
         // Immediate optimistic in-memory UI update (syncing indicator turns on; never persisted).
         if (resolvedUserId.isNotBlank() && optimisticTotal > 0.0) {
-            WalletRepository.applyOptimisticCredit(resolvedUserId, optimisticTotal)
+            WalletRepository.applyOptimisticCredit(
+                uid = resolvedUserId,
+                creditRupees = optimisticTotal,
+                orderId = orderId,
+                baseCreditRupees = fallbackAmount
+            )
         }
 
         WalletRepository.verifyAndCredit(orderId, pid, signature) { result ->
@@ -809,17 +826,17 @@ object RazorpayPaymentManager {
                     retryJob?.cancel()
                     retryJob = null
                     clearPendingOrder(appContext, orderId)
-                    WalletRepository.rollbackOptimisticCredit(resolvedUserId)
+                    WalletRepository.rollbackOptimisticCredit(resolvedUserId, orderId)
                     val msg = "Payment verification failed: ${e.localizedMessage}"
-                    Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
+                    showToastOnMain(appContext, msg, Toast.LENGTH_LONG)
                     _paymentEvents.tryEmit(
                         PaymentResultEvent.Error(fallbackAmount, -3, msg)
                     )
                 } else {
                     Log.w(TAG, "Payment verification transient failure — keeping syncing state & retrying", e)
-                    WalletRepository.markPendingSync(resolvedUserId, PENDING_SYNC_MESSAGE)
+                    WalletRepository.markPendingSync(resolvedUserId, PENDING_SYNC_MESSAGE, orderId)
                     WalletRepository.refreshBalanceInBackground(resolvedUserId)
-                    Toast.makeText(appContext, PENDING_SYNC_MESSAGE, Toast.LENGTH_LONG).show()
+                    showToastOnMain(appContext, PENDING_SYNC_MESSAGE, Toast.LENGTH_LONG)
                     _paymentEvents.tryEmit(
                         PaymentResultEvent.PendingSync(
                             amount = optimisticTotal,
@@ -861,7 +878,7 @@ object RazorpayPaymentManager {
         val savedState = loadPendingOrder(activity, orderId)
         val amount = savedState?.amount ?: pendingAmount
         val resolvedUserId = savedState?.userId?.ifBlank { pendingUserId } ?: pendingUserId
-        WalletRepository.rollbackOptimisticCredit(resolvedUserId)
+        WalletRepository.rollbackOptimisticCredit(resolvedUserId, savedState?.orderId ?: orderId)
         clearPendingOrder(activity, orderId)
         val errorMsg = response ?: "Payment cancelled by user or network issue"
         val userFriendlyMsg = "Payment Failed: $errorMsg"

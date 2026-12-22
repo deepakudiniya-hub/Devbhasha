@@ -1558,6 +1558,13 @@ exports.adminRefundToWallet = onCall(async (request) => {
   const ledgerRef = db.collection("walletLedger").doc(refundDocId);
   const refundRef = db.collection("refunds").doc(refundDocId);
 
+  const safeLedgerDocId = (prefix, rawId) => {
+    if (typeof rawId !== "string") return null;
+    const trimmed = rawId.trim();
+    if (!trimmed || trimmed.includes("/") || trimmed.length > 200) return null;
+    return `${prefix}${trimmed}`;
+  };
+
   const result = await db.runTransaction(async (tx) => {
     const [ledgerSnap, userSnap, refSnap] = await Promise.all([
       tx.get(ledgerRef),
@@ -1578,10 +1585,47 @@ exports.adminRefundToWallet = onCall(async (request) => {
     if (refOwner !== userId) {
       throw new HttpsError("permission-denied", `Referenced ${referenceType} does not belong to this user.`);
     }
+    if (referenceType === "order" && refData.status !== "paid") {
+      throw new HttpsError("failed-precondition", "Cannot refund an unpaid order.");
+    }
+    if (referenceType === "payment" && refData.status !== "credited") {
+      throw new HttpsError("failed-precondition", "Cannot refund a payment that has not been credited.");
+    }
     if (referenceType !== "support_ticket") {
       const maxSourceAmount = Number(refData.amountPaise ?? refData.chargedPaise ?? refData.charged ?? 0);
       if (!Number.isInteger(maxSourceAmount) || maxSourceAmount <= 0 || amountPaise > maxSourceAmount) {
         throw new HttpsError("failed-precondition", `Refund amount exceeds the referenced ${referenceType} amount.`);
+      }
+    }
+
+    // Cross-check linked refund ledger entries so the same recharge/session cannot be refunded twice
+    // under different reference types (e.g., order vs payment vs complaint_upheld vs support_ticket).
+    const linkedLedgerIds = new Set();
+    if (referenceType === "order") {
+      const linkedPay = safeLedgerDocId("refund_", refData.paymentId);
+      if (linkedPay) linkedLedgerIds.add(linkedPay);
+    } else if (referenceType === "payment") {
+      const linkedOrder = safeLedgerDocId("refund_", refData.orderId);
+      if (linkedOrder) linkedLedgerIds.add(linkedOrder);
+    } else if (referenceType === "session") {
+      linkedLedgerIds.add(`complaint_upheld_${referenceId}`);
+    } else if (referenceType === "support_ticket") {
+      const linkedOrder = safeLedgerDocId("refund_", refData.orderId);
+      const linkedPay = safeLedgerDocId("refund_", refData.paymentId);
+      const linkedSessionRefund = safeLedgerDocId("refund_", refData.sessionId);
+      const linkedComplaint = safeLedgerDocId("complaint_upheld_", refData.sessionId);
+      if (linkedOrder) linkedLedgerIds.add(linkedOrder);
+      if (linkedPay) linkedLedgerIds.add(linkedPay);
+      if (linkedSessionRefund) linkedLedgerIds.add(linkedSessionRefund);
+      if (linkedComplaint) linkedLedgerIds.add(linkedComplaint);
+    }
+    linkedLedgerIds.delete(refundDocId);
+    if (linkedLedgerIds.size > 0) {
+      const linkedSnaps = await Promise.all(
+        Array.from(linkedLedgerIds).map((id) => tx.get(db.collection("walletLedger").doc(id)))
+      );
+      if (linkedSnaps.some((s) => s.exists)) {
+        throw new HttpsError("already-exists", `A refund has already been issued for this ${referenceType}.`);
       }
     }
 
@@ -3415,6 +3459,9 @@ exports.razorpayWebhook=onRequest({secrets:[...RAZORPAY_SECRETS,RAZORPAY_WEBHOOK
           if (existingStatus === 'processed') {
             return 'processed';
           }
+          if (existingStatus === 'conflict') {
+            return 'conflict';
+          }
           if (existingStatus === 'processing') {
             const updatedAtMs = eventSnap.get('updatedAt')?.toMillis?.() || eventSnap.get('receivedAt')?.toMillis?.() || 0;
             if (updatedAtMs > 0 && Date.now() - updatedAtMs < 60000) {
@@ -3437,6 +3484,10 @@ exports.razorpayWebhook=onRequest({secrets:[...RAZORPAY_SECRETS,RAZORPAY_WEBHOOK
         res.status(200).send('Duplicate event ignored');
         return;
       }
+      if (claimStatus === 'conflict') {
+        res.status(200).send('Payment conflict already flagged');
+        return;
+      }
       if (claimStatus === 'processing') {
         res.status(503).send('Processing, retry shortly');
         return;
@@ -3456,6 +3507,34 @@ exports.razorpayWebhook=onRequest({secrets:[...RAZORPAY_SECRETS,RAZORPAY_WEBHOOK
         return;
       }
       if (order.get('status') === 'paid') {
+        const recordedPaymentId = order.get('paymentId');
+        if (recordedPaymentId && recordedPaymentId !== safePaymentId) {
+          console.error('Payment conflict detected for order', {
+            orderId: safeOrderId,
+            recordedPaymentId,
+            conflictingPaymentId: safePaymentId,
+          });
+          await db.collection('admin_alerts').doc(`payment_conflict_${safeOrderId}_${safePaymentId}`).set({
+            type: 'payment_conflict',
+            read: false,
+            orderId: safeOrderId,
+            uid: order.get('uid') || '',
+            recordedPaymentId,
+            conflictingPaymentId: safePaymentId,
+            eventId: validEventId || null,
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+          if (eventRef) {
+            await eventRef.set({
+              status: 'conflict',
+              conflictingOrderPaymentId: recordedPaymentId,
+              updatedAt: FieldValue.serverTimestamp(),
+            }, { merge: true });
+          }
+          res.status(200).send('Payment conflict flagged');
+          return;
+        }
         if (eventRef) {
           await eventRef.set({
             status: 'processed',

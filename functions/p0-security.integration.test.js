@@ -256,10 +256,12 @@ test('adminClawbackFreeTrial requires idempotencyKey, caps amount, prevents nega
   assert.equal((await db.doc('providers/p1/wallet/summary').get()).get('balance'), 500);
 });
 
-test('adminRefundToWallet validates reference existence, owner, and amount ceiling', async () => {
+test('adminRefundToWallet validates reference existence, owner, status, dedup, and amount ceiling', async () => {
   await db.doc('users/u1').set({ walletBalance: 0 });
-  await db.doc('payments/pay1').set({ uid: 'u1', amountPaise: 5000 });
-  await db.doc('payments/pay_other').set({ uid: 'u2', amountPaise: 5000 });
+  await db.doc('payments/pay1').set({ uid: 'u1', orderId: 'ord_paid', amountPaise: 5000, status: 'credited' });
+  await db.doc('payments/pay_other').set({ uid: 'u2', amountPaise: 5000, status: 'credited' });
+  await db.doc('paymentOrders/ord_unpaid').set({ uid: 'u1', amountPaise: 5000, status: 'created' });
+  await db.doc('paymentOrders/ord_paid').set({ uid: 'u1', paymentId: 'pay1', amountPaise: 5000, status: 'paid' });
 
   await assert.rejects(
     fn.adminRefundToWallet.run(authReq('adm', { userId: 'u1', referenceId: 'missing', referenceType: 'payment', amountPaise: 1000 }, { admin: true, role: 'admin' })),
@@ -268,6 +270,10 @@ test('adminRefundToWallet validates reference existence, owner, and amount ceili
   await assert.rejects(
     fn.adminRefundToWallet.run(authReq('adm', { userId: 'u1', referenceId: 'pay_other', referenceType: 'payment', amountPaise: 1000 }, { admin: true, role: 'admin' })),
     { code: 'permission-denied' }
+  );
+  await assert.rejects(
+    fn.adminRefundToWallet.run(authReq('adm', { userId: 'u1', referenceId: 'ord_unpaid', referenceType: 'order', amountPaise: 1000 }, { admin: true, role: 'admin' })),
+    { code: 'failed-precondition' }
   );
   await assert.rejects(
     fn.adminRefundToWallet.run(authReq('adm', { userId: 'u1', referenceId: 'pay1', referenceType: 'payment', amountPaise: 6000 }, { admin: true, role: 'admin' })),
@@ -285,6 +291,11 @@ test('adminRefundToWallet validates reference existence, owner, and amount ceili
   assert.equal(ledger.type, 'admin_refund');
   assert.equal(ledger.purpose, 'refund');
   assert.equal(ledger.ref, 'refund_pay1');
+
+  await assert.rejects(
+    fn.adminRefundToWallet.run(authReq('adm', { userId: 'u1', referenceId: 'ord_paid', referenceType: 'order', amountPaise: 1000 }, { admin: true, role: 'admin' })),
+    { code: 'already-exists' }
+  );
 });
 
 test('adminProcessPayout validates utr/reason and sends notification once after commit', async () => {

@@ -180,9 +180,11 @@ fun LiveAudioCallScreen(
     }
 
     // Server-billed session: price, duration and debit are decided by Cloud Functions.
+    // Wait until microphone permission is granted before creating the billed session.
     val sessionController = rememberSessionController(
         type = sessionType,
         providerId = sadhak.id,
+        autoStart = hasMicPermission,
         onExpired = {
             AgoraVoiceManager.leave()
             CallForegroundService.stop(context)
