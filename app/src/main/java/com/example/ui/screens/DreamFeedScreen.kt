@@ -626,7 +626,10 @@ fun DreamFeedScreen(
                             onPranamClick = {
                                 if (isGuest) {
                                     scope.launch {
-                                        snackbarHostState.showSnackbar("Please sign in to acknowledge dreams")
+                                        snackbarHostState.showSnackbar(
+                                            if (isHindi) "सपनों की सराहना करने के लिए कृपया साइन इन करें"
+                                            else "Please sign in to acknowledge dreams"
+                                        )
                                     }
                                     onRequestLogin()
                                 } else {
@@ -683,7 +686,10 @@ fun DreamFeedScreen(
                     if (isGuest) {
                         showShareSheet = false
                         scope.launch {
-                            snackbarHostState.showSnackbar("Please sign in to share your dream")
+                            snackbarHostState.showSnackbar(
+                                if (isHindi) "अपना सपना साझा करने के लिए कृपया साइन इन करें"
+                                else "Please sign in to share your dream"
+                            )
                         }
                         onRequestLogin()
                     } else {
@@ -706,7 +712,8 @@ fun DreamFeedScreen(
     }
 
     // Dream Detail ModalBottomSheet (full dream, full Drishti + deep 1:1 link, replies, input)
-    uiState.activeCommentsDream?.let { activeDream ->
+    uiState.activeCommentsDream?.let { openedDream ->
+        val activeDream = uiState.dreams.find { it.dreamId == openedDream.dreamId } ?: openedDream
         val detailSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { viewModel.closeCommentsSheet() },
@@ -721,6 +728,7 @@ fun DreamFeedScreen(
                 isLoading = uiState.isLoadingComments,
                 isPosting = uiState.isPostingComment,
                 isVerifiedSadhak = isVerifiedSadhak,
+                isHindi = isHindi,
                 onClose = {
                     scope.launch {
                         detailSheetState.hide()
@@ -731,10 +739,13 @@ fun DreamFeedScreen(
                     viewModel.closeCommentsSheet()
                     onAskSadhakPrivate(activeDream.dreamText)
                 },
-                onPostComment = { text, role ->
+                onPostComment = { text, role, onClear ->
                     if (isGuest) {
                         scope.launch {
-                            snackbarHostState.showSnackbar("Please sign in to post comments")
+                            snackbarHostState.showSnackbar(
+                                if (isHindi) "टिप्पणी करने के लिए कृपया साइन इन करें"
+                                else "Please sign in to post comments"
+                            )
                         }
                         onRequestLogin()
                     } else {
@@ -742,7 +753,7 @@ fun DreamFeedScreen(
                         viewModel.postComment(
                             text = text,
                             authorRole = effectiveRole,
-                            onSuccess = {}
+                            onSuccess = onClear
                         )
                     }
                 },
@@ -803,12 +814,12 @@ fun DreamFeedScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = primaryColor)
                 ) {
-                    Text("Report", color = Color.White)
+                    Text(if (isHindi) "रिपोर्ट करें" else "Report", color = Color.White)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { reportTargetData = null }) {
-                    Text("Cancel", color = inkMuted)
+                    Text(if (isHindi) "रद्द करें" else "Cancel", color = inkMuted)
                 }
             }
         )
@@ -822,9 +833,10 @@ fun DreamCommentsSheetContent(
     isLoading: Boolean,
     isPosting: Boolean,
     isVerifiedSadhak: Boolean = false,
+    isHindi: Boolean = false,
     onClose: () -> Unit,
     onAskDeeper: () -> Unit = {},
-    onPostComment: (text: String, role: String) -> Unit,
+    onPostComment: (text: String, role: String, onClear: () -> Unit) -> Unit,
     onReportComment: (DreamCommentItem) -> Unit = {},
     onBlockUser: (String) -> Unit = {},
     modifier: Modifier = Modifier
@@ -933,7 +945,7 @@ fun DreamCommentsSheetContent(
             } else if (comments.isEmpty()) {
                 item(key = "detail_no_comments") {
                     Text(
-                        text = "No replies yet. Share a calm, respectful reflection.",
+                        text = if (isHindi) "अभी कोई टिप्पणी नहीं है। शांत और सम्मानजनक विचार साझा करें।" else "No replies yet. Share a calm, respectful reflection.",
                         fontFamily = ManropeHindFontFamily,
                         fontSize = 13.sp,
                         color = inkMuted
@@ -943,6 +955,7 @@ fun DreamCommentsSheetContent(
                 items(items = comments, key = { it.commentId }) { comment ->
                     CommentItemCard(
                         comment = comment,
+                        isHindi = isHindi,
                         onReportClick = { onReportComment(comment) },
                         onBlockClick = { onBlockUser(comment.userId) }
                     )
@@ -1024,8 +1037,9 @@ fun DreamCommentsSheetContent(
                     onSend = {
                         if (newCommentText.isNotBlank() && !isPosting) {
                             focusManager.clearFocus()
-                            onPostComment(newCommentText, selectedRole)
-                            newCommentText = ""
+                            onPostComment(newCommentText, selectedRole) {
+                                newCommentText = ""
+                            }
                         }
                     }
                 )
@@ -1034,8 +1048,9 @@ fun DreamCommentsSheetContent(
             Button(
                 onClick = {
                     focusManager.clearFocus()
-                    onPostComment(newCommentText, selectedRole)
-                    newCommentText = ""
+                    onPostComment(newCommentText, selectedRole) {
+                        newCommentText = ""
+                    }
                 },
                 enabled = newCommentText.isNotBlank() && !isPosting,
                 shape = CircleShape,
@@ -1053,7 +1068,7 @@ fun DreamCommentsSheetContent(
                 } else {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Send Reply",
+                        contentDescription = if (isHindi) "उत्तर भेजें" else "Send Reply",
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -1065,6 +1080,7 @@ fun DreamCommentsSheetContent(
 @Composable
 fun CommentItemCard(
     comment: DreamCommentItem,
+    isHindi: Boolean = false,
     onReportClick: () -> Unit = {},
     onBlockClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -1139,7 +1155,7 @@ fun CommentItemCard(
                         .clickable(onClick = onReportClick),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Report", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                    Text(if (isHindi) "रिपोर्ट" else "Report", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                 }
                 Box(
                     modifier = Modifier
@@ -1148,7 +1164,7 @@ fun CommentItemCard(
                         .clickable(onClick = onBlockClick),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Block", fontSize = 11.sp, color = inkMuted)
+                    Text(if (isHindi) "ब्लॉक" else "Block", fontSize = 11.sp, color = inkMuted)
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))

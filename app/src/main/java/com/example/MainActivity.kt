@@ -87,6 +87,11 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        // Forward launch intent in debug builds so FIREBASE_APPCHECK_DEBUG_TOKEN intent extras apply.
+        if (BuildConfig.DEBUG) {
+            runCatching { com.example.security.AppCheckInitializer.configureAppCheck(this, intent) }
+                .onFailure { Log.e("MainActivity", "Failed to apply debug App Check intent config", it) }
+        }
         // Ensure notification channel exists on API 26+ and configure FCM auto-init on real devices only
         runCatching { com.example.utils.MyFirebaseMessagingService.ensureNotificationChannel(this) }
             .onFailure { Log.e("MainActivity", "Failed to ensure notification channel", it) }
@@ -173,11 +178,12 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 ?: firebaseUser.phoneNumber?.trim()?.takeIf { it.isNotBlank() }
                 ?: "Seeker"
             if (!sameAccount || !userSession.isLoggedIn() || resolvedName != userSession.getUserName()) {
-                userSession.saveUserSession(
+                userSession.saveUserSessionWithRole(
                     userName = resolvedName,
                     isLoggedIn = true,
                     userId = firebaseUser.uid,
-                    phoneNumber = firebaseUser.phoneNumber ?: if (sameAccount) userSession.getPhoneNumber() else ""
+                    phoneNumber = firebaseUser.phoneNumber ?: if (sameAccount) userSession.getPhoneNumber() else "",
+                    role = if (sameAccount) userSession.getUserRole() else "user"
                 )
             }
             initialUserName = resolvedName
@@ -439,12 +445,13 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                         .onFailure { Log.e("MainActivity", "Failed to handle notification link intent", it) }
                 }
 
-                val isHindiUi = remember(currentScreen) { userSession.isHindi() }
+                val notifPromptKey = if (currentUserId.isNotBlank()) "notif_perm_prompted_$currentUserId" else "notif_perm_prompted_device"
+                val isHindiUi = userSession.isHindi()
                 if (showNotificationRationaleDialog) {
                     AlertDialog(
                         onDismissRequest = {
                             context.getSharedPreferences("devbhasha_user_prefs", Context.MODE_PRIVATE)
-                                .edit().putBoolean("notif_perm_prompted_$currentUserId", true).apply()
+                                .edit().putBoolean(notifPromptKey, true).apply()
                             showNotificationRationaleDialog = false
                         },
                         title = {
@@ -466,7 +473,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                             Button(
                                 onClick = {
                                     context.getSharedPreferences("devbhasha_user_prefs", Context.MODE_PRIVATE)
-                                        .edit().putBoolean("notif_perm_prompted_$currentUserId", true).apply()
+                                        .edit().putBoolean(notifPromptKey, true).apply()
                                     showNotificationRationaleDialog = false
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -481,7 +488,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                             TextButton(
                                 onClick = {
                                     context.getSharedPreferences("devbhasha_user_prefs", Context.MODE_PRIVATE)
-                                        .edit().putBoolean("notif_perm_prompted_$currentUserId", true).apply()
+                                        .edit().putBoolean(notifPromptKey, true).apply()
                                     showNotificationRationaleDialog = false
                                 },
                                 modifier = Modifier.testTag("notification_rationale_dismiss_button")

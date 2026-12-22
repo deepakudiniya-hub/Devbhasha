@@ -389,8 +389,9 @@ object RazorpayPaymentManager {
             ?: sanitizePrefillValue(currentUser.email)
             .orEmpty()
 
+        val capturedExpectedBonus = expectedBonusRupees.coerceAtLeast(0.0)
         pendingAmount = amount
-        pendingExpectedBonus = expectedBonusRupees.coerceAtLeast(0.0)
+        pendingExpectedBonus = capturedExpectedBonus
         pendingUserId = userId
         pendingUserName = userName
         pendingUserPhone = resolvedPhone
@@ -407,7 +408,7 @@ object RazorpayPaymentManager {
                     context = activity,
                     orderId = orderId,
                     amount = amount,
-                    expectedBonus = pendingExpectedBonus,
+                    expectedBonus = capturedExpectedBonus,
                     purpose = purpose,
                     dreamText = dreamText,
                     userId = userId,
@@ -872,17 +873,31 @@ object RazorpayPaymentManager {
         response: String?,
         paymentData: PaymentData?
     ) {
-        retryJob?.cancel()
-        retryJob = null
-        val orderId = paymentData?.orderId?.takeIf { it.isNotBlank() }
-        val savedState = loadPendingOrder(activity, orderId)
-        val amount = savedState?.amount ?: pendingAmount
+        val explicitOrderId = paymentData?.orderId?.takeIf { it.isNotBlank() }
+        val savedState = if (explicitOrderId != null) loadPendingOrder(activity, explicitOrderId) else null
+        val isProtectingPendingVerification = savedState?.pendingVerification == true ||
+            (explicitOrderId == null && loadPendingOrder(activity, null)?.pendingVerification == true)
+
+        val amount = savedState?.amount ?: if (isProtectingPendingVerification) 0.0 else pendingAmount
         val resolvedUserId = savedState?.userId?.ifBlank { pendingUserId } ?: pendingUserId
-        WalletRepository.rollbackOptimisticCredit(resolvedUserId, savedState?.orderId ?: orderId)
-        clearPendingOrder(activity, orderId)
+
+        if (!isProtectingPendingVerification && explicitOrderId != null) {
+            retryJob?.cancel()
+            retryJob = null
+            WalletRepository.rollbackOptimisticCredit(resolvedUserId, explicitOrderId)
+            clearPendingOrder(activity, explicitOrderId)
+        } else if (!isProtectingPendingVerification) {
+            // Razorpay omitted orderId (e.g. cancelled before order bind); clear only if not awaiting verification.
+            val lastState = loadPendingOrder(activity, null)
+            if (lastState != null && !lastState.pendingVerification) {
+                WalletRepository.rollbackOptimisticCredit(lastState.userId.ifBlank { pendingUserId }, lastState.orderId)
+                clearPendingOrder(activity, lastState.orderId)
+            }
+        }
+
         val errorMsg = response ?: "Payment cancelled by user or network issue"
         val userFriendlyMsg = "Payment Failed: $errorMsg"
-        Toast.makeText(activity, userFriendlyMsg, Toast.LENGTH_LONG).show()
+        showToastOnMain(activity, userFriendlyMsg, Toast.LENGTH_LONG)
         _paymentEvents.tryEmit(
             PaymentResultEvent.Error(amount, errorCode, userFriendlyMsg)
         )

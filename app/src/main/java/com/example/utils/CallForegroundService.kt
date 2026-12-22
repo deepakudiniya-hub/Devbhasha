@@ -120,17 +120,6 @@ class CallForegroundService : Service() {
         super.onDestroy()
     }
 
-    private fun isEligibleForForegroundStart(): Boolean {
-        return try {
-            val info = ActivityManager.RunningAppProcessInfo()
-            ActivityManager.getMyMemoryState(info)
-            info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not inspect process importance: ${e.message}")
-            true
-        }
-    }
-
     private fun stopForegroundCompat() {
         try {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -186,6 +175,17 @@ class CallForegroundService : Service() {
         private const val EXTRA_IS_HINDI = "extra_is_hindi"
         private const val EXTRA_SESSION_ID = "extra_session_id"
 
+        private fun isEligibleForForegroundStart(): Boolean {
+            return try {
+                val info = ActivityManager.RunningAppProcessInfo()
+                ActivityManager.getMyMemoryState(info)
+                info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not inspect process importance: ${e.message}")
+                true
+            }
+        }
+
         fun start(context: Context, sadhakName: String, isHindi: Boolean, sessionId: String = "") {
             if (sessionId.isBlank()) return
             val hasMicPermission = ContextCompat.checkSelfPermission(
@@ -193,6 +193,10 @@ class CallForegroundService : Service() {
                 Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
             if (!hasMicPermission) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isEligibleForForegroundStart()) {
+                Log.w(TAG, "Skipping microphone FGS start: app not in foreground-eligible state")
+                return
+            }
 
             val appContext = context.applicationContext
             val intent = Intent(appContext, CallForegroundService::class.java).apply {

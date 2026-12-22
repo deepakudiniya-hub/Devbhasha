@@ -51,55 +51,60 @@ class CommunityDreamViewModel(
 
     private var cachedSeekerCity: String = ""
     private var lastObservedUid: String? = null
+    private val checkedLikeDreamIds = mutableSetOf<String>()
+    private val inFlightLikeToggleIds = mutableSetOf<String>()
 
     init {
         syncUserSession(userSession.getUserId())
     }
 
-    private fun resolveActiveUid(fallbackUserId: String = userSession.getUserId()): String {
-        val firebaseUid = runCatching {
+    private fun resolveActiveUid(): String {
+        return runCatching {
             FirebaseAuth.getInstance().currentUser
                 ?.takeIf { !it.isAnonymous }
                 ?.uid
-                ?.takeIf { it.isNotBlank() }
-        }.getOrNull()
-        if (firebaseUid != null) return firebaseUid
-        return fallbackUserId.takeIf { it.isNotBlank() && it != "guest_explorer" }.orEmpty()
+                ?.takeIf { it.isNotBlank() && it != "guest_explorer" }
+        }.getOrNull().orEmpty()
     }
 
-    fun syncUserSession(userId: String) {
-        val resolvedUid = resolveActiveUid(userId)
+    fun syncUserSession(@Suppress("UNUSED_PARAMETER") userId: String) {
+        val resolvedUid = resolveActiveUid()
         if (lastObservedUid == resolvedUid && dreamsJob?.isActive == true) {
             return
         }
         lastObservedUid = resolvedUid
+        cachedSeekerCity = ""
+        checkedLikeDreamIds.clear()
+        inFlightLikeToggleIds.clear()
         observeDreams(resolvedUid)
         if (resolvedUid.isNotBlank()) {
             loadSeekerCity(resolvedUid)
-        } else {
-            cachedSeekerCity = ""
         }
     }
 
-    private fun loadSeekerCity(userId: String) {
-        val targetUid = resolveActiveUid(userId)
+    private fun loadSeekerCity(targetUid: String) {
         if (targetUid.isBlank()) return
         com.example.utils.FirestoreProvider.get(getApplication())
             .collection("users")
             .document(targetUid)
             .get()
             .addOnSuccessListener { doc ->
+                if (lastObservedUid != targetUid) return@addOnSuccessListener
                 val raw = doc.getString("cityStateCountry")
                     ?: doc.getString("city")
                     ?: ""
                 val city = raw.split(",").firstOrNull()?.trim().orEmpty()
                 if (city.isNotBlank()) cachedSeekerCity = city
             }
+            .addOnFailureListener { err ->
+                Log.w("CommunityDreamVM", "loadSeekerCity failed for $targetUid: ${err.message}")
+            }
     }
 
     fun retryLoadDreams() {
         val resolvedUid = resolveActiveUid()
         lastObservedUid = resolvedUid
+        checkedLikeDreamIds.clear()
         observeDreams(resolvedUid)
         if (resolvedUid.isNotBlank()) {
             loadSeekerCity(resolvedUid)
@@ -154,6 +159,7 @@ class CommunityDreamViewModel(
     private fun refreshLikesInBackground(dreamList: List<PublicDreamItem>, resolvedUid: String) {
         likesJob?.cancel()
         if (resolvedUid.isBlank()) {
+            checkedLikeDreamIds.clear()
             _uiState.update { current ->
                 if (current.userLikes.isEmpty()) current
                 else current.copy(
@@ -164,26 +170,29 @@ class CommunityDreamViewModel(
             return
         }
 
+        val uncheckedDreamIds = dreamList
+            .map { it.dreamId }
+            .filter { it.isNotBlank() && !checkedLikeDreamIds.contains(it) && !inFlightLikeToggleIds.contains(it) }
+        if (uncheckedDreamIds.isEmpty()) return
+
         likesJob = viewModelScope.launch {
-            val realDreamIds = dreamList
-                .map { it.dreamId }
-                .filterNot { it.startsWith("starter_dream_") }
-            val fetchedLikes = if (realDreamIds.isEmpty()) {
-                emptySet()
-            } else {
-                coroutineScope {
-                    realDreamIds.map { dreamId ->
-                        async {
-                            if (repository.isDreamLikedByUser(dreamId, resolvedUid)) dreamId else null
-                        }
-                    }.awaitAll().filterNotNull().toSet()
-                }
+            val fetchedMap = coroutineScope {
+                uncheckedDreamIds.map { dreamId ->
+                    async { dreamId to repository.isDreamLikedByUser(dreamId, resolvedUid) }
+                }.awaitAll().toMap()
             }
+            if (lastObservedUid != resolvedUid) return@launch
+            checkedLikeDreamIds.addAll(fetchedMap.keys)
             _uiState.update { current ->
+                val updatedLikes = current.userLikes.toMutableSet()
+                for ((dreamId, liked) in fetchedMap) {
+                    if (inFlightLikeToggleIds.contains(dreamId)) continue
+                    if (liked) updatedLikes.add(dreamId) else updatedLikes.remove(dreamId)
+                }
                 current.copy(
-                    userLikes = fetchedLikes,
+                    userLikes = updatedLikes,
                     dreams = current.dreams.map { dream ->
-                        dream.copy(isLikedByMe = fetchedLikes.contains(dream.dreamId))
+                        dream.copy(isLikedByMe = updatedLikes.contains(dream.dreamId))
                     }
                 )
             }
@@ -253,36 +262,56 @@ class CommunityDreamViewModel(
             _uiState.update { it.copy(errorMessage = "Please sign in to acknowledge dreams") }
             return
         }
+        if (!inFlightLikeToggleIds.add(dream.dreamId)) return
+
         val isCurrentlyLiked = _uiState.value.userLikes.contains(dream.dreamId)
+        val optimisticDelta = if (isCurrentlyLiked) -1 else 1
+        val revertDelta = -optimisticDelta
 
         // Optimistic UI update
-        val updatedLikes = _uiState.value.userLikes.toMutableSet().apply {
-            if (isCurrentlyLiked) remove(dream.dreamId) else add(dream.dreamId)
+        _uiState.update { current ->
+            val updatedLikes = current.userLikes.toMutableSet().apply {
+                if (isCurrentlyLiked) remove(dream.dreamId) else add(dream.dreamId)
+            }
+            val updatedDreams = current.dreams.map {
+                if (it.dreamId == dream.dreamId) {
+                    it.copy(
+                        isLikedByMe = !isCurrentlyLiked,
+                        likeCount = maxOf(0, it.likeCount + optimisticDelta)
+                    )
+                } else it
+            }
+            current.copy(dreams = updatedDreams, userLikes = updatedLikes)
         }
-        val updatedDreams = _uiState.value.dreams.map {
-            if (it.dreamId == dream.dreamId) {
-                it.copy(
-                    isLikedByMe = !isCurrentlyLiked,
-                    likeCount = if (isCurrentlyLiked) maxOf(0, it.likeCount - 1) else it.likeCount + 1
-                )
-            } else it
-        }
-
-        _uiState.update { it.copy(dreams = updatedDreams, userLikes = updatedLikes) }
 
         viewModelScope.launch {
-            val result = repository.togglePranamLike(dream.dreamId, authUid, isCurrentlyLiked)
-            result.onFailure {
-                // Revert on failure
-                val revertedLikes = _uiState.value.userLikes.toMutableSet().apply {
-                    if (isCurrentlyLiked) add(dream.dreamId) else remove(dream.dreamId)
+            try {
+                val result = repository.togglePranamLike(dream.dreamId, authUid, isCurrentlyLiked)
+                result.onSuccess {
+                    checkedLikeDreamIds.add(dream.dreamId)
+                }.onFailure { err ->
+                    // Revert by delta so concurrent likeCount updates are preserved.
+                    _uiState.update { current ->
+                        val revertedLikes = current.userLikes.toMutableSet().apply {
+                            if (isCurrentlyLiked) add(dream.dreamId) else remove(dream.dreamId)
+                        }
+                        val revertedDreams = current.dreams.map {
+                            if (it.dreamId == dream.dreamId) {
+                                it.copy(
+                                    isLikedByMe = isCurrentlyLiked,
+                                    likeCount = maxOf(0, it.likeCount + revertDelta)
+                                )
+                            } else it
+                        }
+                        current.copy(
+                            dreams = revertedDreams,
+                            userLikes = revertedLikes,
+                            errorMessage = err.localizedMessage ?: "Failed to update acknowledgement"
+                        )
+                    }
                 }
-                val revertedDreams = _uiState.value.dreams.map {
-                    if (it.dreamId == dream.dreamId) {
-                        it.copy(isLikedByMe = isCurrentlyLiked, likeCount = dream.likeCount)
-                    } else it
-                }
-                _uiState.update { it.copy(dreams = revertedDreams, userLikes = revertedLikes) }
+            } finally {
+                inFlightLikeToggleIds.remove(dream.dreamId)
             }
         }
     }
@@ -331,10 +360,11 @@ class CommunityDreamViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isPostingComment = true) }
+            val sessionDisplayName = userSession.getUserName().trim()
             val authorName = if (authorRole == "sadhak") {
-                "Verified Sadhak"
+                sessionDisplayName.ifBlank { "Sadhak" }
             } else {
-                userSession.getUserName().ifBlank { "Seeker" }
+                sessionDisplayName.ifBlank { "Seeker" }
             }
 
             val result = repository.postComment(

@@ -180,6 +180,7 @@ object RemedyProgressStore {
     private val _completedIds = MutableStateFlow<Set<String>>(emptySet())
     val completedIds: StateFlow<Set<String>> = _completedIds.asStateFlow()
 
+    @Volatile
     private var loadedForDate: String = ""
 
     private fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())

@@ -43,4 +43,11 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Syntax check
-        run: node --check functions/index.js
+        run: |
+          for f in functions/index.js functions/sessions.js functions/deletion.js functions/session-policy.js functions/backend-config.js functions/setAdmin.js; do
+            node --check "$f"
+          done
+
+      - name: Unit tests (session policy)
+        working-directory: functions
+        run: node --test session-policy.test.js

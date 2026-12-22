@@ -346,11 +346,7 @@ object AgoraVoiceManager {
         }
         if (engineToDestroy != null) {
             agoraScope.launch {
-                try {
-                    RtcEngine.destroy()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Agora destroy error: ${e.message}")
-                }
+                destroyRtcEngineSafely()
             }
         }
     }
@@ -366,13 +362,12 @@ object AgoraVoiceManager {
     }
 
     private fun destroyRtcEngineSafely() {
-        synchronized(this) {
-            if (rtcEngine == null) {
-                try {
-                    RtcEngine.destroy()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Agora destroy error: ${e.message}")
-                }
+        val shouldDestroy = synchronized(this) { rtcEngine == null }
+        if (shouldDestroy) {
+            try {
+                RtcEngine.destroy()
+            } catch (e: Exception) {
+                Log.w(TAG, "Agora destroy error: ${e.message}")
             }
         }
     }

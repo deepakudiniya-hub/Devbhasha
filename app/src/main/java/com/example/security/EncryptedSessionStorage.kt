@@ -229,6 +229,7 @@ class EncryptedSessionStorage(private val context: Context) {
         if (!isKeyStoreHealthy.get()) {
             memoryFallbackMap[key] = encrypted
         } else {
+            memoryFallbackMap.remove(key)
             prefs.edit().putString(key, encrypted).apply()
         }
     }

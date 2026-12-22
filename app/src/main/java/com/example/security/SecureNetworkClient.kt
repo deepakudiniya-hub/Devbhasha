@@ -118,11 +118,24 @@ object SecureNetworkClient {
         if (original.header("Authorization") == null && isFirstPartyHost(original.url.host)) {
             val currentUser = FirebaseAuth.getInstance().currentUser
             if (currentUser != null && !currentUser.isAnonymous) {
-                val tokenResult = cachedAuthToken
+                var tokenResult = cachedAuthToken
+                if (tokenResult.isNullOrBlank()) {
+                    tokenResult = runCatching {
+                        com.google.android.gms.tasks.Tasks.await(
+                            currentUser.getIdToken(false),
+                            5L,
+                            java.util.concurrent.TimeUnit.SECONDS
+                        ).token
+                    }.onFailure { CrashlyticsUtils.logNonFatal(it) }.getOrNull()
+                    if (!tokenResult.isNullOrBlank()) {
+                        cachedAuthToken = tokenResult
+                    }
+                } else {
+                    refreshAuthTokenAsync(forceRefresh = false)
+                }
                 if (!tokenResult.isNullOrBlank()) {
                     requestBuilder.header("Authorization", "Bearer $tokenResult")
                 }
-                refreshAuthTokenAsync(forceRefresh = false)
             } else {
                 cachedAuthToken = null
             }
