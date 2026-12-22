@@ -4164,9 +4164,7 @@ exports.secureSubmitSessionReview = onCall(async (request) => {
     const now = FieldValue.serverTimestamp();
     const reviewDoc = {
       reviewId,
-      sessionId,
-      seekerId: uid,
-      userId: uid,
+      ...(isAnonymous ? {} : { sessionId, seekerId: uid, userId: uid }),
       providerId,
       sadhakId: providerId,
       rating,
@@ -4547,7 +4545,13 @@ exports.onPublicDreamCommentWritten = onDocumentWritten(
       const currentTop = dreamSnap.get("topSadhakComment");
       if (afterExists && isVerifiedSadhakAuthor && typeof afterData.text === "string" && afterData.text.trim()) {
         const isCreate = !beforeExists;
-        const isEditingCurrentTop = beforeExists && (!currentTop || currentTop.commentId === commentId);
+        const isEditingCurrentTop = beforeExists && (
+          !currentTop ||
+          currentTop.commentId === commentId ||
+          (!currentTop.commentId &&
+            currentTop.sadhakId === (beforeData?.userId || "") &&
+            currentTop.text === String(beforeData?.text || "").trim().slice(0, 500))
+        );
         if (isCreate || isEditingCurrentTop) {
           const topAvatar = sanitizeDreamAvatarFields({
             avatarId: afterData.authorAvatarId,
@@ -4592,6 +4596,7 @@ function sanitizeDreamAvatarFields(userData) {
   const rawPhotoUrl =
     (typeof data.avatarUrl === "string" && data.avatarUrl.trim()) ||
     (typeof data.photoUrl === "string" && data.photoUrl.trim()) ||
+    (typeof data.photo === "string" && data.photo.trim()) ||
     "";
   const authorPhotoUrl = rawPhotoUrl.startsWith("https://") && rawPhotoUrl.length <= 1024 ? rawPhotoUrl : "";
   return { authorAvatarId, authorPhotoUrl };
