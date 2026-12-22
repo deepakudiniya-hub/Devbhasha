@@ -180,6 +180,15 @@ function requireRole(request, allowedRoles) {
   return callerRole;
 }
 
+function isPrivilegedAdmin(request) {
+  if (!request?.auth || request.auth.token?.admin !== true) return false;
+  const rawRole = typeof request.auth.token.role === "string"
+    ? request.auth.token.role.trim().toLowerCase()
+    : "";
+  const callerRole = rawRole || "super_admin";
+  return callerRole === "super_admin" || callerRole === "admin";
+}
+
 function validateNotificationUrl(rawUrl, fieldName, allowDeepLink = false) {
   const value = String(rawUrl || "").trim();
   if (!value) return "";
@@ -547,6 +556,9 @@ exports.applyReferralCode = onCall(async (request) => {
       }
       if (data.referredBy) {
         throw new HttpsError("already-exists", "A referral code has already been applied.");
+      }
+      if (data.firstRechargeCompleted === true) {
+        throw new HttpsError("failed-precondition", "Referral code can only be applied before your first recharge.");
       }
       const refQuery = await tx.get(db.collection("users").where("referralCode", "==", rawCode).limit(1));
       if (refQuery.empty || refQuery.docs[0].id === uid) {

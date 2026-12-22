@@ -113,8 +113,12 @@ object DeviceIntegrityManager {
 
     private fun checkSuBinary(): Boolean {
         for (path in SU_PATHS) {
-            if (File(path).exists()) {
-                return true
+            try {
+                if (File(path).exists()) {
+                    return true
+                }
+            } catch (_: SecurityException) {
+                // Access denied on secure paths is normal
             }
         }
         return false
@@ -128,32 +132,40 @@ object DeviceIntegrityManager {
                 return true
             } catch (_: PackageManager.NameNotFoundException) {
                 // Expected when package is not installed
+            } catch (_: Exception) {
+                // Ignore package query restrictions
             }
         }
         return false
     }
 
-    private fun checkDangerousProps(): Boolean {
+    private fun readSystemProperty(name: String): String? {
+        var process: Process? = null
         return try {
-            val process = Runtime.getRuntime().exec("getprop ro.debuggable")
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val line = reader.readLine()
-            reader.close()
-            process.destroy()
-            line == "1" && !BuildConfig.DEBUG
+            process = Runtime.getRuntime().exec(arrayOf("getprop", name))
+            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                reader.readLine()?.trim()
+            }
         } catch (_: Exception) {
-            false
+            null
+        } finally {
+            runCatching { process?.destroy() }
         }
     }
 
+    private fun checkDangerousProps(): Boolean {
+        if (BuildConfig.DEBUG) return false
+        return readSystemProperty("ro.debuggable") == "1" || readSystemProperty("ro.secure") == "0"
+    }
+
     private fun checkEmulatorBuildProps(indicators: MutableList<String>) {
-        val fingerprint = Build.FINGERPRINT.lowercase()
-        val model = Build.MODEL.lowercase()
-        val manufacturer = Build.MANUFACTURER.lowercase()
-        val brand = Build.BRAND.lowercase()
-        val device = Build.DEVICE.lowercase()
-        val product = Build.PRODUCT.lowercase()
-        val hardware = Build.HARDWARE.lowercase()
+        val fingerprint = Build.FINGERPRINT?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val model = Build.MODEL?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val manufacturer = Build.MANUFACTURER?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val brand = Build.BRAND?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val device = Build.DEVICE?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val product = Build.PRODUCT?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val hardware = Build.HARDWARE?.lowercase(java.util.Locale.ROOT).orEmpty()
 
         if (fingerprint.startsWith("generic") || fingerprint.startsWith("unknown") ||
             fingerprint.contains("google/sdk_gphone") || fingerprint.contains("vbox")
@@ -167,18 +179,30 @@ object DeviceIntegrityManager {
             indicators.add("Model indicates emulator: $model")
         }
 
+        if (product.contains("sdk_gphone") || product.contains("emulator") ||
+            product.contains("simulator") || product.contains("vbox")
+        ) {
+            indicators.add("Product indicates emulator: $product")
+        }
+
         if (hardware.contains("goldfish") || hardware.contains("ranchu")) {
             indicators.add("Hardware indicates QEMU: $hardware")
         }
 
-        if (manufacturer.contains("genymotion") || brand.startsWith("generic") && device.startsWith("generic")) {
+        if (manufacturer.contains("genymotion") || (brand.startsWith("generic") && device.startsWith("generic"))) {
             indicators.add("Manufacturer/brand indicates generic VM: $manufacturer")
         }
     }
 
     private fun checkQemuPipes(): Boolean {
         val qemuPipes = arrayOf("/dev/socket/qemud", "/dev/qemu_pipe")
-        return qemuPipes.any { File(it).exists() }
+        return qemuPipes.any { path ->
+            try {
+                File(path).exists()
+            } catch (_: SecurityException) {
+                false
+            }
+        }
     }
 
     private fun logIntegritySummary(evaluation: IntegrityEvaluation) {

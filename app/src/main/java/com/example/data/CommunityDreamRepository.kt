@@ -365,7 +365,6 @@ class CommunityDreamRepository(context: Context) {
 
         if (detected.isEmpty()) {
             detected.add("Dream Vision")
-            detected.add("Inner Reflection")
         }
 
         return detected

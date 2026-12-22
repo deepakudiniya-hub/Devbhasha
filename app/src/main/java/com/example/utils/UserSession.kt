@@ -152,12 +152,12 @@ class UserSession(context: Context) {
         val secureCached = secureVault.getSecureString("cached_wallet_balance", "")
         if (secureCached.isNotBlank()) {
             val parsed = secureCached.toDoubleOrNull()
-            if (parsed != null && parsed >= 0.0) return parsed
+            if (parsed != null && parsed.isFinite() && parsed >= 0.0) return parsed
         }
         if (prefs.contains("cached_wallet_balance")) {
             val legacy = prefs.getFloat("cached_wallet_balance", -1f)
             prefs.edit().remove("cached_wallet_balance").apply()
-            if (legacy >= 0f) {
+            if (legacy.isFinite() && legacy >= 0f) {
                 val doubleVal = legacy.toDouble()
                 secureVault.putSecureString("cached_wallet_balance", doubleVal.toString())
                 return doubleVal
@@ -167,6 +167,7 @@ class UserSession(context: Context) {
     }
 
     fun setCachedWalletBalance(balance: Double) {
+        if (!balance.isFinite() || balance < 0.0) return
         secureVault.putSecureString("cached_wallet_balance", balance.toString())
         prefs.edit().remove("cached_wallet_balance").apply()
     }
@@ -216,32 +217,51 @@ class UserSession(context: Context) {
 
     // DPDP Consent Methods
     fun hasGivenConsent(uid: String = getUserId()): Boolean {
-        return prefs.getBoolean("has_given_consent_$uid", false) || prefs.getBoolean("has_given_consent", false)
+        return if (uid.isNotBlank()) {
+            prefs.getBoolean("has_given_consent_$uid", false)
+        } else {
+            prefs.getBoolean("has_given_consent", false)
+        }
     }
 
     fun setGivenConsent(uid: String = getUserId(), hasGiven: Boolean = true) {
-        prefs.edit()
-            .putBoolean("has_given_consent_$uid", hasGiven)
-            .putBoolean("has_given_consent", hasGiven)
-            .apply()
+        val editor = prefs.edit()
+        if (uid.isNotBlank()) {
+            editor.putBoolean("has_given_consent_$uid", hasGiven)
+                .remove("has_given_consent")
+        } else {
+            editor.putBoolean("has_given_consent", hasGiven)
+        }
+        editor.apply()
     }
 
     // Disclaimer Methods
     fun hasAcceptedDisclaimer(uid: String = getUserId(), version: String = Constants.DISCLAIMER_VERSION): Boolean {
-        val acceptedVersion = prefs.getString("disclaimer_version_$uid", null) 
-            ?: prefs.getString("disclaimer_version", null)
-        val isAccepted = prefs.getBoolean("has_accepted_disclaimer_$uid", false) 
-            || prefs.getBoolean("has_accepted_disclaimer", false)
+        val acceptedVersion = if (uid.isNotBlank()) {
+            prefs.getString("disclaimer_version_$uid", null)
+        } else {
+            prefs.getString("disclaimer_version", null)
+        }
+        val isAccepted = if (uid.isNotBlank()) {
+            prefs.getBoolean("has_accepted_disclaimer_$uid", false)
+        } else {
+            prefs.getBoolean("has_accepted_disclaimer", false)
+        }
         return isAccepted && acceptedVersion == version
     }
 
     fun setAcceptedDisclaimer(uid: String = getUserId(), version: String = Constants.DISCLAIMER_VERSION, accepted: Boolean = true) {
-        prefs.edit()
-            .putBoolean("has_accepted_disclaimer_$uid", accepted)
-            .putBoolean("has_accepted_disclaimer", accepted)
-            .putString("disclaimer_version_$uid", version)
-            .putString("disclaimer_version", version)
-            .apply()
+        val editor = prefs.edit()
+        if (uid.isNotBlank()) {
+            editor.putBoolean("has_accepted_disclaimer_$uid", accepted)
+                .putString("disclaimer_version_$uid", version)
+                .remove("has_accepted_disclaimer")
+                .remove("disclaimer_version")
+        } else {
+            editor.putBoolean("has_accepted_disclaimer", accepted)
+                .putString("disclaimer_version", version)
+        }
+        editor.apply()
     }
 
     // Pre-consultation warning dismissal preference ("Dobara na dikhayein")

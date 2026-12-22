@@ -14,7 +14,7 @@
     "razorpay": "^2.9.4"
   },
   "scripts": {
-    "check": "node --check index.js && node --check sessions.js && node --check deletion.js",
+    "check": "node --check index.js && node --check sessions.js && node --check deletion.js && node --check session-policy.js && node --check backend-config.js && node --check setAdmin.js && node --check probe.cjs && for f in scripts/*.cjs; do node --check \"$f\" || exit 1; done",
     "test": "node --test session-policy.test.js"
   }
 }

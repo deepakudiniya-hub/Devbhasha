@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -36,6 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -66,11 +69,16 @@ fun OtpVerificationScreen(
     modifier: Modifier = Modifier
 ) {
     com.example.security.SecureScreenEffect(enabled = true)
+    BackHandler { onBackClick() }
     val isHindi = currentLanguage == "hi"
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
-    val isOtpComplete = otpCode.length == 6
+    val isOtpComplete = otpCode.length == 6 && otpCode.all { it.isDigit() }
+    val formattedPhone = remember(phoneNumber) {
+        val trimmed = phoneNumber.trim()
+        if (trimmed.startsWith("+")) trimmed else "+91 $trimmed"
+    }
     val colorScheme = MaterialTheme.colorScheme
 
     LaunchedEffect(Unit) {
@@ -130,7 +138,7 @@ fun OtpVerificationScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to mobile input",
+                            contentDescription = if (isHindi) "मोबाइल नंबर पर वापस जाएं" else "Back to mobile input",
                             tint = colorScheme.onSurface
                         )
                     }
@@ -281,7 +289,7 @@ fun OtpVerificationScreen(
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "+91 $phoneNumber",
+                                        text = formattedPhone,
                                         fontFamily = ManropeHindFontFamily,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
@@ -306,7 +314,7 @@ fun OtpVerificationScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Edit,
-                                            contentDescription = "Edit phone number",
+                                            contentDescription = if (isHindi) "मोबाइल नंबर बदलें" else "Edit phone number",
                                             tint = colorScheme.primary,
                                             modifier = Modifier.size(14.dp)
                                         )
@@ -428,11 +436,14 @@ fun OtpVerificationScreen(
 
                             BasicTextField(
                                 value = otpCode,
-                                onValueChange = {
-                                    if (!isLoading && it.length <= 6 && it.all { c -> c.isDigit() }) {
-                                        onOtpChange(it)
-                                        if (it.length == 6) {
-                                            focusManager.clearFocus()
+                                onValueChange = { raw ->
+                                    if (!isLoading) {
+                                        val digits = raw.filter { c -> c.isDigit() }.take(6)
+                                        if (digits != otpCode) {
+                                            onOtpChange(digits)
+                                            if (digits.length == 6) {
+                                                focusManager.clearFocus()
+                                            }
                                         }
                                     }
                                 },
@@ -453,6 +464,13 @@ fun OtpVerificationScreen(
                                 modifier = Modifier
                                     .matchParentSize()
                                     .focusRequester(focusRequester)
+                                    .semantics {
+                                        contentDescription = if (isHindi) {
+                                            "6-अंकों का ओटीपी कोड दर्ज करें"
+                                        } else {
+                                            "Enter 6-digit OTP code"
+                                        }
+                                    }
                                     .testTag("otp_input_field")
                             )
                         }

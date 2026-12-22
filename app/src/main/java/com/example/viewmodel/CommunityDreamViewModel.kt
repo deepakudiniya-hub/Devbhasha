@@ -72,10 +72,19 @@ class CommunityDreamViewModel(
         if (lastObservedUid == resolvedUid && dreamsJob?.isActive == true) {
             return
         }
+        val uidChanged = lastObservedUid != resolvedUid
         lastObservedUid = resolvedUid
         cachedSeekerCity = ""
         checkedLikeDreamIds.clear()
         inFlightLikeToggleIds.clear()
+        if (uidChanged) {
+            _uiState.update { current ->
+                current.copy(
+                    userLikes = emptySet(),
+                    dreams = current.dreams.map { it.copy(isLikedByMe = false) }
+                )
+            }
+        }
         observeDreams(resolvedUid)
         if (resolvedUid.isNotBlank()) {
             loadSeekerCity(resolvedUid)
@@ -204,9 +213,17 @@ class CommunityDreamViewModel(
         selectedCategory: String = "",
         onSuccess: () -> Unit
     ) {
+        if (_uiState.value.isPostingDream) return
         val trimmed = dreamText.trim()
         if (trimmed.isBlank()) {
             _uiState.update { it.copy(errorMessage = "Please describe your dream") }
+            return
+        }
+        val words = trimmed.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (trimmed.length < 10 || words.size < 2) {
+            _uiState.update {
+                it.copy(errorMessage = "Please describe your dream in a few words (at least 10 characters)")
+            }
             return
         }
 
@@ -287,6 +304,7 @@ class CommunityDreamViewModel(
         viewModelScope.launch {
             try {
                 val result = repository.togglePranamLike(dream.dreamId, authUid, isCurrentlyLiked)
+                if (lastObservedUid != authUid) return@launch
                 result.onSuccess {
                     checkedLikeDreamIds.add(dream.dreamId)
                 }.onFailure { err ->
@@ -311,7 +329,9 @@ class CommunityDreamViewModel(
                     }
                 }
             } finally {
-                inFlightLikeToggleIds.remove(dream.dreamId)
+                if (lastObservedUid == authUid) {
+                    inFlightLikeToggleIds.remove(dream.dreamId)
+                }
             }
         }
     }
@@ -348,6 +368,7 @@ class CommunityDreamViewModel(
         authorRole: String = "user",
         onSuccess: () -> Unit
     ) {
+        if (_uiState.value.isPostingComment) return
         val dream = _uiState.value.activeCommentsDream ?: return
         val trimmed = text.trim()
         if (trimmed.isBlank()) return

@@ -1,3 +1,54 @@
+package com.example.ui.screens
+
+import android.app.Activity
+import android.content.ContextWrapper
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Assignment
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.*
+import com.example.utils.HapticFeedbackHelper
+import com.example.utils.Pricing
+import com.example.utils.RazorpayPaymentManager
+import com.example.utils.UserSession
+import com.example.utils.WalletRepository
+import com.google.firebase.auth.FirebaseAuth
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class PaymentReceiptItem(
     val paymentId: String = "",
@@ -15,8 +66,8 @@ fun PaymentReceiptDialog(
 ) {
     val context = LocalContext.current
     val dateStr = remember(receipt.timestamp) {
-        val sdf = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
-        sdf.format(java.util.Date(receipt.timestamp))
+        if (receipt.timestamp <= 0L) "—"
+        else SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(receipt.timestamp))
     }
 
     AlertDialog(
@@ -63,7 +114,7 @@ fun PaymentReceiptDialog(
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Status:", fontSize = 11.5.sp, color = Color(0xFF64748B))
-                            Text(receipt.status.uppercase(), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF16A34A))
+                            Text(receipt.status.uppercase(Locale.getDefault()), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF16A34A))
                         }
                     }
                 }
@@ -80,7 +131,7 @@ fun PaymentReceiptDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Amount Credited:", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SaffronDark)
-                        Text("₹${String.format(java.util.Locale.getDefault(), "%.2f", receipt.amountRupees)}", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = SaffronPrimary)
+                        Text("₹${String.format(Locale.getDefault(), "%.2f", receipt.amountRupees)}", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = SaffronPrimary)
                     }
                 }
             }
@@ -94,19 +145,27 @@ fun PaymentReceiptDialog(
                         Receipt No : ${receipt.paymentId}
                         Order ID   : ${receipt.orderId}
                         Date & Time: $dateStr
-                        Amount     : ₹${String.format(java.util.Locale.getDefault(), "%.2f", receipt.amountRupees)}
+                        Amount     : ₹${String.format(Locale.getDefault(), "%.2f", receipt.amountRupees)}
                         Method     : ${receipt.method}
-                        Status     : ${receipt.status.uppercase()}
+                        Status     : ${receipt.status.uppercase(Locale.getDefault())}
                         --------------------------------
                         Thank you for your devotion with Devbhasha.
                     """.trimIndent()
 
-                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(android.content.Intent.EXTRA_SUBJECT, "Devbhasha Payment Receipt")
-                        putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+                        putExtra(Intent.EXTRA_SUBJECT, "Devbhasha Payment Receipt")
+                        putExtra(Intent.EXTRA_TEXT, shareText)
                     }
-                    context.startActivity(android.content.Intent.createChooser(intent, "Share Receipt"))
+                    val chooser = Intent.createChooser(intent, "Share Receipt")
+                    if (context !is Activity) {
+                        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching {
+                        context.startActivity(chooser)
+                    }.onFailure {
+                        Toast.makeText(context, "Unable to open share sheet", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary)
             ) {
@@ -120,46 +179,6 @@ fun PaymentReceiptDialog(
         }
     )
 }
-package com.example.ui.screens
-
-import android.app.Activity
-import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Assignment
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.ui.theme.*
-import com.example.utils.HapticFeedbackHelper
-import com.example.utils.Pricing
-import com.example.utils.RazorpayPaymentManager
-import com.example.utils.UserSession
-import com.example.utils.WalletRepository
 
 @Composable
 fun WalletScreen(
@@ -169,52 +188,93 @@ fun WalletScreen(
     onOpenHistory: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = remember(context) {
+        var ctx = context
+        while (ctx is ContextWrapper) {
+            if (ctx is Activity) return@remember ctx
+            ctx = ctx.baseContext
+        }
+        null
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
     val haptic = LocalHapticFeedback.current
     val userSession = remember { UserSession(context) }
+    val isFirstRechargeEligible by WalletRepository.isFirstRechargeEligibleFlow.collectAsStateWithLifecycle()
     var walletBalance by remember { mutableStateOf<Double?>(userSession.getCachedWalletBalance()) }
     var userPayments by remember { mutableStateOf<List<PaymentReceiptItem>>(emptyList()) }
     var selectedReceipt by remember { mutableStateOf<PaymentReceiptItem?>(null) }
+    var selectedAmount by remember { mutableDoubleStateOf(200.0) }
+    var customAmountText by remember { mutableStateOf("200") }
+    var isLoading by remember { mutableStateOf(false) }
 
-    LaunchedEffect(userId) {
-        if (userId.isNotBlank()) {
-            val db = com.example.utils.FirestoreProvider.get(context)
-            db.collection("payments")
-                .whereEqualTo("uid", userId)
-                .addSnapshotListener { snapshot, _ ->
-                    if (snapshot != null) {
-                        val list = snapshot.documents.mapNotNull { doc ->
-                            val paymentId = doc.getString("paymentId") ?: doc.id
-                            val orderId = doc.getString("orderId") ?: "N/A"
-                            val amountPaise = doc.getLong("amountPaise") ?: ((doc.getDouble("amount") ?: 0.0) * 100).toLong()
-                            val method = doc.getString("method") ?: doc.getString("paymentMethod") ?: "UPI / Net Banking"
-                            val status = doc.getString("status") ?: "SUCCESS"
-                            val time = doc.getTimestamp("createdAt")?.toDate()?.time ?: System.currentTimeMillis()
-                            PaymentReceiptItem(paymentId, orderId, amountPaise / 100.0, method, status, time)
-                        }.sortedByDescending { it.timestamp }
-                        userPayments = list
-                    }
-                }
+    val authUser = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+    val effectiveUid = authUser?.uid?.takeIf { it.isNotBlank() && it != "guest_explorer" }
+        ?: userId.takeIf { it.isNotBlank() && it != "guest_explorer" }
+
+    DisposableEffect(effectiveUid) {
+        if (effectiveUid.isNullOrBlank()) {
+            userPayments = emptyList()
+            return@DisposableEffect onDispose { }
         }
+        val db = com.example.utils.FirestoreProvider.get(context)
+        val reg = db.collection("payments")
+            .whereEqualTo("uid", effectiveUid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) return@addSnapshotListener
+                if (snapshot != null) {
+                    val list = snapshot.documents.mapNotNull { doc ->
+                        val paymentId = doc.getString("paymentId") ?: doc.id
+                        val orderId = doc.getString("orderId") ?: "N/A"
+                        val amountPaise = doc.getLong("amountPaise")
+                            ?: ((doc.getDouble("amount") ?: 0.0) * 100).toLong()
+                        val method = doc.getString("method") ?: doc.getString("paymentMethod") ?: "UPI / Net Banking"
+                        val status = doc.getString("status") ?: "SUCCESS"
+                        val time = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                        PaymentReceiptItem(paymentId, orderId, amountPaise / 100.0, method, status, time)
+                    }.sortedByDescending { it.timestamp }
+                    userPayments = list
+                }
+            }
+        onDispose { reg.remove() }
     }
-    
-    DisposableEffect(userId) {
-        val reg = WalletRepository.observeBalance(userId) {
+
+    DisposableEffect(effectiveUid) {
+        if (effectiveUid.isNullOrBlank()) {
+            return@DisposableEffect onDispose { }
+        }
+        val reg = WalletRepository.observeBalance(effectiveUid) {
             walletBalance = it
             userSession.setCachedWalletBalance(it)
         }
         onDispose { reg.remove() }
     }
 
-    var selectedAmount by remember { mutableDoubleStateOf(200.0) }
-    var customAmountText by remember { mutableStateOf("200") }
-    var isLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        RazorpayPaymentManager.paymentEvents.collect {
+            isLoading = false
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isLoading = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val presetAmounts = listOf(100.0, 200.0, 500.0, 1000.0)
-    val promoOffers = listOf(
-        Triple(500.0, 600.0, "Popular (+20% Bonus)"),
-        Triple(1000.0, 1300.0, "Best Value (+30% Bonus)")
-    )
+    val promoOffers = if (isFirstRechargeEligible) {
+        val minAmt = WalletRepository.FIRST_RECHARGE_MIN_RUPEES.toDouble()
+        val bonusAmt = WalletRepository.FIRST_RECHARGE_BONUS_RUPEES.toDouble()
+        listOf(
+            Triple(minAmt, minAmt + bonusAmt, "First Recharge Offer (+₹${bonusAmt.toInt()} Cashback)")
+        )
+    } else {
+        emptyList()
+    }
 
     Column(
         modifier = Modifier

@@ -17,7 +17,7 @@ object UserManager {
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         val currentAuthUser = FirebaseAuth.getInstance().currentUser
-        if (currentAuthUser == null || currentAuthUser.uid != uid) {
+        if (currentAuthUser == null || currentAuthUser.isAnonymous || currentAuthUser.uid != uid) {
             // Local guest or demo session; skip remote Firestore sync to respect security rules
             Log.d(TAG, "Local/guest session (uid=$uid), skipping Firestore remote sync")
             onComplete?.invoke(true)
@@ -60,7 +60,7 @@ object UserManager {
 
     fun updateLanguagePreference(uid: String, language: String) {
         val currentAuthUser = FirebaseAuth.getInstance().currentUser
-        if (currentAuthUser == null || currentAuthUser.uid != uid) {
+        if (currentAuthUser == null || currentAuthUser.isAnonymous || currentAuthUser.uid != uid) {
             Log.d(TAG, "Local/guest session (uid=$uid), skipping Firestore language update")
             return
         }
@@ -73,8 +73,8 @@ object UserManager {
 
     fun updateAvatarPreference(uid: String, avatarId: String) {
         val currentAuthUser = FirebaseAuth.getInstance().currentUser
-        if (currentAuthUser == null) {
-            Log.d(TAG, "Local session, skipping Firestore avatar update")
+        if (currentAuthUser == null || currentAuthUser.isAnonymous || currentAuthUser.uid != uid) {
+            Log.d(TAG, "Local/mismatched session, skipping Firestore avatar update")
             return
         }
         val targetUid = currentAuthUser.uid
@@ -90,9 +90,14 @@ object UserManager {
 
     fun updateFullProfile(uid: String, profileData: Map<String, Any>, onComplete: ((Boolean) -> Unit)? = null) {
         val currentAuthUser = FirebaseAuth.getInstance().currentUser
-        if (currentAuthUser == null) {
-            Log.d(TAG, "Local session, skipping Firestore full profile update")
+        if (uid.isBlank() || uid == "guest_explorer" || currentAuthUser == null || currentAuthUser.isAnonymous) {
+            Log.d(TAG, "Local/guest session, skipping Firestore full profile update")
             onComplete?.invoke(true)
+            return
+        }
+        if (currentAuthUser.uid != uid) {
+            Log.w(TAG, "Refusing cross-account profile update for mismatched uid")
+            onComplete?.invoke(false)
             return
         }
 
@@ -114,7 +119,7 @@ object UserManager {
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         val currentAuthUser = FirebaseAuth.getInstance().currentUser
-        if (currentAuthUser == null || currentAuthUser.uid != uid) {
+        if (currentAuthUser == null || currentAuthUser.isAnonymous || currentAuthUser.uid != uid) {
             Log.d(TAG, "Local/guest session (uid=$uid), skipping Firestore consent record")
             onComplete?.invoke(true)
             return
@@ -143,7 +148,7 @@ object UserManager {
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         val currentAuthUser = FirebaseAuth.getInstance().currentUser
-        if (currentAuthUser == null || currentAuthUser.uid != uid) {
+        if (currentAuthUser == null || currentAuthUser.isAnonymous || currentAuthUser.uid != uid) {
             Log.d(TAG, "Local/guest session (uid=$uid), skipping Firestore disclaimer record")
             onComplete?.invoke(true)
             return
@@ -170,7 +175,7 @@ object UserManager {
 
     fun withdrawConsent(uid: String, onComplete: ((Boolean) -> Unit)? = null) {
         val currentAuthUser = FirebaseAuth.getInstance().currentUser
-        if (currentAuthUser == null || currentAuthUser.uid != uid) {
+        if (currentAuthUser == null || currentAuthUser.isAnonymous || currentAuthUser.uid != uid) {
             Log.d(TAG, "Local/guest session, skipping Firestore consent withdrawal")
             onComplete?.invoke(true)
             return
@@ -224,7 +229,7 @@ object UserManager {
 
     fun updateFcmToken(uid: String, token: String) {
         val currentAuthUser = FirebaseAuth.getInstance().currentUser
-        if (currentAuthUser == null || currentAuthUser.uid != uid) {
+        if (currentAuthUser == null || currentAuthUser.isAnonymous || currentAuthUser.uid != uid) {
             Log.d(TAG, "Local/guest session (uid=$uid), skipping Firestore FCM token update")
             return
         }

@@ -131,9 +131,18 @@ fun LiveChatRoomScreen(
         }
     )
 
+    val latestIsHindi by rememberUpdatedState(isHindi)
+    val latestUserName by rememberUpdatedState(userName)
+    val latestEffectiveUserId by rememberUpdatedState(effectiveUserId)
+    val latestSadhak by rememberUpdatedState(sadhak)
+
     BackHandler {
         sessionController.end()
-        showChatReviewDialog = true
+        if (sessionController.session != null) {
+            showChatReviewDialog = true
+        } else {
+            onCloseChat()
+        }
     }
 
     if (showChatReviewDialog) {
@@ -174,6 +183,7 @@ fun LiveChatRoomScreen(
     }
 
     var inputMessage by remember { mutableStateOf(initialMessage) }
+    var isSending by remember { mutableStateOf(false) }
     var isSadhakTyping by remember { mutableStateOf(false) }
 
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
@@ -192,13 +202,17 @@ fun LiveChatRoomScreen(
             .addSnapshotListener { snapshot, e ->
                 if (e != null) return@addSnapshotListener
                 if (snapshot != null) {
+                    val uid = latestEffectiveUserId
+                    val uName = latestUserName
+                    val hi = latestIsHindi
+                    val s = latestSadhak
                     messages = snapshot.documents.mapNotNull { doc ->
-                        val id = doc.getString("id") ?: doc.id
+                        val id = doc.getString("id")?.takeIf { it.isNotBlank() } ?: doc.id
                         val senderId = doc.getString("senderId") ?: ""
                         val senderName = doc.getString("senderName") ?: ""
                         val text = doc.getString("text") ?: ""
                         val isFromUser = if (senderId.isNotBlank()) {
-                            senderId == effectiveUserId
+                            senderId == uid
                         } else {
                             doc.getBoolean("isFromUser")
                                 ?: doc.getBoolean("fromUser")
@@ -211,23 +225,23 @@ fun LiveChatRoomScreen(
                             id = id,
                             senderId = senderId,
                             senderName = senderName.ifBlank {
-                                if (isFromUser) userName.ifBlank { "You" } else (if (isHindi) sadhak.nameHi else sadhak.nameEn)
+                                if (isFromUser) uName.ifBlank { "You" } else (if (hi) s.nameHi else s.nameEn)
                             },
                             text = text,
                             isFromUser = isFromUser,
                             fromUser = isFromUser,
                             timestamp = timestamp
                         )
-                    }
+                    }.distinctBy { it.id }
                 }
             }
         onDispose { registration.remove() }
     }
 
-    // Scroll to bottom when new message arrives
+    // Scroll to bottom when new message arrives (header date chip occupies index 0)
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+            listState.animateScrollToItem(messages.size)
         }
     }
 
@@ -243,7 +257,7 @@ fun LiveChatRoomScreen(
 
     fun executeSend(textToSend: String) {
         val trimmed = textToSend.trim()
-        if (trimmed.isBlank()) return
+        if (trimmed.isBlank() || isSending) return
         val sid = currentSessionId ?: run {
             val err = sessionController.error
             if (!sessionController.isStarting && err != null) {
@@ -269,7 +283,7 @@ fun LiveChatRoomScreen(
         }
         val finalText = contactCheck.sanitizedText
 
-        val verifiedSenderId = FirebaseAuth.getInstance().currentUser?.uid ?: effectiveUserId
+        val verifiedSenderId = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull() ?: effectiveUserId
         val isPendingSession = !sessionController.isActive && sessionController.serverStatus == "pending"
         if (isPendingSession && messages.any { it.isFromUser || it.senderId == verifiedSenderId }) {
             showSnack(
@@ -279,19 +293,26 @@ fun LiveChatRoomScreen(
         }
 
         if (isPendingSession) {
+            isSending = true
             coroutineScope.launch {
-                val res = com.example.utils.SessionBilling.sendInitialMessage(
-                    sessionId = sid,
-                    text = finalText,
-                    senderName = userName.ifBlank { "User" }
-                )
-                if (res.isSuccess) {
-                    inputMessage = ""
-                    focusManager.clearFocus()
-                    com.example.utils.SessionBilling.confirmConnection(sid)
-                } else {
-                    val err = res.exceptionOrNull()
-                    showSnack(err?.message ?: "Failed to send initial message")
+                try {
+                    val res = com.example.utils.SessionBilling.sendInitialMessage(
+                        sessionId = sid,
+                        text = finalText,
+                        senderName = userName.ifBlank { "User" }
+                    )
+                    if (res.isSuccess) {
+                        if (inputMessage.trim() == trimmed) {
+                            inputMessage = ""
+                        }
+                        focusManager.clearFocus()
+                        com.example.utils.SessionBilling.confirmConnection(sid)
+                    } else {
+                        val err = res.exceptionOrNull()
+                        showSnack(err?.message ?: "Failed to send initial message")
+                    }
+                } finally {
+                    isSending = false
                 }
             }
             return
@@ -315,9 +336,13 @@ fun LiveChatRoomScreen(
         val chatDocRef = db.collection("chats").document(sid)
         val chatMsgRef = chatDocRef.collection("messages").document(msgId)
 
+        isSending = true
         chatMsgRef.set(userMsg)
             .addOnSuccessListener {
-                inputMessage = ""
+                isSending = false
+                if (inputMessage.trim() == trimmed) {
+                    inputMessage = ""
+                }
                 focusManager.clearFocus()
                 chatDocRef.update(
                     mapOf(
@@ -326,12 +351,13 @@ fun LiveChatRoomScreen(
                         "lastSenderId" to verifiedSenderId,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                )
+                ).addOnFailureListener {}
                 coroutineScope.launch {
                     com.example.utils.SessionBilling.confirmConnection(sid)
                 }
             }
             .addOnFailureListener { e ->
+                isSending = false
                 showSnack("Failed to send: ${e.message}")
             }
     }

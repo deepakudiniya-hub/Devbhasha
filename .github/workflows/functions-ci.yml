@@ -8,12 +8,18 @@ on:
       - "functions/**"
       - "firebase.json"
       - "firestore.rules"
+      - "storage.rules"
+      - "firestore.indexes.json"
+      - "verify.sh"
   push:
     branches: [main]
     paths:
       - "functions/**"
       - "firebase.json"
       - "firestore.rules"
+      - "storage.rules"
+      - "firestore.indexes.json"
+      - "verify.sh"
   workflow_dispatch:
 
 concurrency:
@@ -33,10 +39,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Node 20
+      - name: Set up Node 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Install dependencies
         working-directory: functions
@@ -44,9 +50,12 @@ jobs:
 
       - name: Syntax check
         run: |
-          for f in functions/index.js functions/sessions.js functions/deletion.js functions/session-policy.js functions/backend-config.js functions/setAdmin.js; do
+          for f in functions/index.js functions/sessions.js functions/deletion.js functions/session-policy.js functions/backend-config.js functions/setAdmin.js functions/probe.cjs functions/scripts/*.cjs; do
             node --check "$f"
           done
+
+      - name: Validate indexes JSON
+        run: node -e "JSON.parse(require('fs').readFileSync('firestore.indexes.json','utf8'))"
 
       - name: Unit tests (session policy)
         working-directory: functions

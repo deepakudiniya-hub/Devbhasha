@@ -26,7 +26,13 @@ class UserSessionViewModel(application: Application) : AndroidViewModel(applicat
 
     fun updateUserName(name: String) {
         val uid = userSession.getUserId()
-        userSession.saveUserSession(name, userSession.isLoggedIn(), uid, userSession.getPhoneNumber())
+        userSession.saveUserSessionWithRole(
+            userName = name,
+            isLoggedIn = userSession.isLoggedIn(),
+            userId = uid,
+            phoneNumber = userSession.getPhoneNumber(),
+            role = userSession.getUserRole()
+        )
         _userName.value = userSession.getUserName()
     }
 

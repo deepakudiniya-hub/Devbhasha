@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,10 +37,12 @@ fun ConsentScreen(
     onConsentAccepted: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var isHindi by remember { mutableStateOf(true) }
-    var isAge18Checked by remember { mutableStateOf(false) }
-    var isConsentChecked by remember { mutableStateOf(false) }
+    val effectiveUserId = userId.ifBlank { userSession.getUserId() }
+    var isHindi by rememberSaveable { mutableStateOf(userSession.isHindi()) }
+    var isAge18Checked by rememberSaveable { mutableStateOf(false) }
+    var isConsentChecked by rememberSaveable { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
+    var submitError by remember { mutableStateOf<String?>(null) }
 
     val scrollState = rememberScrollState()
 
@@ -337,14 +340,34 @@ fun ConsentScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             // Action Button
+            submitError?.let { errText ->
+                Text(
+                    text = errText,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                )
+            }
             Button(
                 onClick = {
                     if (isAge18Checked && isConsentChecked && !isSubmitting) {
                         isSubmitting = true
-                        userSession.setGivenConsent(userId, true)
-                        UserManager.recordConsent(userId, Constants.CONSENT_VERSION) {
+                        submitError = null
+                        UserManager.recordConsent(effectiveUserId, Constants.CONSENT_VERSION) { ok ->
                             isSubmitting = false
-                            onConsentAccepted()
+                            if (ok) {
+                                userSession.setGivenConsent(effectiveUserId, true)
+                                onConsentAccepted()
+                            } else {
+                                submitError = if (isHindi) {
+                                    "सहमति सहेजी नहीं जा सकी। कृपया इंटरनेट जांचें और पुनः प्रयास करें।"
+                                } else {
+                                    "Could not save your consent. Please check your connection and try again."
+                                }
+                            }
                         }
                     }
                 },

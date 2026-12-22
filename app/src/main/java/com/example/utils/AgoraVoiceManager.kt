@@ -207,6 +207,7 @@ object AgoraVoiceManager {
                 activeAppId = null
             }
         }
+        var created: RtcEngine? = null
         return try {
             val config = RtcEngineConfig().apply {
                 mContext = context.applicationContext
@@ -236,23 +237,28 @@ object AgoraVoiceManager {
                     }
                 }
             }
-            val created = RtcEngine.create(config)
+            created = RtcEngine.create(config)
             if (expectedGeneration != sessionGeneration.get()) {
                 destroyInstanceSafely(created)
                 return false
             }
-            rtcEngine = created
-            activeAppId = normalizedAppId
-            rtcEngine?.apply {
+            created.apply {
                 setChannelProfile(Constants.CHANNEL_PROFILE_COMMUNICATION)
                 enableAudio()
                 enableLocalAudio(true)
                 setAudioProfile(Constants.AUDIO_PROFILE_DEFAULT, Constants.AUDIO_SCENARIO_DEFAULT)
                 setDefaultAudioRoutetoSpeakerphone(true)
             }
+            if (expectedGeneration != sessionGeneration.get()) {
+                destroyInstanceSafely(created)
+                return false
+            }
+            rtcEngine = created
+            activeAppId = normalizedAppId
             isSimulationMode = false
             true
         } catch (e: Exception) {
+            created?.let { destroyInstanceSafely(it) }
             Log.e(TAG, "Agora init failed", e)
             false
         }
@@ -308,6 +314,8 @@ object AgoraVoiceManager {
         val res = engine.joinChannel(token, channelName.trim(), uid, options)
         if (res == 0) {
             engine.setEnableSpeakerphone(true)
+        } else {
+            Log.w(TAG, "Agora joinChannel failed with code: $res")
         }
         return res == 0
     }
@@ -346,7 +354,7 @@ object AgoraVoiceManager {
         }
         if (engineToDestroy != null) {
             agoraScope.launch {
-                destroyRtcEngineSafely()
+                destroyInstanceSafely(engineToDestroy)
             }
         }
     }

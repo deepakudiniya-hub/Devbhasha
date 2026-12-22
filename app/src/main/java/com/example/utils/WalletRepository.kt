@@ -190,6 +190,21 @@ object WalletRepository {
     fun isOrderPendingSync(orderId: String): Boolean =
         orderId.isNotBlank() && (pendingCreditsByOrder.containsKey(orderId) || pendingSyncOrderIds.contains(orderId))
 
+    private fun resetForUidChangeLocked(uid: String, cachedBalanceRupees: Double?) {
+        activeUid = uid
+        lastServerBalanceRupees = cachedBalanceRupees
+        pendingCreditsByOrder.clear()
+        pendingSyncOrderIds.clear()
+        firstRechargeBonusClaimed = false
+        firstRechargeCompleted = false
+        hasLoadedUserDoc = false
+        hasLoadedTransactions = false
+        _isSyncingFlow.value = false
+        _syncMessageFlow.value = null
+        _transactionsFlow.value = emptyList()
+        _isFirstRechargeEligibleFlow.value = false
+    }
+
     /**
      * Immediately hydrate in-memory balance state from the last known cached value
      * (0ms UI delay) before the live Firestore snapshot returns.
@@ -197,18 +212,7 @@ object WalletRepository {
     @Synchronized
     fun primeFromCache(uid: String, cachedBalanceRupees: Double?) {
         if (uid != activeUid) {
-            activeUid = uid
-            lastServerBalanceRupees = cachedBalanceRupees
-            pendingCreditsByOrder.clear()
-            pendingSyncOrderIds.clear()
-            firstRechargeBonusClaimed = false
-            firstRechargeCompleted = false
-            hasLoadedUserDoc = false
-            hasLoadedTransactions = false
-            _isSyncingFlow.value = false
-            _syncMessageFlow.value = null
-            _transactionsFlow.value = emptyList()
-            _isFirstRechargeEligibleFlow.value = false
+            resetForUidChangeLocked(uid, cachedBalanceRupees)
         } else if (lastServerBalanceRupees == null && cachedBalanceRupees != null) {
             lastServerBalanceRupees = cachedBalanceRupees
         }
@@ -227,13 +231,12 @@ object WalletRepository {
         orderId: String = LEGACY_ORDER_KEY,
         baseCreditRupees: Double = creditRupees
     ) {
-        if (creditRupees <= 0.0 || uid.isBlank()) return
+        if (creditRupees <= 0.0 || !creditRupees.isFinite() || uid.isBlank()) return
+        val authUid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
+        if (authUid != null && authUid != uid) return
         val key = orderId.ifBlank { LEGACY_ORDER_KEY }
         if (uid != activeUid) {
-            activeUid = uid
-            lastServerBalanceRupees = null
-            pendingCreditsByOrder.clear()
-            pendingSyncOrderIds.clear()
+            resetForUidChangeLocked(uid, null)
         }
         val base = pendingCreditsByOrder[key]?.baseServerBalanceRupees ?: (lastServerBalanceRupees ?: 0.0)
         pendingCreditsByOrder[key] = PendingCredit(
@@ -256,7 +259,11 @@ object WalletRepository {
         message: String = "Payment received, syncing balance...",
         orderId: String = LEGACY_ORDER_KEY
     ) {
-        if (uid.isNotBlank() && uid != activeUid) {
+        if (uid.isBlank()) return
+        if (activeUid.isNotBlank() && uid != activeUid) return
+        val authUid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
+        if (authUid != null && authUid != uid) return
+        if (activeUid.isBlank()) {
             activeUid = uid
         }
         pendingSyncOrderIds.add(orderId.ifBlank { LEGACY_ORDER_KEY })
@@ -273,7 +280,10 @@ object WalletRepository {
         serverBalanceRupees: Double,
         orderId: String? = null
     ) {
-        if (uid.isNotBlank() && uid != activeUid) {
+        if (uid.isNotBlank() && activeUid.isNotBlank() && uid != activeUid) return
+        val authUid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
+        if (uid.isNotBlank() && authUid != null && authUid != uid) return
+        if (uid.isNotBlank() && activeUid.isBlank()) {
             activeUid = uid
         }
         if (!orderId.isNullOrBlank()) {
@@ -297,6 +307,7 @@ object WalletRepository {
         uid: String = activeUid,
         orderId: String? = null
     ) {
+        if (uid.isNotBlank() && activeUid.isNotBlank() && uid != activeUid) return
         if (!orderId.isNullOrBlank()) {
             pendingCreditsByOrder.remove(orderId)
             pendingSyncOrderIds.remove(orderId)
@@ -320,7 +331,7 @@ object WalletRepository {
                 userDoc(uid).get()
                     .addOnSuccessListener { snap ->
                         if (snap != null && snap.exists()) {
-                            val serverBal = paiseToRupees(snap.getLong("walletBalance") ?: 0L)
+                            val serverBal = paiseToRupees((snap.get("walletBalance") as? Number)?.toLong() ?: 0L)
                             val claimed = snap.getBoolean("firstRechargeBonusClaimed") == true
                             val completed = snap.getBoolean("firstRechargeCompleted") == true
                             synchronized(this@WalletRepository) {
@@ -353,17 +364,7 @@ object WalletRepository {
         }
         synchronized(this) {
             if (activeUid != uid) {
-                activeUid = uid
-                lastServerBalanceRupees = null
-                pendingCreditsByOrder.clear()
-                pendingSyncOrderIds.clear()
-                firstRechargeBonusClaimed = false
-                firstRechargeCompleted = false
-                hasLoadedUserDoc = false
-                hasLoadedTransactions = false
-                _isSyncingFlow.value = false
-                _syncMessageFlow.value = null
-                _isFirstRechargeEligibleFlow.value = false
+                resetForUidChangeLocked(uid, null)
             }
         }
         return userDoc(uid).addSnapshotListener { snap, err ->
@@ -371,9 +372,10 @@ object WalletRepository {
                 Log.w(TAG, "balance listener error", err)
                 return@addSnapshotListener
             }
-            val serverBal = paiseToRupees(snap?.getLong("walletBalance") ?: 0L)
+            val serverBal = paiseToRupees((snap?.get("walletBalance") as? Number)?.toLong() ?: 0L)
             val claimed = snap?.getBoolean("firstRechargeBonusClaimed") == true
             val completed = snap?.getBoolean("firstRechargeCompleted") == true
+            var shouldEmit = false
             val displayBal = synchronized(this) {
                 if (uid == activeUid) {
                     firstRechargeBonusClaimed = claimed
@@ -381,10 +383,13 @@ object WalletRepository {
                     hasLoadedUserDoc = true
                     recomputeFirstRechargeEligibilityLocked()
                     applyServerBalanceLocked(serverBal)
+                    shouldEmit = true
                 }
                 _balanceFlow.value ?: serverBal
             }
-            onChange(displayBal)
+            if (shouldEmit) {
+                onChange(displayBal)
+            }
         }
     }
 
@@ -399,12 +404,22 @@ object WalletRepository {
         val currentAuth = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
         if (currentAuth == null || uid.isBlank() || uid == "guest_explorer" || currentAuth.uid != uid) {
             synchronized(this) {
-                _transactionsFlow.value = emptyList()
-                hasLoadedTransactions = false
-                _isFirstRechargeEligibleFlow.value = false
+                if (uid.isBlank() || uid == "guest_explorer" || activeUid != currentAuth?.uid) {
+                    resetForUidChangeLocked("", null)
+                    _balanceFlow.value = null
+                } else {
+                    _transactionsFlow.value = emptyList()
+                    hasLoadedTransactions = false
+                    _isFirstRechargeEligibleFlow.value = false
+                }
             }
             onChange(emptyList())
             return ListenerRegistration { }
+        }
+        synchronized(this) {
+            if (activeUid != uid) {
+                resetForUidChangeLocked(uid, null)
+            }
         }
         return db.collection("walletLedger")
             .whereEqualTo("uid", uid)
@@ -416,12 +431,12 @@ object WalletRepository {
                 val docs = snap?.documents ?: emptyList()
                 repoScope.launch {
                     val list = docs.mapNotNull { doc ->
-                        val amountPaise = doc.getLong("amountPaise") ?: 0L
+                        val amountPaise = (doc.get("amountPaise") as? Number)?.toLong() ?: 0L
                         if (amountPaise == 0L) return@mapNotNull null
                         val purpose = doc.getString("purpose").orEmpty()
                         val ref = doc.getString("ref").orEmpty()
-                        val ts = doc.getTimestamp("createdAt")?.toDate()?.time
-                            ?: doc.getLong("timestamp")
+                        val ts = (doc.get("createdAt") as? com.google.firebase.Timestamp)?.toDate()?.time
+                            ?: (doc.get("timestamp") as? Number)?.toLong()
                             ?: 0L
                         val isCredit = amountPaise > 0L
                         val amountRupees = kotlin.math.abs(amountPaise) / 100.0
@@ -451,15 +466,22 @@ object WalletRepository {
                         )
                     }.sortedByDescending { it.timestamp }
 
-                    synchronized(this@WalletRepository) {
-                        if (uid == activeUid || activeUid.isBlank()) {
+                    val stillActive = synchronized(this@WalletRepository) {
+                        if (uid == activeUid) {
                             _transactionsFlow.value = list
                             hasLoadedTransactions = true
                             recomputeFirstRechargeEligibilityLocked()
+                            true
+                        } else {
+                            false
                         }
                     }
-                    withContext(Dispatchers.Main) {
-                        onChange(list)
+                    if (stillActive) {
+                        withContext(Dispatchers.Main) {
+                            if (uid == activeUid) {
+                                onChange(list)
+                            }
+                        }
                     }
                 }
             }
@@ -533,6 +555,10 @@ object WalletRepository {
         onResult: (Result<VerifyCreditResult>) -> Unit
     ) {
         val currentUser = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+        if (currentUser == null) {
+            onResult(Result.failure(IllegalStateException("Please sign in again to verify your payment.")))
+            return
+        }
         val payload = mapOf(
             "orderId" to orderId,
             "paymentId" to paymentId,
@@ -568,7 +594,7 @@ object WalletRepository {
                     }
                 }
                 .addOnFailureListener { err ->
-                    if (!isRetry && currentUser != null && err.message?.contains("underlying tasks failed") == true) {
+                    if (!isRetry && err.message?.contains("underlying tasks failed") == true) {
                         currentUser.getIdToken(true)
                             .addOnSuccessListener { executeVerify(true) }
                             .addOnFailureListener { tokenErr ->
