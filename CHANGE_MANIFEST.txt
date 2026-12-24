@@ -4,13 +4,12 @@ RELEASE_NOTES.md
 SHARED-CONTRACT.md
 app/build.gradle.kts
 app/src/main/AndroidManifest.xml
-app/src/main/java/com/example/DevbhashaApplication.kt
+app/src/main/java/com/example/DevbhashaApp.kt
 app/src/main/java/com/example/ui/components/SessionBillingUi.kt
 app/src/main/java/com/example/ui/screens/CallConsultationScreen.kt
 app/src/main/java/com/example/ui/screens/ChatConsultationScreen.kt
 app/src/main/java/com/example/ui/screens/DreamFeedScreen.kt
 app/src/main/java/com/example/ui/screens/HomeScreen.kt
-app/src/main/java/com/example/ui/screens/LiveChatRoomScreen.kt
 app/src/main/java/com/example/utils/AgoraVoiceManager.kt
 app/src/main/java/com/example/utils/CommentRepository.kt
 app/src/main/java/com/example/utils/CommunityModerationManager.kt

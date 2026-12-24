@@ -142,6 +142,9 @@ android {
       excludes += listOf("**/libagora-ffmpeg.so")
     }
   }
+  androidResources {
+    ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:ios:web:email:store"
+  }
   sourceSets {
     getByName("main") {
       jniLibs.directories.add("build/generated/aoslJniLibs")
@@ -164,6 +167,11 @@ android {
     checkReleaseBuilds = true
     abortOnError = true
   }
+  bundle {
+    language {
+      enableSplit = false
+    }
+  }
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
@@ -183,6 +191,7 @@ dependencies {
   implementation(platform(libs.androidx.compose.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.biometric)
   // implementation(libs.androidx.camera.camera2)
   // implementation(libs.androidx.camera.core)
   // implementation(libs.androidx.camera.lifecycle)
@@ -200,6 +209,7 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.work.runtime.ktx)
+  implementation(libs.androidx.exifinterface)
   // implementation(libs.androidx.navigation.compose)
   // implementation(libs.androidx.room.ktx)
   // implementation(libs.androidx.room.runtime)
@@ -209,7 +219,7 @@ dependencies {
   // implementation(libs.converter.kotlinx.serialization)
   // implementation(libs.kotlinx.serialization.json)
   // implementation(libs.converter.moshi)
-  implementation(libs.converter.gson)
+  // implementation(libs.converter.gson) // Unused after removing SecureNetworkClient
 
   // Razorpay Checkout SDK
   implementation(libs.razorpay.checkout)
@@ -226,11 +236,11 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.kotlinx.coroutines.play.services)
-  implementation(libs.logging.interceptor)
+  // implementation(libs.logging.interceptor) // Unused after removing SecureNetworkClient
   // implementation(libs.moshi.kotlin)
-  implementation(libs.okhttp)
+  // implementation(libs.okhttp) // Unused after removing SecureNetworkClient
   // implementation(libs.play.services.location)
-  implementation(libs.retrofit)
+  // implementation(libs.retrofit) // Unused after removing SecureNetworkClient
 
   implementation(platform(libs.firebase.bom))
   implementation("com.google.firebase:firebase-appcheck-playintegrity")
@@ -245,7 +255,6 @@ dependencies {
   implementation(libs.firebase.config)
   implementation(libs.firebase.perf)
   implementation(libs.firebase.storage)
-  // implementation(libs.facebook.login)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

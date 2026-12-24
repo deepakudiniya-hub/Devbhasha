@@ -41,4 +41,4 @@ signing/
 app/signing/
 .build-outputs/
 AUDIT.md
-
+.aistudio/

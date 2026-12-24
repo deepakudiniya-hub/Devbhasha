@@ -4,55 +4,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import com.example.R
 
 /**
- * Approved UI pairing: Manrope Latin + Hind Devanagari in one offline font face.
- * The composite resources retain both scripts' glyphs and Indic shaping on API 24+.
- * See assets/font_licenses for the original SIL Open Font License notices.
+ * Compatibility alias retained so existing imports continue compiling while
+ * all typography resolves to the unified Inter + Noto Sans Devanagari family.
  */
-internal val ManropeHindFontFamily = FontFamily(
-    Font(R.font.manrope_hind_200, FontWeight.ExtraLight),
-    Font(R.font.manrope_hind_300, FontWeight.Light),
-    Font(R.font.manrope_hind_400, FontWeight.Normal),
-    Font(R.font.manrope_hind_500, FontWeight.Medium),
-    Font(R.font.manrope_hind_600, FontWeight.SemiBold),
-    Font(R.font.manrope_hind_700, FontWeight.Bold),
-    Font(R.font.manrope_hind_800, FontWeight.ExtraBold)
-)
+internal val ManropeHindFontFamily: FontFamily
+    get() = InterNotoFontFamily
 
-/** Preserve every existing typography metric and weight; keep display/headline serif and body/UI Hind sans. */
-internal fun Typography.withManropeHindFontFamily(): Typography = copy(
-    displayLarge = displayLarge.copy(fontFamily = TiroFontFamily),
-    displayMedium = displayMedium.copy(fontFamily = TiroFontFamily),
-    displaySmall = displaySmall.copy(fontFamily = TiroFontFamily),
-    headlineLarge = headlineLarge.copy(fontFamily = TiroFontFamily),
-    headlineMedium = headlineMedium.copy(fontFamily = TiroFontFamily),
-    headlineSmall = headlineSmall.copy(fontFamily = TiroFontFamily),
-    titleLarge = titleLarge.copy(fontFamily = ManropeHindFontFamily),
-    titleMedium = titleMedium.copy(fontFamily = ManropeHindFontFamily),
-    titleSmall = titleSmall.copy(fontFamily = ManropeHindFontFamily),
-    bodyLarge = bodyLarge.copy(fontFamily = ManropeHindFontFamily),
-    bodyMedium = bodyMedium.copy(fontFamily = ManropeHindFontFamily),
-    bodySmall = bodySmall.copy(fontFamily = ManropeHindFontFamily),
-    labelLarge = labelLarge.copy(fontFamily = ManropeHindFontFamily),
-    labelMedium = labelMedium.copy(fontFamily = ManropeHindFontFamily),
-    labelSmall = labelSmall.copy(fontFamily = ManropeHindFontFamily)
-)
+/** Preserve MaterialTheme typography metrics with the unified Inter + Noto Sans Devanagari family. */
+internal fun Typography.withManropeHindFontFamily(): Typography = this
 
-/** Apply the approved family inside the app's existing, otherwise unchanged theme. */
+/** Apply the app's MaterialTheme typography unchanged. */
 @Composable
 internal fun ManropeHindTypography(content: @Composable () -> Unit) {
-    val originalTypography = MaterialTheme.typography
-    val approvedTypography = remember(originalTypography) {
-        originalTypography.withManropeHindFontFamily()
-    }
+    val typography = remember { DevbhashaTypography }
     MaterialTheme(
         colorScheme = MaterialTheme.colorScheme,
-        typography = approvedTypography,
+        typography = MaterialTheme.typography.takeIf { it != Typography() } ?: typography,
         shapes = MaterialTheme.shapes,
         content = content
     )

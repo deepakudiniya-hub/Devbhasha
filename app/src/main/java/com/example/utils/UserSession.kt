@@ -2,13 +2,62 @@ package com.example.utils
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
+import androidx.annotation.StringRes
 import com.example.security.EncryptedSessionStorage
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class UserSession(context: Context) {
-    private val prefs: SharedPreferences = 
+    private val prefs: SharedPreferences =
         context.getSharedPreferences("devbhasha_user_prefs", Context.MODE_PRIVATE)
     private val secureVault: EncryptedSessionStorage =
         EncryptedSessionStorage.getInstance(context)
+
+    companion object {
+        private val cacheScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val warmUpStarted = AtomicBoolean(false)
+
+        @Volatile
+        private var cachedUserId: String? = null
+
+        @Volatile
+        private var cachedUserName: String? = null
+
+        @Volatile
+        private var cachedPhoneNumber: String? = null
+
+        @Volatile
+        private var cachedUserRole: String? = null
+
+        @Volatile
+        private var cachedIsLoggedIn: Boolean? = null
+
+        @Volatile
+        private var cachedWalletBalance: Double? = null
+
+        private val cachedSensitiveFields = ConcurrentHashMap<String, String>()
+
+        private val AUTH_SESSION_KEYS = listOf(
+            "user_id",
+            "phone_number",
+            "user_name",
+            "is_logged_in",
+            "user_role",
+            "cached_wallet_balance",
+            "birth_date",
+            "birth_time",
+            "birth_place",
+            "gotra",
+            "fcm_token"
+        )
+    }
 
     fun saveUserSession(userName: String, isLoggedIn: Boolean, userId: String, phoneNumber: String = "") {
         saveUserSessionWithRole(userName, isLoggedIn, userId, phoneNumber, "user")
@@ -22,6 +71,13 @@ class UserSession(context: Context) {
         secureVault.putSecureBoolean("is_logged_in", isLoggedIn)
         secureVault.putSecureString("user_role", role)
 
+        // Update in-memory session cache immediately
+        cachedUserId = userId
+        cachedPhoneNumber = phoneNumber
+        cachedUserName = userName
+        cachedIsLoggedIn = isLoggedIn
+        cachedUserRole = role
+
         // Scrub any legacy plaintext PII and auth state keys from unencrypted SharedPreferences
         prefs.edit()
             .remove("user_name")
@@ -34,18 +90,24 @@ class UserSession(context: Context) {
     }
 
     fun getUserRole(): String {
+        cachedUserRole?.takeIf { it.isNotBlank() }?.let { return it }
         val secureRole = secureVault.getSecureString("user_role", "")
-        if (secureRole.isNotBlank()) return secureRole
+        if (secureRole.isNotBlank()) {
+            cachedUserRole = secureRole
+            return secureRole
+        }
         val legacyRole = prefs.getString("user_role", "") ?: ""
         if (legacyRole.isNotBlank()) {
             secureVault.putSecureString("user_role", legacyRole)
             prefs.edit().remove("user_role").apply()
+            cachedUserRole = legacyRole
             return legacyRole
         }
         return "user"
     }
 
     fun setUserRole(role: String) {
+        cachedUserRole = role
         secureVault.putSecureString("user_role", role)
         prefs.edit().remove("user_role").apply()
     }
@@ -55,16 +117,23 @@ class UserSession(context: Context) {
     }
 
     fun getUserName(): String {
-        val secureName = secureVault.getSecureString("user_name", "").trim()
-        val saved = if (secureName.isNotBlank()) {
-            secureName
+        val cached = cachedUserName?.trim()
+        val saved = if (!cached.isNullOrBlank()) {
+            cached
         } else {
-            val legacy = prefs.getString("user_name", "")?.trim() ?: ""
-            if (legacy.isNotBlank()) {
-                secureVault.putSecureString("user_name", legacy)
-                prefs.edit().remove("user_name").apply()
+            val secureName = secureVault.getSecureString("user_name", "").trim()
+            if (secureName.isNotBlank()) {
+                cachedUserName = secureName
+                secureName
+            } else {
+                val legacy = prefs.getString("user_name", "")?.trim() ?: ""
+                if (legacy.isNotBlank()) {
+                    secureVault.putSecureString("user_name", legacy)
+                    prefs.edit().remove("user_name").apply()
+                    cachedUserName = legacy
+                }
+                legacy
             }
-            legacy
         }
         if (saved.isNotBlank() &&
             !saved.equals("null", ignoreCase = true) &&
@@ -76,37 +145,51 @@ class UserSession(context: Context) {
     }
 
     fun getUserId(): String {
+        cachedUserId?.let { return it }
         val secureId = secureVault.getSecureString("user_id", "")
-        if (secureId.isNotBlank()) return secureId
+        if (secureId.isNotBlank()) {
+            cachedUserId = secureId
+            return secureId
+        }
         val saved = prefs.getString("user_id", "") ?: ""
         if (saved.isNotBlank()) {
             secureVault.putSecureString("user_id", saved)
             prefs.edit().remove("user_id").apply()
+            cachedUserId = saved
             return saved
         }
         return ""
     }
 
     fun getPhoneNumber(): String {
+        cachedPhoneNumber?.takeIf { it.isNotBlank() }?.let { return it }
         val securePhone = secureVault.getSecureString("phone_number", "")
-        if (securePhone.isNotBlank() && securePhone != "9876543210") return securePhone
+        if (securePhone.isNotBlank()) {
+            cachedPhoneNumber = securePhone
+            return securePhone
+        }
         val saved = prefs.getString("phone_number", "") ?: ""
         if (saved.isNotBlank()) {
             prefs.edit().remove("phone_number").apply()
-            if (saved != "9876543210") {
-                secureVault.putSecureString("phone_number", saved)
-                return saved
-            }
+            secureVault.putSecureString("phone_number", saved)
+            cachedPhoneNumber = saved
+            return saved
         }
         return ""
     }
 
     fun isLoggedIn(): Boolean {
-        if (secureVault.getSecureBoolean("is_logged_in", false)) return true
+        cachedIsLoggedIn?.let { return it }
+        val secureLoggedIn = secureVault.getSecureBooleanOrNull("is_logged_in")
+        if (secureLoggedIn != null) {
+            cachedIsLoggedIn = secureLoggedIn
+            return secureLoggedIn
+        }
         if (prefs.contains("is_logged_in")) {
             val legacyLoggedIn = prefs.getBoolean("is_logged_in", false)
             secureVault.putSecureBoolean("is_logged_in", legacyLoggedIn)
             prefs.edit().remove("is_logged_in").apply()
+            cachedIsLoggedIn = legacyLoggedIn
             return legacyLoggedIn
         }
         return false
@@ -149,10 +232,14 @@ class UserSession(context: Context) {
     }
 
     fun getCachedWalletBalance(): Double? {
+        cachedWalletBalance?.let { return it }
         val secureCached = secureVault.getSecureString("cached_wallet_balance", "")
         if (secureCached.isNotBlank()) {
             val parsed = secureCached.toDoubleOrNull()
-            if (parsed != null && parsed.isFinite() && parsed >= 0.0) return parsed
+            if (parsed != null && parsed.isFinite() && parsed >= 0.0) {
+                cachedWalletBalance = parsed
+                return parsed
+            }
         }
         if (prefs.contains("cached_wallet_balance")) {
             val legacy = prefs.getFloat("cached_wallet_balance", -1f)
@@ -160,6 +247,7 @@ class UserSession(context: Context) {
             if (legacy.isFinite() && legacy >= 0f) {
                 val doubleVal = legacy.toDouble()
                 secureVault.putSecureString("cached_wallet_balance", doubleVal.toString())
+                cachedWalletBalance = doubleVal
                 return doubleVal
             }
         }
@@ -168,11 +256,32 @@ class UserSession(context: Context) {
 
     fun setCachedWalletBalance(balance: Double) {
         if (!balance.isFinite() || balance < 0.0) return
+        cachedWalletBalance = balance
         secureVault.putSecureString("cached_wallet_balance", balance.toString())
         prefs.edit().remove("cached_wallet_balance").apply()
     }
 
     init {
+        if (warmUpStarted.compareAndSet(false, true)) {
+            cacheScope.launch {
+                runCatching { warmUpSessionCache() }
+            }
+        }
+    }
+
+    /**
+     * Populates the in-memory session cache on [Dispatchers.IO] so subsequent Main-thread
+     * reads (including [isAuthenticatedUser], [getAvatarId], and [getUserId]) do not block on AndroidKeyStore.
+     */
+    suspend fun warmUpSessionCache() = withContext(Dispatchers.IO) {
+        secureVault.awaitMasterKeyReady()
+        getUserId()
+        getUserName()
+        getPhoneNumber()
+        getUserRole()
+        isLoggedIn()
+        getCachedWalletBalance()
+        getFcmToken()
         UserSessionViewModel.globalAvatarIdFlow.value = runCatching { getAvatarId() }.getOrDefault("")
     }
 
@@ -273,19 +382,51 @@ class UserSession(context: Context) {
         prefs.edit().putBoolean("consultation_disclaimer_dismissed", dismissed).apply()
     }
 
+    // Optional DPDP consent toggles
+    fun hasStoredAnalyticsConsent(): Boolean = prefs.contains("consent_analytics_enabled")
+
+    fun isAnalyticsConsentEnabled(): Boolean = prefs.getBoolean("consent_analytics_enabled", false)
+
+    fun setAnalyticsConsentEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("consent_analytics_enabled", enabled).apply()
+    }
+
+    fun isNotificationsConsentEnabled(): Boolean = prefs.getBoolean("consent_notifications_enabled", false)
+
+    fun setNotificationsConsentEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("consent_notifications_enabled", enabled).apply()
+    }
+
+    // First-launch splash overlay tracking
+    fun hasSeenSplashOverlay(): Boolean = prefs.getBoolean("has_seen_splash_overlay", false)
+
+    fun setSeenSplashOverlay(seen: Boolean = true) {
+        prefs.edit().putBoolean("has_seen_splash_overlay", seen).apply()
+    }
+
     private fun readAndMigrateSensitiveField(key: String): String {
+        cachedSensitiveFields[key]?.let { return it }
         val secureVal = secureVault.getSecureString(key, "")
-        if (secureVal.isNotBlank()) return secureVal
+        if (secureVal.isNotBlank()) {
+            cachedSensitiveFields[key] = secureVal
+            return secureVal
+        }
         val legacyVal = prefs.getString(key, "") ?: ""
         if (legacyVal.isNotBlank()) {
             secureVault.putSecureString(key, legacyVal)
             prefs.edit().remove(key).apply()
+            cachedSensitiveFields[key] = legacyVal
             return legacyVal
         }
         return ""
     }
 
     private fun writeSensitiveField(key: String, value: String) {
+        if (value.isEmpty()) {
+            cachedSensitiveFields.remove(key)
+        } else {
+            cachedSensitiveFields[key] = value
+        }
         secureVault.putSecureString(key, value)
         prefs.edit().remove(key).apply()
     }
@@ -351,13 +492,45 @@ class UserSession(context: Context) {
         prefs.edit().putBoolean("fcm_registration_disabled", disabled).apply()
     }
 
+    fun getDailyNotificationsEnabled(): Boolean {
+        return prefs.getBoolean("daily_notifications_enabled", true)
+    }
+
+    fun setDailyNotificationsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("daily_notifications_enabled", enabled).apply()
+    }
+
+    fun getLastSeenAnnouncement(): String {
+        return prefs.getString("last_seen_announcement_text", "") ?: ""
+    }
+
+    fun setLastSeenAnnouncement(text: String) {
+        prefs.edit().putString("last_seen_announcement_text", text).apply()
+    }
+
     fun getFcmToken(): String = readAndMigrateSensitiveField("fcm_token")
 
     fun setFcmToken(token: String) = writeSensitiveField("fcm_token", token)
 
     fun clearSession() {
-        secureVault.clearAll()
-        prefs.edit().clear().apply()
+        // Clear only auth & session keys so user preferences (language, consent, disclaimer,
+        // favorites, rashi, recent searches) survive across logouts.
+        AUTH_SESSION_KEYS.forEach { key ->
+            secureVault.remove(key)
+        }
+        val editor = prefs.edit()
+        AUTH_SESSION_KEYS.forEach { key ->
+            editor.remove(key)
+        }
+        editor.apply()
+
+        cachedUserId = null
+        cachedUserName = null
+        cachedPhoneNumber = null
+        cachedUserRole = null
+        cachedIsLoggedIn = false
+        cachedWalletBalance = null
+        cachedSensitiveFields.clear()
         UserSessionViewModel.globalAvatarIdFlow.value = ""
     }
 
@@ -373,5 +546,20 @@ class UserSession(context: Context) {
         list.add(query)
         val recent = list.takeLast(5).toSet()
         prefs.edit().putStringSet("recent_searches", recent).apply()
+    }
+}
+
+fun Context.localizedString(
+    @StringRes resId: Int,
+    isHindi: Boolean,
+    vararg formatArgs: Any
+): String {
+    val config = Configuration(resources.configuration)
+    config.setLocale(if (isHindi) Locale.forLanguageTag("hi") else Locale.ENGLISH)
+    val localizedRes = createConfigurationContext(config).resources
+    return if (formatArgs.isEmpty()) {
+        localizedRes.getString(resId)
+    } else {
+        localizedRes.getString(resId, *formatArgs)
     }
 }

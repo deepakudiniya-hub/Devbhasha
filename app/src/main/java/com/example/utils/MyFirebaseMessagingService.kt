@@ -20,6 +20,8 @@ import com.google.firebase.messaging.RemoteMessage
 
 class MyFirebaseMessagingService : FirebaseMessagingService() {
 
+    // Kept on FCM registration tokens until Cloud Functions migrate to Firebase Installation IDs (FID).
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         val userSession = UserSession(applicationContext)

@@ -16,9 +16,9 @@ service firebase.storage {
     function isAdmin() {
       return isSignedIn()
         && request.auth.token.admin == true
-        && (!('role' in request.auth.token)
-            || !(request.auth.token.role is string)
-            || request.auth.token.role in ['super_admin', 'admin']);
+        && ('role' in request.auth.token)
+        && (request.auth.token.role is string)
+        && request.auth.token.role in ['super_admin', 'admin'];
     }
     function isImage(maxMb) {
       return request.resource.size < maxMb * 1024 * 1024
@@ -30,10 +30,12 @@ service firebase.storage {
               || request.resource.contentType == 'application/pdf');
     }
 
-    // Seeker private files (avatar, journal images): owner or admin only.
-    match /users/{uid}/{allPaths=**} {
+    // Seeker private files: owner or admin only, 5 MB max, fixed filenames.
+    match /users/{uid}/{fileName} {
       allow read: if isOwner(uid) || isAdmin();
-      allow create, update: if isOwner(uid) && isImage(5);
+      allow create, update: if isOwner(uid)
+        && fileName in ['profile.jpg', 'avatar.jpg', 'profile.webp', 'avatar.webp']
+        && isImage(5);
       allow delete: if isOwner(uid);
     }
 
@@ -44,10 +46,10 @@ service firebase.storage {
       allow delete: if isOwner(uid);
     }
 
-    // DevSadhak public profile avatar (10 MB max, image only).
+    // DevSadhak public profile avatar (5 MB max, image only).
     match /sadhaks/{uid}/profile.jpg {
       allow read: if isSignedIn() || isAdmin();
-      allow create, update: if isOwner(uid) && isImage(10);
+      allow create, update: if isOwner(uid) && isImage(5);
       allow delete: if isOwner(uid);
     }
 
@@ -57,24 +59,30 @@ service firebase.storage {
       allow delete: if isOwner(uid);
     }
 
-    // Sadhak private documents (KYC, certificates): owner + admin only (never public).
-    match /providers/{uid}/private/{allPaths=**} {
+    // Sadhak private documents (KYC, certificates): owner + admin only, 5 MB max, fixed filenames, create-only.
+    match /providers/{uid}/private/{fileName} {
       allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid) && isImageOrPdf(10);
+      allow create: if isOwner(uid)
+        && fileName in ['kyc_front.jpg', 'kyc_back.jpg', 'kyc_selfie.jpg', 'kyc_doc.pdf', 'id_front.jpg', 'id_back.jpg', 'selfie.jpg']
+        && isImageOrPdf(5);
       allow update, delete: if false;
     }
 
-    // DevSadhak KYC verification documents: owner + admin only, strict image/PDF <= 10 MB, create-only.
-    match /sadhaks/{uid}/verification/{allPaths=**} {
+    // DevSadhak KYC verification documents: owner + admin only, strict image/PDF <= 5 MB, fixed filenames, create-only.
+    match /sadhaks/{uid}/verification/{fileName} {
       allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid) && isImageOrPdf(10);
+      allow create: if isOwner(uid)
+        && fileName in ['kyc_front.jpg', 'kyc_back.jpg', 'kyc_selfie.jpg', 'kyc_doc.pdf', 'id_front.jpg', 'id_back.jpg', 'selfie.jpg']
+        && isImageOrPdf(5);
       allow update, delete: if false;
     }
 
-    // KYC verification documents (Govt ID and selfie): owner and admin only, strict image/PDF <= 10 MB, create-only.
-    match /verification/{uid}/{allPaths=**} {
+    // KYC verification documents (Govt ID and selfie): owner and admin only, strict image/PDF <= 5 MB, fixed filenames, create-only.
+    match /verification/{uid}/{fileName} {
       allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid) && isImageOrPdf(10);
+      allow create: if isOwner(uid)
+        && fileName in ['kyc_front.jpg', 'kyc_back.jpg', 'kyc_selfie.jpg', 'kyc_doc.pdf', 'id_front.jpg', 'id_back.jpg', 'selfie.jpg']
+        && isImageOrPdf(5);
       allow update, delete: if false;
     }
 

@@ -1,10 +1,7 @@
 package com.example.ui.components
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -12,9 +9,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.*
@@ -22,23 +19,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.R
 import com.example.ui.models.SadhakItem
 import com.example.utils.FirestoreProvider
+import com.example.utils.localizedString
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.functions.FirebaseFunctions
-import com.example.ui.theme.SaffronPrimary
-import com.example.ui.theme.SaffronContainer
+import java.util.Locale
 
 /**
  * Polished Post-Consultation Rating and Review Dialog.
@@ -65,38 +61,44 @@ fun PostConsultationReviewDialog(
     val selectedTags = remember { mutableStateListOf<String>() }
     var isSubmitting by remember { mutableStateOf(false) }
 
-    val positiveTags = listOf(
-        if (isHindi) "सटीक भविष्यवाणी" else "Accurate Predictions",
-        if (isHindi) "सरल उपाय" else "Practical Remedies",
-        if (isHindi) "धैर्यवान व विनम्र" else "Patient & Polite",
-        if (isHindi) "आत्मिक शांति" else "Peaceful & Calming",
-        if (isHindi) "गहन वैदिक ज्ञान" else "Deep Knowledge",
-        if (isHindi) "संतुष्ट मार्गदर्शन" else "Clear Answers"
-    )
+    val positiveTags = remember(isHindi) {
+        listOf(
+            context.localizedString(R.string.review_dialog_tag_clear_guidance, isHindi),
+            context.localizedString(R.string.review_dialog_tag_practical_remedies, isHindi),
+            context.localizedString(R.string.review_dialog_tag_patient_polite, isHindi),
+            context.localizedString(R.string.review_dialog_tag_peaceful, isHindi),
+            context.localizedString(R.string.review_dialog_tag_deep_knowledge, isHindi),
+            context.localizedString(R.string.review_dialog_tag_clear_answers, isHindi)
+        )
+    }
 
-    val constructiveTags = listOf(
-        if (isHindi) "कम समय मिला" else "Felt Rushed",
-        if (isHindi) "आवाज़ में व्यवधान" else "Audio/Network Lag",
-        if (isHindi) "सामान्य उत्तर" else "Generic Guidance",
-        if (isHindi) "उपाय अस्पष्ट" else "Unclear Remedies"
-    )
+    val constructiveTags = remember(isHindi) {
+        listOf(
+            context.localizedString(R.string.review_dialog_tag_rushed, isHindi),
+            context.localizedString(R.string.review_dialog_tag_audio_lag, isHindi),
+            context.localizedString(R.string.review_dialog_tag_generic, isHindi),
+            context.localizedString(R.string.review_dialog_tag_unclear_remedies, isHindi)
+        )
+    }
 
     val currentTags = if (selectedRating >= 4) positiveTags else constructiveTags
 
     val colorScheme = MaterialTheme.colorScheme
     val ratingLabel = when (selectedRating) {
-        5 -> if (isHindi) "5/5 • अत्यंत लाभकारी व संतुष्ट" else "5/5 • Outstanding & Enlightening"
-        4 -> if (isHindi) "4/5 • बहुत अच्छा व स्पष्ट" else "4/5 • Very Good & Clear"
-        3 -> if (isHindi) "3/5 • अच्छा रहा" else "3/5 • Good & Helpful"
-        2 -> if (isHindi) "2/5 • सामान्य (औसत)" else "2/5 • Fair / Average"
-        else -> if (isHindi) "1/5 • सुधार की आवश्यकता" else "1/5 • Needs Improvement"
+        5 -> context.localizedString(R.string.review_dialog_rating_5, isHindi)
+        4 -> context.localizedString(R.string.review_dialog_rating_4, isHindi)
+        3 -> context.localizedString(R.string.review_dialog_rating_3, isHindi)
+        2 -> context.localizedString(R.string.review_dialog_rating_2, isHindi)
+        else -> context.localizedString(R.string.review_dialog_rating_1, isHindi)
     }
 
     val formattedDuration = if (durationSeconds > 0) {
         val m = durationSeconds / 60
         val s = durationSeconds % 60
-        String.format(java.util.Locale.US, "%02d:%02d min", m, s)
+        String.format(Locale.US, "%02d:%02d min", m, s)
     } else ""
+
+    val defaultRole = context.localizedString(R.string.review_dialog_default_role, isHindi)
 
     Dialog(
         onDismissRequest = {
@@ -131,7 +133,10 @@ fun PostConsultationReviewDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Surface(
                             shape = CircleShape,
                             color = colorScheme.secondaryContainer,
@@ -149,14 +154,14 @@ fun PostConsultationReviewDialog(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = if (isHindi) "परामर्श की समीक्षा दें" else "Rate Consultation",
-                                fontSize = 17.sp,
+                                text = context.localizedString(R.string.review_dialog_title, isHindi),
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = colorScheme.onSurface
                             )
                             Text(
-                                text = if (isHindi) "आपका अनुभव हमारे लिए मूल्यवान है" else "Your feedback helps the spiritual community",
-                                fontSize = 11.5.sp,
+                                text = context.localizedString(R.string.review_dialog_subtitle, isHindi),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant
                             )
                         }
@@ -171,7 +176,7 @@ fun PostConsultationReviewDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Close",
+                            contentDescription = context.localizedString(R.string.review_dialog_close_cd, isHindi),
                             tint = colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
@@ -201,7 +206,7 @@ fun PostConsultationReviewDialog(
                             borderWidth = 1.5.dp,
                             backgroundColor = colorScheme.primary,
                             initialTextColor = colorScheme.onPrimary,
-                            initialFontSize = 18.sp,
+                            initialFontSize = MaterialTheme.typography.titleMedium.fontSize,
                             showOnlineBadge = false
                         )
 
@@ -210,13 +215,13 @@ fun PostConsultationReviewDialog(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (isHindi) sadhak.nameHi else sadhak.nameEn,
-                                fontSize = 15.sp,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = colorScheme.onSurface
                             )
                             Text(
-                                text = if (isHindi) sadhak.titleHi.ifBlank { "वैदिक साधक" } else sadhak.titleEn.ifBlank { "Vedic Sadhak" },
-                                fontSize = 12.sp,
+                                text = if (isHindi) sadhak.titleHi.ifBlank { defaultRole } else sadhak.titleEn.ifBlank { defaultRole },
+                                style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant
                             )
                         }
@@ -230,17 +235,17 @@ fun PostConsultationReviewDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = if (sessionType.lowercase() == "chat") Icons.AutoMirrored.Outlined.Chat else Icons.Outlined.Phone,
+                                    imageVector = if (sessionType.lowercase(Locale.ROOT) == "chat") Icons.AutoMirrored.Outlined.Chat else Icons.Outlined.Phone,
                                     contentDescription = null,
-                                    tint = colorScheme.primary,
+                                    tint = colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (formattedDuration.isNotBlank()) formattedDuration else sessionType.uppercase(),
-                                    fontSize = 11.sp,
+                                    text = if (formattedDuration.isNotBlank()) formattedDuration else sessionType.uppercase(Locale.ROOT),
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = colorScheme.primary
+                                    color = colorScheme.onPrimaryContainer
                                 )
                             }
                         }
@@ -251,8 +256,8 @@ fun PostConsultationReviewDialog(
 
                 // Interactive 5-Star Rating
                 Text(
-                    text = if (isHindi) "आपका समग्र अनुभव कैसा रहा?" else "How was your overall session?",
-                    fontSize = 13.5.sp,
+                    text = context.localizedString(R.string.review_dialog_prompt, isHindi),
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = colorScheme.onSurface,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -280,7 +285,7 @@ fun PostConsultationReviewDialog(
                         ) {
                             Icon(
                                 imageVector = if (isSelected) Icons.Filled.Star else Icons.Outlined.Star,
-                                contentDescription = "$i Star",
+                                contentDescription = context.localizedString(R.string.review_dialog_star_cd, isHindi, i),
                                 tint = if (isSelected) colorScheme.primary else colorScheme.outline,
                                 modifier = Modifier.size(34.dp)
                             )
@@ -290,7 +295,7 @@ fun PostConsultationReviewDialog(
 
                 Text(
                     text = ratingLabel,
-                    fontSize = 12.5.sp,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                     color = colorScheme.secondary,
                     textAlign = TextAlign.Center,
@@ -301,8 +306,8 @@ fun PostConsultationReviewDialog(
 
                 // Tag Chips
                 Text(
-                    text = if (isHindi) "महत्वपूर्ण बिंदु चुनें (Tap to select):" else "Select highlights (optional):",
-                    fontSize = 12.sp,
+                    text = context.localizedString(R.string.review_dialog_highlights, isHindi),
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = colorScheme.onSurfaceVariant
                 )
@@ -324,18 +329,23 @@ fun PostConsultationReviewDialog(
                                 if (isTagSelected) colorScheme.primary else colorScheme.outlineVariant
                             ),
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable {
                                     if (isTagSelected) selectedTags.remove(tag) else selectedTags.add(tag)
                                 }
                                 .testTag("feedback_tag_$tag")
                         ) {
-                            Text(
-                                text = (if (isTagSelected) "• " else "+ ") + tag,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (isTagSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isTagSelected) colorScheme.onPrimary else colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = (if (isTagSelected) "• " else "+ ") + tag,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isTagSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isTagSelected) colorScheme.onPrimary else colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -351,9 +361,8 @@ fun PostConsultationReviewDialog(
                         .testTag("review_text_input"),
                     placeholder = {
                         Text(
-                            text = if (isHindi) "अपने अनुभव या साधक द्वारा दिए गए मार्गदर्शन के बारे में लिखें (वैकल्पिक)..."
-                            else "Write about your experience or how the session guided you (optional)...",
-                            fontSize = 12.sp,
+                            text = context.localizedString(R.string.review_dialog_input_hint, isHindi),
+                            style = MaterialTheme.typography.bodySmall,
                             color = colorScheme.onSurfaceVariant
                         )
                     },
@@ -363,7 +372,7 @@ fun PostConsultationReviewDialog(
                     supportingText = {
                         Text(
                             text = "${reviewFeedbackText.length}/500",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = colorScheme.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.End
@@ -375,6 +384,8 @@ fun PostConsultationReviewDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable { isAnonymous = !isAnonymous }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -388,14 +399,14 @@ fun PostConsultationReviewDialog(
                     Spacer(modifier = Modifier.width(4.dp))
                     Column {
                         Text(
-                            text = if (isHindi) "समीक्षा में नाम गुप्त रखें (Post anonymously)" else "Post review anonymously",
-                            fontSize = 12.sp,
+                            text = context.localizedString(R.string.review_dialog_anonymous_title, isHindi),
+                            style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = colorScheme.onSurface
                         )
                         Text(
-                            text = if (isHindi) "आपका नाम अन्य उपयोगकर्ताओं को नहीं दिखेगा" else "Your profile name won't be shown publicly",
-                            fontSize = 11.sp,
+                            text = context.localizedString(R.string.review_dialog_anonymous_subtitle, isHindi),
+                            style = MaterialTheme.typography.labelSmall,
                             color = colorScheme.onSurfaceVariant
                         )
                     }
@@ -412,16 +423,16 @@ fun PostConsultationReviewDialog(
                         onClick = onDismiss,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("skip_review_button"),
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, colorScheme.outline),
                         enabled = !isSubmitting
                     ) {
                         Text(
-                            text = if (isHindi) "बाद में दें (Skip)" else "Skip for now",
+                            text = context.localizedString(R.string.review_dialog_skip, isHindi),
+                            style = MaterialTheme.typography.labelLarge,
                             color = colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -432,7 +443,7 @@ fun PostConsultationReviewDialog(
                             if (currentAuth == null || userId == "guest_explorer") {
                                 Toast.makeText(
                                     context,
-                                    if (isHindi) "समीक्षा जमा करने के लिए कृपया लॉगिन करें।" else "Please sign in to submit a review.",
+                                    context.localizedString(R.string.review_sign_in_required, isHindi),
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 return@Button
@@ -440,7 +451,7 @@ fun PostConsultationReviewDialog(
                             if (consultationId.isBlank()) {
                                 Toast.makeText(
                                     context,
-                                    if (isHindi) "सत्र आईडी उपलब्ध नहीं है।" else "Session ID is missing.",
+                                    context.localizedString(R.string.review_session_id_missing, isHindi),
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 return@Button
@@ -448,7 +459,7 @@ fun PostConsultationReviewDialog(
                             isSubmitting = true
                             val effectiveUid = currentAuth.uid
                             val effectiveAuthor = if (isAnonymous) {
-                                if (isHindi) "गुमनाम साधक" else "Anonymous Devotee"
+                                context.localizedString(R.string.review_dialog_anonymous_author, isHindi)
                             } else {
                                 userName.ifBlank { "Devotee" }
                             }
@@ -504,8 +515,7 @@ fun PostConsultationReviewDialog(
                                     isSubmitting = false
                                     Toast.makeText(
                                         context,
-                                        if (isHindi) "समीक्षा और रेटिंग दर्ज की गई • धन्यवाद!"
-                                        else "Rating & review submitted successfully • Thank you!",
+                                        context.localizedString(R.string.review_submit_success, isHindi),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                     onSubmitSuccess()
@@ -515,33 +525,35 @@ fun PostConsultationReviewDialog(
                                     isSubmitting = false
                                     Toast.makeText(
                                         context,
-                                        if (isHindi) "समीक्षा जमा नहीं हो सकी। कृपया पुनः प्रयास करें।"
-                                        else "Could not submit your review. Please try again.",
+                                        context.localizedString(R.string.review_submit_failed, isHindi),
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
                         },
                         modifier = Modifier
                             .weight(1.3f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("submit_review_button"),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colorScheme.primary,
+                            contentColor = colorScheme.onPrimary
+                        ),
                         enabled = !isSubmitting
                     ) {
                         if (isSubmitting) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
-                                color = Color.White,
+                                color = colorScheme.onPrimary,
                                 strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                         }
                         Text(
-                            text = if (isHindi) "समीक्षा जमा करें" else "Submit Review",
+                            text = context.localizedString(R.string.review_dialog_submit, isHindi),
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp,
-                            color = Color.White
+                            color = colorScheme.onPrimary
                         )
                     }
                 }

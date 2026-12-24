@@ -2,21 +2,34 @@ package com.example.utils
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class UserSessionViewModel(application: Application) : AndroidViewModel(application) {
     private val userSession = UserSession(application)
 
-    private val _avatarId = MutableStateFlow(userSession.getAvatarId())
+    private val _avatarId = MutableStateFlow(globalAvatarIdFlow.value)
     val avatarId: StateFlow<String> = _avatarId.asStateFlow()
 
-    private val _userName = MutableStateFlow(userSession.getUserName())
+    private val _userName = MutableStateFlow("Devotee")
     val userName: StateFlow<String> = _userName.asStateFlow()
 
-    private val _isLoggedIn = MutableStateFlow(userSession.isLoggedIn())
+    private val _isLoggedIn = MutableStateFlow(false)
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                userSession.warmUpSessionCache()
+            }
+            refreshSession()
+        }
+    }
 
     fun updateAvatarId(newAvatarId: String) {
         userSession.setAvatarId(newAvatarId)

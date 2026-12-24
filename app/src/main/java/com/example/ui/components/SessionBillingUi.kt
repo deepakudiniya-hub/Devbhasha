@@ -22,7 +22,23 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
-import com.example.ui.theme.*
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.R
+import com.example.viewmodel.ConsultationViewModel
+import com.example.utils.localizedString
+import com.example.ui.theme.online
+
+private tailrec fun Context.findActivityOrNull(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivityOrNull()
+    else -> null
+}
 
 /**
  * Holds the state of one server-billed session. All timing comes from the
@@ -153,8 +169,16 @@ fun rememberSessionController(
     autoStart: Boolean = true,
     onExpired: () -> Unit = {}
 ): SessionController {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivityOrNull() }
+    val consultationViewModel: ConsultationViewModel? = (activity as? ViewModelStoreOwner)?.let { owner ->
+        viewModel(viewModelStoreOwner = owner)
+    }
     val scope = rememberCoroutineScope()
-    val controller = remember(type, providerId) { SessionController(type, providerId, scope) }
+    val controller = remember(type, providerId, consultationViewModel) {
+        consultationViewModel?.getOrCreateSessionController(type, providerId)
+            ?: SessionController(type, providerId, scope)
+    }
     val currentOnExpired by rememberUpdatedState(onExpired)
 
     LaunchedEffect(controller, autoStart) {
@@ -168,6 +192,7 @@ fun rememberSessionController(
             controller.remainingSeconds = left
             if (left <= 0L && controller.isActive) {
                 controller.end()
+                consultationViewModel?.removeSessionController(type, providerId)
                 currentOnExpired()
                 break
             }
@@ -187,13 +212,19 @@ fun rememberSessionController(
                         if (snapshot != null && snapshot.exists()) controller.applySnapshot(snapshot)
                     }
             }.onFailure {
-                android.util.Log.e("SessionBillingUi", "Failed to attach session listener for $id", it)
+                android.util.Log.e("SessionBillingUi", "Failed to attach session listener", it)
             }.getOrNull()
         }
         onDispose { listener?.remove() }
     }
     DisposableEffect(controller) {
-        onDispose { controller.end() }
+        onDispose {
+            val isConfigChange = context.findActivityOrNull()?.isChangingConfigurations == true
+            if (!isConfigChange) {
+                controller.end()
+                consultationViewModel?.removeSessionController(type, providerId)
+            }
+        }
     }
     return controller
 }
@@ -214,9 +245,12 @@ fun SessionStatusBar(
     controller: SessionController,
     isHindi: Boolean,
     darkBackground: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAddBalance: (() -> Unit)? = null
 ) {
-    val fg = if (darkBackground) Color.White else MaterialTheme.colorScheme.onSurface
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val fg = if (darkBackground) Color.White else cs.onSurface
     val startError = controller.error
     val session = controller.session
     val isPerMinute = controller.type != SessionType.SESSION_30
@@ -224,8 +258,9 @@ fun SessionStatusBar(
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         when {
             controller.isStarting -> Text(
-                text = if (isHindi) "सत्र शुरू हो रहा है…" else "Starting session…",
-                color = fg, fontSize = 12.sp
+                text = context.localizedString(R.string.billing_starting, isHindi),
+                style = MaterialTheme.typography.labelMedium,
+                color = fg
             )
             startError != null && session == null -> Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -234,7 +269,9 @@ fun SessionStatusBar(
             ) {
                 Text(
                     text = sessionErrorText(startError, isHindi),
-                    color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.error,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 TextButton(
@@ -243,9 +280,9 @@ fun SessionStatusBar(
                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                 ) {
                     Text(
-                        text = if (isHindi) "पुनः प्रयास" else "Retry",
-                        color = SaffronPrimary,
-                        fontSize = 12.sp,
+                        text = context.localizedString(R.string.billing_retry, isHindi),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -256,21 +293,21 @@ fun SessionStatusBar(
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = SaffronContainer,
-                    border = BorderStroke(1.dp, SaffronPrimary.copy(alpha = 0.28f))
+                    color = cs.primaryContainer,
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.28f))
                 ) {
                     Text(
-                        text = if (isHindi) "होल्ड पर • कनेक्ट न होने पर ₹0" else "On Hold • ₹0 if unconnected",
-                        color = SaffronDeep,
-                        fontSize = 11.5.sp,
+                        text = context.localizedString(R.string.billing_on_hold_badge, isHindi),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onPrimaryContainer,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                     )
                 }
                 Text(
-                    text = if (isHindi) "साधक की स्वीकृति का इंतज़ार • कनेक्ट न होने पर ₹0 शुल्क" else "Waiting for Sadhak to accept • On Hold • ₹0 if unconnected",
-                    color = fg,
-                    fontSize = 11.5.sp
+                    text = context.localizedString(R.string.billing_waiting_accept, isHindi),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = fg
                 )
             }
             session != null -> {
@@ -288,12 +325,12 @@ fun SessionStatusBar(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = SaffronContainer
+                            color = cs.primaryContainer
                         ) {
                             Text(
-                                text = (if (isHindi) "समय: " else "Time: ") + runningTime,
-                                color = SaffronDeep,
-                                fontSize = 12.sp,
+                                text = context.localizedString(R.string.billing_time_prefix, isHindi) + runningTime,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onPrimaryContainer,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
@@ -301,12 +338,12 @@ fun SessionStatusBar(
                         if (session.pricePerMinPaise > 0L) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = SaffronPrimary
+                                color = cs.primary
                             ) {
                                 Text(
-                                    text = (if (isHindi) "खर्च: ₹" else "Spent: ₹") + spentRupees,
-                                    color = Color.White,
-                                    fontSize = 12.sp,
+                                    text = context.localizedString(R.string.billing_spent_prefix, isHindi) + spentRupees,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onPrimary,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
@@ -315,12 +352,12 @@ fun SessionStatusBar(
                         if (session.isFreeTrial && minutesBilled <= 5L) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.online
+                                color = cs.online
                             ) {
                                 Text(
                                     text = if (isHindi) PriceLabels.FREE_TRIAL_BADGE else PriceLabels.FREE_TRIAL_BADGE_EN,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
-                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
@@ -333,41 +370,61 @@ fun SessionStatusBar(
                         Spacer(Modifier.height(6.dp))
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                            color = cs.errorContainer,
+                            border = BorderStroke(1.dp, cs.error)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.WarningAmber,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
+                                    tint = cs.error,
                                     modifier = Modifier.size(14.dp)
                                 )
-                                Spacer(Modifier.width(5.dp))
                                 Text(
-                                    text = if (isHindi) "केवल 1 मिनट का बैलेंस शेष है" else "Low balance: only 1 min left",
-                                    color = MaterialTheme.colorScheme.error,
-                                    fontSize = 11.5.sp,
+                                    text = context.localizedString(R.string.billing_low_balance_warn, isHindi),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onErrorContainer,
                                     fontWeight = FontWeight.Bold
                                 )
+                                if (onAddBalance != null) {
+                                    TextButton(
+                                        onClick = onAddBalance,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier
+                                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("low_balance_add_money_button")
+                                    ) {
+                                        Text(
+                                            text = context.localizedString(R.string.billing_add_money, isHindi),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = cs.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = (if (isHindi) "शेष समय " else "Time left ") + formatMmSs(controller.remainingSeconds),
-                            color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                            text = context.localizedString(R.string.billing_time_left_prefix, isHindi) + formatMmSs(controller.remainingSeconds),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = fg,
+                            fontWeight = FontWeight.SemiBold
                         )
                         if (session.isFreeTrial) {
                             Spacer(Modifier.width(8.dp))
-                            Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.online) {
+                            Surface(shape = RoundedCornerShape(999.dp), color = cs.online) {
                                 Text(
                                     text = if (isHindi) PriceLabels.FREE_TRIAL_BADGE else PriceLabels.FREE_TRIAL_BADGE_EN,
-                                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }

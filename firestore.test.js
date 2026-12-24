@@ -153,7 +153,7 @@ test("questions: allow participant read/create, deny unauthorized updates", asyn
 });
 
 // 10. active_calls
-test("active_calls: allow participant read/create, deny unauthorized update", async () => {
+test("active_calls: allow participant read, deny client create and unauthorized read", async () => {
   const u1 = testEnv.authenticatedContext("user1").firestore();
   const u2 = testEnv.authenticatedContext("user2").firestore();
 
@@ -529,4 +529,61 @@ test("P0 allowlists: history/requests/tickets enforce keys, status, and owner me
   await assertFails(u2.collection("support_tickets").doc("t1").collection("messages").doc("m1").get());
   await assertFails(u1.collection("support_tickets").doc("t1").collection("messages").doc("m2").set({ text: "Spoof" }));
   await assertSucceeds(admin.collection("support_tickets").doc("t1").collection("messages").doc("m2").set({ text: "Official reply" }));
+});
+
+// 33. Part 3 regression: suspension, hidden/public reviews, timestamps, blocks, and storage rules
+test("Part 3: deny suspended user writes, deny hidden review reads, enforce timestamps and blocks", async () => {
+  const { createRequire } = require("node:module");
+  const { serverTimestamp } = createRequire(require.resolve("@firebase/rules-unit-testing"))("firebase/firestore");
+  const suspended = testEnv.authenticatedContext("susp1").firestore();
+  const owner = testEnv.authenticatedContext("owner1").firestore();
+  const blocked = testEnv.authenticatedContext("blocked1").firestore();
+  const other = testEnv.authenticatedContext("other1").firestore();
+  const admin = testEnv.authenticatedContext("admin1", { admin: true, role: "admin" }).firestore();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc("susp1").set({ suspended: true });
+    await db.collection("reviews").doc("r_hidden").set({ seekerId: "other1", providerId: "sadhak1", hidden: true, rating: 1 });
+    await db.collection("public_reviews").doc("r_hidden").set({ providerId: "sadhak1", hidden: true, rating: 1 });
+    await db.collection("public_reviews").doc("r_pub").set({ providerId: "sadhak1", hidden: false, rating: 5 });
+    await db.collection("public_dreams").doc("d1").set({ userId: "owner1", dreamText: "River", createdAt: new Date(), timestamp: new Date() });
+    await db.collection("users").doc("owner1").collection("blocked").doc("blocked1").set({ blockedAt: new Date() });
+  });
+
+  // Suspended user denied writes
+  await assertFails(suspended.collection("public_dreams").add({
+    userId: "susp1", dreamText: "Test", createdAt: serverTimestamp(), timestamp: serverTimestamp()
+  }));
+
+  // Hidden reviews denied to non-admins; public reviews allowed only when not hidden
+  await assertFails(other.collection("reviews").doc("r_hidden").get());
+  await assertSucceeds(admin.collection("reviews").doc("r_hidden").get());
+  await assertFails(other.collection("public_reviews").doc("r_hidden").get());
+  await assertSucceeds(other.collection("public_reviews").doc("r_pub").get());
+
+  // Forged timestamp on dream create denied
+  await assertFails(owner.collection("public_dreams").add({
+    userId: "owner1", dreamText: "Bad time", createdAt: serverTimestamp(), timestamp: new Date(Date.now() - 3600000)
+  }));
+
+  // Blocked user cannot comment on dream owner's dream
+  await assertFails(blocked.collection("public_dreams").doc("d1").collection("comments").add({
+    userId: "blocked1", text: "Hello", timestamp: serverTimestamp()
+  }));
+
+  // Non-blocked user can comment with serverTimestamp
+  await assertSucceeds(other.collection("public_dreams").doc("d1").collection("comments").add({
+    userId: "other1", text: "Shubh", timestamp: serverTimestamp()
+  }));
+});
+
+test("Part 3: storage.rules enforces 5 MB cap, image/PDF contentType, and fixed filenames", async () => {
+  const storageRules = fs.readFileSync("storage.rules", "utf8");
+  const assert = require("node:assert/strict");
+  assert.match(storageRules, /isImage\(5\)/);
+  assert.match(storageRules, /isImageOrPdf\(5\)/);
+  assert.doesNotMatch(storageRules, /match \/sadhaks\/\{uid\}\/verification\/\{allPaths=\*\*\}/);
+  assert.match(storageRules, /kyc_front\.jpg/);
+  assert.match(storageRules, /profile\.jpg/);
 });

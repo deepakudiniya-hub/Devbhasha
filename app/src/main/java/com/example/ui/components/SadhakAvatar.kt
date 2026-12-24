@@ -4,7 +4,6 @@ import android.util.Base64
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -31,17 +30,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.example.ui.models.SadhakItem
-import com.example.ui.theme.AppFontFamily
-import com.example.ui.theme.OnlineGreen
-import com.example.ui.theme.SaffronDark
-import com.example.ui.theme.SaffronPrimary
-import com.example.ui.theme.SaffronSoft
-import com.example.ui.theme.SaffronSurface
-import com.example.ui.theme.SecondaryContainerLight
+import com.example.ui.theme.online
 import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.ConcurrentHashMap
@@ -53,7 +45,7 @@ private object SadhakPhotoUrlCache {
 /**
  * Renders the Sadhak's real uploaded profile picture (supporting HTTPS URLs,
  * Firebase Storage gs:// URIs or storage paths like `providers/{uid}/public/...`,
- * and Base64 data URIs), framed with a dual-ring Vedic border, inner gallery mat,
+ * and Base64 data URIs), framed with a dual-ring border, inner gallery mat,
  * shimmer loading state, and live online indicator badge.
  */
 @Composable
@@ -62,18 +54,19 @@ fun SadhakAvatar(
     isHindi: Boolean,
     size: Dp,
     modifier: Modifier = Modifier,
-    borderColor: Color? = SecondaryContainerLight,
+    borderColor: Color? = MaterialTheme.colorScheme.secondaryContainer,
     borderWidth: Dp = 2.dp,
-    backgroundColor: Color = SaffronSurface,
+    backgroundColor: Color = MaterialTheme.colorScheme.primaryContainer,
     backgroundBrush: Brush? = null,
-    initialTextColor: Color = SaffronDark,
-    initialFontSize: TextUnit = 18.sp,
+    initialTextColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    initialFontSize: TextUnit = MaterialTheme.typography.titleMedium.fontSize,
     showOnlineBadge: Boolean = false,
     onlineBadgeSize: Dp = 14.dp,
-    onlineBadgeColor: Color = OnlineGreen,
+    onlineBadgeColor: Color = MaterialTheme.colorScheme.online,
     onlineBadgeBorderWidth: Dp = 2.dp
 ) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val rawPhoto = sadhak.photoUrl.trim()
 
     val isInsecureHttp = rawPhoto.startsWith("http://", ignoreCase = true)
@@ -149,7 +142,6 @@ fun SadhakAvatar(
         ) {
             Text(
                 text = initialText,
-                fontFamily = AppFontFamily,
                 fontSize = initialFontSize,
                 fontWeight = FontWeight.Bold,
                 color = initialTextColor
@@ -162,12 +154,11 @@ fun SadhakAvatar(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                .background(cs.surfaceContainerHigh),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = initialText,
-                fontFamily = AppFontFamily,
                 fontSize = initialFontSize,
                 fontWeight = FontWeight.Bold,
                 color = initialTextColor.copy(alpha = 0.55f)
@@ -175,14 +166,16 @@ fun SadhakAvatar(
         }
     }
 
-    val ringBrush = remember(borderColor, sadhak.isOnline) {
+    val primaryColor = cs.primary
+    val softRingColor = cs.primaryContainer
+    val ringBrush = remember(borderColor, sadhak.isOnline, primaryColor, softRingColor) {
         when {
             borderColor == null -> null
             sadhak.isOnline -> Brush.linearGradient(
                 colors = listOf(
-                    SaffronSoft,
+                    softRingColor,
                     borderColor,
-                    SaffronPrimary.copy(alpha = 0.85f)
+                    primaryColor.copy(alpha = 0.85f)
                 )
             )
             else -> Brush.linearGradient(
@@ -199,7 +192,7 @@ fun SadhakAvatar(
     Box(modifier = modifier.size(size)) {
         Surface(
             shape = CircleShape,
-            color = Color.White,
+            color = cs.surface,
             border = if (ringBrush != null && borderWidth > 0.dp) {
                 BorderStroke(borderWidth, ringBrush)
             } else if (borderColor != null && borderWidth > 0.dp) {
@@ -244,7 +237,7 @@ fun SadhakAvatar(
                     .align(Alignment.BottomEnd)
                     .shadow(1.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(Color.White)
+                    .background(cs.surface)
                     .padding(onlineBadgeBorderWidth)
                     .clip(CircleShape)
                     .background(onlineBadgeColor)

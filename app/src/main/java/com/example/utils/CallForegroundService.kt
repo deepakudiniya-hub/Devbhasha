@@ -20,6 +20,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * Foreground service keeping the microphone and Agora RTC voice stream alive
@@ -29,6 +31,8 @@ class CallForegroundService : Service() {
 
     @Volatile
     private var activeSessionId: String? = null
+    private val serviceScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private var heartbeatJob: kotlinx.coroutines.Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -39,8 +43,38 @@ class CallForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            stopHeartbeat()
             activeSessionId = null
             stopForegroundCompat()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val sadhakName = intent?.getStringExtra(EXTRA_SADHAK_NAME)?.takeIf { it.isNotBlank() } ?: "Sadhak"
+        val isHindi = intent?.getBooleanExtra(EXTRA_IS_HINDI, false) ?: false
+        val notification = buildNotification(sadhakName, isHindi)
+
+        // Promote to foreground immediately before any early-return stopSelf() so Android never throws
+        // ForegroundServiceDidNotStartInTimeException when started via startForegroundService().
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        } else {
+            0
+        }
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Microphone FGS denied by OS security policy: ${e.message}")
+            CrashlyticsUtils.logNonFatal(e)
+            stopSelf()
+            return START_NOT_STICKY
+        } catch (e: Exception) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+                Log.w(TAG, "Microphone FGS start not allowed from background: ${e.message}")
+            } else {
+                Log.e(TAG, "Unable to promote CallForegroundService to foreground: ${e.message}", e)
+            }
+            CrashlyticsUtils.logNonFatal(e)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -50,6 +84,7 @@ class CallForegroundService : Service() {
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
         if (!hasMicPermission) {
+            stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -58,6 +93,7 @@ class CallForegroundService : Service() {
         val resolvedSessionId = incomingSessionId ?: activeSessionId
         if (resolvedSessionId.isNullOrBlank()) {
             Log.w(TAG, "Ignoring microphone foreground service start without active sessionId")
+            stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -65,40 +101,32 @@ class CallForegroundService : Service() {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isEligibleForForegroundStart()) {
             Log.w(TAG, "App not in foreground-eligible state for microphone FGS; stopping cleanly")
+            stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
         }
 
-        val sadhakName = intent?.getStringExtra(EXTRA_SADHAK_NAME)?.takeIf { it.isNotBlank() } ?: "Sadhak"
-        val isHindi = intent?.getBooleanExtra(EXTRA_IS_HINDI, false) ?: false
-        val notification = buildNotification(sadhakName, isHindi)
+        startHeartbeat(resolvedSessionId)
+        return START_NOT_STICKY
+    }
 
-        return try {
-            val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            } else {
-                0
+    private fun startHeartbeat(sessionId: String) {
+        heartbeatJob?.cancel()
+        heartbeatJob = serviceScope.launch {
+            while (kotlinx.coroutines.currentCoroutineContext().isActive && activeSessionId == sessionId) {
+                SessionBilling.sendHeartbeat(sessionId)
+                kotlinx.coroutines.delay(15_000L)
             }
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
-            START_NOT_STICKY
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Microphone FGS denied by OS security policy: ${e.message}")
-            CrashlyticsUtils.logNonFatal(e)
-            stopSelf()
-            START_NOT_STICKY
-        } catch (e: Exception) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
-                Log.w(TAG, "Microphone FGS start not allowed from background: ${e.message}")
-            } else {
-                Log.e(TAG, "Unable to promote CallForegroundService to foreground: ${e.message}", e)
-            }
-            CrashlyticsUtils.logNonFatal(e)
-            stopSelf()
-            START_NOT_STICKY
         }
     }
 
+    private fun stopHeartbeat() {
+        heartbeatJob?.cancel()
+        heartbeatJob = null
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
+        stopHeartbeat()
         val sessionIdToEnd = activeSessionId
         activeSessionId = null
         try {
@@ -115,6 +143,7 @@ class CallForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        stopHeartbeat()
         activeSessionId = null
         stopForegroundCompat()
         super.onDestroy()

@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -59,16 +60,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.ui.theme.CardSurface
-import com.example.ui.theme.DeepSaffron
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.IvoryBg
+import com.example.R
 import com.example.ui.theme.LocalDarkTheme
-import com.example.ui.theme.ManropeHindFontFamily
-import com.example.ui.theme.MutedInk
-import com.example.ui.theme.PrimaryInk
-import com.example.ui.theme.StatusOnlineDot
+import com.example.ui.theme.online
+import com.example.utils.localizedString
 
 private data class DockTabSpec(
     val id: String,
@@ -80,7 +75,7 @@ private data class DockTabSpec(
 
 /**
  * 5-tab Floating Bottom Navigation Bar:
- * 1. Home  2. Sadhak  3. Poocha (elevated center #C2410C circular button)  4. Dreams  5. Upay
+ * 1. Home  2. Sadhak  3. Poocha (elevated center circular medallion)  4. Dreams  5. Upay
  * Includes a subtle bottom background scrim and navigationBarsPadding() so scrolling content
  * never collides with gesture bars or the floating dock.
  */
@@ -94,52 +89,52 @@ fun BentoEditorialDock(
     language: String = if (isHindi) "hi" else "en",
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val isHi = language == "hi" || isHindi
     val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
 
-    val baseBg = if (isDark) colorScheme.background else IvoryBg
-    val dockBg = if (isDark) {
-        colorScheme.surfaceContainerLow.copy(alpha = 0.98f)
-    } else {
-        CardSurface.copy(alpha = 0.98f)
-    }
-    val dockBorder = if (isDark) colorScheme.outlineVariant else HairlineBorder
-    val primaryColor = if (isDark) colorScheme.primary else DeepSaffron
-    val onPrimaryColor = if (isDark) colorScheme.onPrimary else Color.White
-    val inactiveColor = if (isDark) colorScheme.onSurfaceVariant else MutedInk
-    val centerLabelColor = if (isDark) colorScheme.onSurface else PrimaryInk
+    val baseBg = colorScheme.background
+    val dockBg = colorScheme.surfaceContainerLow.copy(alpha = 0.97f)
+    val dockBorder = colorScheme.outlineVariant
+    val activePillBg = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.85f)
+    val primaryColor = colorScheme.primary
+    val primaryDeep = colorScheme.secondary
+    val onPrimaryColor = colorScheme.onPrimary
+    val inactiveColor = colorScheme.onSurfaceVariant
+    val centerLabelColor = colorScheme.onSurface
+    val onlineDotColor = colorScheme.online
 
     val tabs = remember(isHi) {
         listOf(
             DockTabSpec(
                 id = "today",
-                label = if (isHi) "होम" else "Home",
+                label = context.localizedString(R.string.dock_home, isHi),
                 activeIcon = Icons.Filled.Home,
                 inactiveIcon = Icons.Outlined.Home
             ),
             DockTabSpec(
                 id = "sadhak",
-                label = if (isHi) "साधक" else "Sadhak",
+                label = context.localizedString(R.string.dock_sadhak, isHi),
                 activeIcon = Icons.Filled.SelfImprovement,
                 inactiveIcon = Icons.Outlined.SelfImprovement
             ),
             DockTabSpec(
                 id = "poocha",
-                label = if (isHi) "पूछा" else "Poocha",
+                label = context.localizedString(R.string.dock_poocha, isHi),
                 activeIcon = Icons.Outlined.LocalFireDepartment,
                 inactiveIcon = Icons.Outlined.LocalFireDepartment,
                 isCenterAction = true
             ),
             DockTabSpec(
                 id = "dreams",
-                label = if (isHi) "स्वप्न" else "Dreams",
+                label = context.localizedString(R.string.dock_dreams, isHi),
                 activeIcon = Icons.Filled.Bedtime,
                 inactiveIcon = Icons.Outlined.Bedtime
             ),
             DockTabSpec(
                 id = "remedy",
-                label = if (isHi) "उपाय" else "Upay",
+                label = context.localizedString(R.string.dock_remedy, isHi),
                 activeIcon = Icons.Filled.Spa,
                 inactiveIcon = Icons.Outlined.Spa
             )
@@ -153,7 +148,7 @@ fun BentoEditorialDock(
                 Brush.verticalGradient(
                     colors = listOf(
                         baseBg.copy(alpha = 0f),
-                        baseBg.copy(alpha = 0.88f),
+                        baseBg.copy(alpha = 0.85f),
                         baseBg
                     )
                 )
@@ -165,31 +160,30 @@ fun BentoEditorialDock(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 440.dp),
+                .widthIn(max = 460.dp),
             contentAlignment = Alignment.BottomCenter
         ) {
-            // Floating rounded bar container
+            // Floating sanctuary pill dock container
             Surface(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(30.dp),
                 color = dockBg,
                 border = BorderStroke(1.dp, dockBorder),
-                shadowElevation = 10.dp,
-                tonalElevation = 0.dp,
+                shadowElevation = if (isDark) 12.dp else 10.dp,
+                tonalElevation = 2.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(66.dp)
+                    .heightIn(min = 68.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     tabs.forEach { tab ->
                         if (tab.isCenterAction) {
-                            // Reserve balanced center slot; elevated button renders cleanly above
-                            Spacer(modifier = Modifier.weight(1.1f))
+                            Spacer(modifier = Modifier.weight(1.12f))
                         } else {
                             val isSelected = currentTab == tab.id
                             val interactionSource = remember { MutableInteractionSource() }
@@ -204,8 +198,13 @@ fun BentoEditorialDock(
                             )
                             val fgColor by animateColorAsState(
                                 targetValue = if (isSelected) primaryColor else inactiveColor,
-                                animationSpec = tween(durationMillis = 180),
+                                animationSpec = tween(durationMillis = 200),
                                 label = "dock_fg_${tab.id}"
+                            )
+                            val pillColor by animateColorAsState(
+                                targetValue = if (isSelected) activePillBg else Color.Transparent,
+                                animationSpec = tween(durationMillis = 220),
+                                label = "dock_pill_${tab.id}"
                             )
                             val showLiveDot = tab.id == "sadhak" && onlineSadhakCount > 0
 
@@ -217,8 +216,8 @@ fun BentoEditorialDock(
                                         scaleY = pressScale
                                     }
                                     .minimumInteractiveComponentSize()
-                                    .heightIn(min = 52.dp)
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .heightIn(min = 54.dp)
+                                    .clip(RoundedCornerShape(20.dp))
                                     .clickable(
                                         interactionSource = interactionSource,
                                         indication = null,
@@ -228,43 +227,55 @@ fun BentoEditorialDock(
                                     .semantics {
                                         selected = isSelected
                                         contentDescription = if (showLiveDot) {
-                                            "${tab.label}, $onlineSadhakCount online"
+                                            context.localizedString(
+                                                R.string.dock_online_cd,
+                                                isHi,
+                                                tab.label,
+                                                onlineSadhakCount
+                                            )
                                         } else {
                                             tab.label
                                         }
                                     }
-                                    .padding(vertical = 6.dp)
+                                    .padding(vertical = 4.dp)
                                     .testTag("nav_tab_${tab.id}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                Box {
-                                    Icon(
-                                        imageVector = if (isSelected) tab.activeIcon else tab.inactiveIcon,
-                                        contentDescription = null,
-                                        tint = fgColor,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    if (showLiveDot) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .offset(x = 3.dp, y = (-2).dp)
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(dockBg)
-                                                .padding(1.dp)
-                                                .clip(CircleShape)
-                                                .background(StatusOnlineDot)
-                                                .testTag("nav_tab_sadhak_unread_dot")
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(pillColor)
+                                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                                ) {
+                                    Box {
+                                        Icon(
+                                            imageVector = if (isSelected) tab.activeIcon else tab.inactiveIcon,
+                                            contentDescription = null,
+                                            tint = fgColor,
+                                            modifier = Modifier.size(21.dp)
                                         )
+                                        if (showLiveDot) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .offset(x = 4.dp, y = (-2).dp)
+                                                    .size(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(dockBg)
+                                                    .padding(1.5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(onlineDotColor)
+                                                    .testTag("nav_tab_sadhak_unread_dot")
+                                            )
+                                        }
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(3.dp))
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = tab.label,
-                                    fontFamily = ManropeHindFontFamily,
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     color = fgColor,
                                     maxLines = 1,
@@ -277,7 +288,7 @@ fun BentoEditorialDock(
                 }
             }
 
-            // Elevated center Poocha action button rising above the floating bar
+            // Elevated center Poocha sacred medallion rising above the floating dock
             val centerTab = tabs.first { it.isCenterAction }
             val centerInteraction = remember { MutableInteractionSource() }
             val centerPressed by centerInteraction.collectIsPressedAsState()
@@ -310,27 +321,42 @@ fun BentoEditorialDock(
                     }
                     .testTag("nav_tab_poocha")
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = primaryColor,
-                    border = BorderStroke(3.dp, dockBg),
-                    shadowElevation = 8.dp,
-                    modifier = Modifier.size(56.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = centerTab.activeIcon,
-                            contentDescription = null,
-                            tint = onPrimaryColor,
-                            modifier = Modifier.size(26.dp)
-                        )
+                // Soft outer halo ring + gradient sacred medallion
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f))
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Transparent,
+                        border = BorderStroke(3.dp, dockBg),
+                        shadowElevation = 9.dp,
+                        modifier = Modifier.size(56.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.background(
+                                Brush.linearGradient(
+                                    colors = listOf(primaryColor, primaryDeep)
+                                )
+                            )
+                        ) {
+                            Icon(
+                                imageVector = centerTab.activeIcon,
+                                contentDescription = null,
+                                tint = onPrimaryColor,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(1.dp))
                 Text(
                     text = centerTab.label,
-                    fontFamily = ManropeHindFontFamily,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = primaryColor.takeIf { currentTab == "poocha" } ?: centerLabelColor,
                     maxLines = 1,

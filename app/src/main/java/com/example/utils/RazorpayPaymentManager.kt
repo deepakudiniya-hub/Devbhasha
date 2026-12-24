@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.widget.Toast
+import com.example.R
 import com.example.security.EncryptedSessionStorage
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
@@ -22,7 +23,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -114,6 +118,8 @@ object RazorpayPaymentManager {
 
     private val isPreloaded = AtomicBoolean(false)
     private val isCreatingOrder = AtomicBoolean(false)
+    private val _isCreatingOrderFlow = MutableStateFlow(false)
+    val isCreatingOrderFlow: StateFlow<Boolean> = _isCreatingOrderFlow.asStateFlow()
 
     private val _paymentEvents = MutableSharedFlow<PaymentResultEvent>(extraBufferCapacity = 5)
     val paymentEvents = _paymentEvents.asSharedFlow()
@@ -122,6 +128,7 @@ object RazorpayPaymentManager {
         retryJobs.values.forEach { it.cancel() }
         retryJobs.clear()
         isCreatingOrder.set(false)
+        _isCreatingOrderFlow.value = false
         pendingAmount = 0.0
         pendingExpectedBonus = 0.0
         pendingUserId = ""
@@ -425,7 +432,8 @@ object RazorpayPaymentManager {
         purpose: String = "wallet_recharge",
         dreamText: String = "",
         expectedBonusRupees: Double = 0.0,
-        preferredMethod: PreferredPaymentMethod = PreferredPaymentMethod.AUTO
+        preferredMethod: PreferredPaymentMethod = PreferredPaymentMethod.AUTO,
+        onCheckoutOpened: () -> Unit = {}
     ): Boolean {
         val hindi = isHindi(activity)
         val currentUser = FirebaseAuth.getInstance().currentUser
@@ -450,6 +458,7 @@ object RazorpayPaymentManager {
         if (!isCreatingOrder.compareAndSet(false, true)) {
             return false
         }
+        _isCreatingOrderFlow.value = true
 
         val resolvedPhone = sanitizePrefillValue(userPhone)
             ?: sanitizePrefillValue(currentUser.phoneNumber)
@@ -486,13 +495,14 @@ object RazorpayPaymentManager {
                 val appContext = activity.applicationContext
                 if (activity.isFinishing || activity.isDestroyed) {
                     isCreatingOrder.set(false)
+                    _isCreatingOrderFlow.value = false
                     Log.w(TAG, "Activity closed before Razorpay checkout could open for order $orderId")
                     return@onSuccess
                 }
                 activity.runOnUiThread {
                     try {
                         if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                        openCheckout(
+                        val opened = openCheckout(
                             activity = activity,
                             orderId = orderId,
                             keyId = keyId,
@@ -501,12 +511,17 @@ object RazorpayPaymentManager {
                             userEmail = resolvedEmail,
                             preferredMethod = preferredMethod
                         )
+                        if (opened) {
+                            onCheckoutOpened()
+                        }
                     } finally {
                         isCreatingOrder.set(false)
+                        _isCreatingOrderFlow.value = false
                     }
                 }
             }.onFailure { e ->
                 isCreatingOrder.set(false)
+                _isCreatingOrderFlow.value = false
                 Log.e(TAG, "Failed to create Razorpay order", e)
                 val appContext = activity.applicationContext
                 val friendlyMsg = friendlyOrderErrorMessage(e.localizedMessage, isHindi(appContext))
@@ -529,14 +544,15 @@ object RazorpayPaymentManager {
         userPhone: String,
         userEmail: String,
         preferredMethod: PreferredPaymentMethod
-    ) {
+    ): Boolean {
         if (activity.isFinishing || activity.isDestroyed) {
             Log.w(TAG, "Skipping Razorpay checkout open because activity is finishing or destroyed")
             clearPendingOrder(activity, orderId)
-            return
+            return false
         }
         val checkout = Checkout()
         checkout.setKeyID(keyId)
+        checkout.setImage(R.mipmap.ic_launcher)
         try {
             val options = JSONObject()
             options.put("name", "Devbhasha")
@@ -649,6 +665,7 @@ object RazorpayPaymentManager {
             options.put("retry", retryObj)
 
             checkout.open(activity, options)
+            return true
         } catch (e: Exception) {
             Log.e(TAG, "Error opening Razorpay checkout: ${e.message}", e)
             clearPendingOrder(activity, orderId)
@@ -657,6 +674,7 @@ object RazorpayPaymentManager {
                 friendlyGatewayOpenErrorMessage(isHindi(activity)),
                 Toast.LENGTH_LONG
             ).show()
+            return false
         }
     }
 
@@ -902,7 +920,7 @@ object RazorpayPaymentManager {
                     retryJobs.remove(orderId)?.cancel()
                     clearPendingOrder(appContext, orderId)
                     WalletRepository.rollbackOptimisticCredit(resolvedUserId, orderId)
-                    val msg = "Payment verification failed: ${e.localizedMessage}"
+                    val msg = friendlyVerificationFailureMessage(isHindi(appContext))
                     showToastOnMain(appContext, msg, Toast.LENGTH_LONG)
                     _paymentEvents.tryEmit(
                         PaymentResultEvent.Error(fallbackAmount, -3, msg)

@@ -1,5 +1,10 @@
 'use strict';
-const {eligibleProvider, settlement} = require('./session-policy');
+const crypto = require('crypto');
+const {eligibleProvider, settlementBreakdown} = require('./session-policy');
+function hashPhone(phone) {
+  const normalized = String(phone || '').replace(/\s+/g, '').trim();
+  return crypto.createHash('sha256').update(normalized).digest('hex');
+}
 // Dependency injection keeps transaction behavior testable without production credentials.
 module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E, config, id, uid, channel}) {
   const stamp = () => F.serverTimestamp();
@@ -7,16 +12,17 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
   const lock = u => db.doc(`sessionLocks/${u}`);
   const ledger = (u,s,k) => db.doc(`walletLedger/${u}_session_${s}_${k}`);
   const types = ['DREAM_CHAT','DREAM_CALL','CHAT_PER_MIN','CALL_PER_MIN','SESSION_30'];
+  const EIGHT_YEARS_MS = 8 * 365 * 86400000;
   async function start(request) {
     const seekerId = uid(request), d = request.data || {}, type = d.type;
     if (!types.includes(type)) throw new E('invalid-argument','Invalid session type.');
     const providerId = id(d.providerId,'providerId');
     if (providerId === seekerId) throw new E('invalid-argument','Cannot consult yourself.');
     const key = id(d.idempotencyKey,'idempotencyKey');
-    const sessionId = require('crypto').createHash('sha256').update(`${seekerId}:${key}`).digest('hex');
+    const sessionId = crypto.createHash('sha256').update(`${seekerId}:${key}`).digest('hex');
     const ref = db.doc(`sessions/${sessionId}`), userRef = db.doc(`users/${seekerId}`);
     const phone = request.auth.token.phone_number;
-    const trial = typeof phone === 'string' && phone && !phone.includes('/') ? db.doc(`freeTrialClaims/${phone}`) : null;
+    const trial = typeof phone === 'string' && phone.trim() ? db.doc(`freeTrialClaims/${hashPhone(phone)}`) : null;
     const c = await config();
     return db.runTransaction(async tx => {
       const [existing, user, provider, a, b, trialSnap] = await Promise.all([
@@ -33,7 +39,9 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       if (p.acceptedAgreementVersion !== (c.agreementVersion || '2.0')) throw new E('failed-precondition','Provider agreement is pending.');
       if (u.blocked || u.disabled || u.deletionPending || u.suspended || u.isSuspended || String(u.status || '').trim().toLowerCase() === 'suspended' || String(u.accountStatus || '').trim().toLowerCase() === 'suspended') throw new E('permission-denied','Account unavailable.');
       if (a.exists || b.exists) throw new E('failed-precondition','A participant already has a pending or active session.');
-      const balance = Number.isSafeInteger(u.walletBalance) ? u.walletBalance : 0;
+      const walletBal = Number.isSafeInteger(u.walletBalance) ? Math.max(0, u.walletBalance) : 0;
+      const bonusBal = Number.isSafeInteger(u.bonusBalance) ? Math.max(0, u.bonusBalance) : 0;
+      const balance = walletBal + bonusBal;
       const isFreeTrial = type === 'DREAM_CHAT' && !!trial && !trialSnap.exists;
       let amountPaise = 0, pricePerMinPaise = 0, durationMinutes = 5, reservedPaise = 0;
       if (type === 'SESSION_30') {
@@ -61,25 +69,34 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
         }
       }
       if (balance < reservedPaise) throw new E('failed-precondition', 'Insufficient balance.');
+      const bonusReservedPaise = Math.min(bonusBal, reservedPaise);
+      const paidReservedPaise = Math.max(0, reservedPaise - bonusReservedPaise);
       const now=Date.now(), acceptBy=T.fromMillis(now+120000);
       const questionText=typeof d.questionText==='string' ? d.questionText.trim().slice(0,4000) : '';
       const userName = String(u.userName || u.name || 'Devotee');
       const firstName = userName.trim().split(' ')[0].slice(0, 50) || 'Devotee';
       const s={sessionId,seekerId,providerId,sadhakId:providerId,participants:[seekerId,providerId],type,status:'pending',
-        isFreeTrial,amountPaise,pricePerMinPaise,reservedPaise,durationMinutes,sharePercent:Number.isInteger(c.sadhakSharePercent) && c.sadhakSharePercent>=0 && c.sadhakSharePercent<=100 ? c.sadhakSharePercent : 60,
-        createdAt:stamp(),acceptBy,endsAt:acceptBy,settleAfter:acceptBy,settled:false,
+        isFreeTrial,amountPaise,pricePerMinPaise,reservedPaise,bonusReservedPaise,paidReservedPaise,durationMinutes,sharePercent:Number.isInteger(c.sadhakSharePercent) && c.sadhakSharePercent>=0 && c.sadhakSharePercent<=100 ? c.sadhakSharePercent : 60,
+        createdAt:stamp(),lastHeartbeatAt:stamp(),acceptBy,endsAt:acceptBy,settleAfter:acceptBy,settled:false,
         providerAccepted:false,channel:channel(sessionId),chatId:sessionId,
         seekerName: firstName, providerName:String(p.name || p.displayName || 'Provider').slice(0,100), questionText,
         ...(questionText ? {initialMessageSent:true,seekerParticipated:true} : {})};
-      if (isFreeTrial) {s.trialClaimPath=trial.path;tx.create(trial,{uid:seekerId,sessionId,providerId,claimedAt:stamp()});}
+      if (isFreeTrial) {s.trialClaimPath=trial.path;tx.create(trial,{uidHash:crypto.createHash('sha256').update(seekerId).digest('hex'),sessionId,providerId,claimedAt:stamp()});}
       tx.set(ref,s);
       for (const participant of [seekerId,providerId]) tx.create(lock(participant),{sessionId,createdAt:stamp()});
       if (reservedPaise>0) {
-        tx.set(userRef,{walletBalance:F.increment(-reservedPaise),reservedBalance:F.increment(reservedPaise)},{merge:true});
-        tx.create(ledger(seekerId,sessionId,'hold'),{uid:seekerId,sessionId,amountPaise:-reservedPaise,type:'session_hold',purpose:'session_hold',ref:`session_${sessionId}_hold`,createdAt:stamp()});
+        const userPatch = {reservedBalance:F.increment(reservedPaise)};
+        if (paidReservedPaise > 0) userPatch.walletBalance = F.increment(-paidReservedPaise);
+        if (bonusReservedPaise > 0) {
+          userPatch.bonusBalance = F.increment(-bonusReservedPaise);
+          userPatch.bonusReservedBalance = F.increment(bonusReservedPaise);
+        }
+        tx.set(userRef,userPatch,{merge:true});
+        tx.create(ledger(seekerId,sessionId,'hold'),{uid:seekerId,sessionId,amountPaise:-reservedPaise,paidAmountPaise:-paidReservedPaise,bonusAmountPaise:-bonusReservedPaise,type:'session_hold',purpose:'session_hold',ref:`session_${sessionId}_hold`,createdAt:stamp()});
       }
       const chatDoc={sessionId,chatId:sessionId,seekerId,providerId,sadhakId:providerId,participants:s.participants,
         seekerName:s.seekerName,providerName:s.providerName,sadhakName:s.providerName,type,status:'pending',createdAt:stamp(),
+        expireAt:T.fromMillis(now+365*86400000),
         ...(questionText ? {lastMessage:questionText,lastMessageAt:stamp(),lastSenderId:seekerId,updatedAt:stamp(),initialMessageSent:true} : {})};
       tx.create(db.doc(`chats/${sessionId}`),chatDoc);
       if (questionText) {
@@ -113,12 +130,12 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       if (s.status!=='pending' || ms(s.acceptBy)<=Date.now()) throw new E('failed-precondition','Session is no longer awaiting acceptance.');
       if(['DREAM_CALL','CALL_PER_MIN','SESSION_30'].includes(s.type)) {
         const graceUntil=T.fromMillis(Date.now()+120000);
-        tx.update(ref,{status:'accepted',providerAccepted:true,acceptedAt:stamp(),endsAt:graceUntil,settleAfter:graceUntil});
+        tx.update(ref,{status:'accepted',providerAccepted:true,acceptedAt:stamp(),lastHeartbeatAt:stamp(),endsAt:graceUntil,settleAfter:graceUntil});
         tx.set(db.doc(`chats/${sessionId}`),{status:'active',updatedAt:stamp()},{merge:true});
         return {...response(s),status:'accepted',endsAt:ms(graceUntil)};
       }
       const nowMs=Date.now(), endsAt=T.fromMillis(nowMs+s.durationMinutes*60000), warnAt=T.fromMillis(nowMs+Math.max(0,(s.durationMinutes-1))*60000);
-      tx.update(ref,{status:'active',providerAccepted:true,acceptedAt:stamp(),startedAt:stamp(),endsAt,warnAt,settleAfter:endsAt});
+      tx.update(ref,{status:'active',providerAccepted:true,acceptedAt:stamp(),startedAt:stamp(),lastHeartbeatAt:stamp(),endsAt,warnAt,settleAfter:endsAt});
       tx.set(db.doc(`chats/${sessionId}`),{status:'active',updatedAt:stamp()},{merge:true});
       return {...response(s),status:'active',endsAt:ms(endsAt),warnAt:ms(warnAt)};
     });
@@ -144,7 +161,25 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       return {success:true,sessionId,messageId:'initial'};
     });
   }
-  async function settle(sessionId,endedBy) {
+  async function heartbeat(request) {
+    const participant = uid(request);
+    const sessionId = id(request.data?.sessionId, 'sessionId');
+    const ref = db.doc(`sessions/${sessionId}`);
+    return db.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new E('not-found', 'Session not found.');
+      const s = snap.data();
+      if (!s || !Array.isArray(s.participants) || !s.participants.includes(participant)) {
+        throw new E('permission-denied', 'Not a participant.');
+      }
+      if (s.settled || !['accepted', 'active'].includes(s.status)) {
+        return { ok: false, status: s.status, settled: !!s.settled };
+      }
+      tx.update(ref, { lastHeartbeatAt: stamp() });
+      return { ok: true, sessionId };
+    });
+  }
+  async function settle(sessionId, endedBy, overrideEndMs) {
     const ref=db.doc(`sessions/${sessionId}`);
     return db.runTransaction(async tx=>{
       const snap=await tx.get(ref);
@@ -156,11 +191,19 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       const aRef=lock(s.seekerId),bRef=lock(s.providerId),pTx=db.doc(`providers/${s.providerId}/transactions/session_${sessionId}`);
       const [a,b,prior,question,call,claim]=await Promise.all([tx.get(aRef),tx.get(bRef),tx.get(pTx),tx.get(db.doc(`questions/${sessionId}`)),
         tx.get(db.doc(`active_calls/${sessionId}`)),s.trialClaimPath?tx.get(db.doc(s.trialClaimPath)):null]);
-      const r=settlement(s,Date.now());
-      if (s.reservedPaise>0) tx.set(db.doc(`users/${s.seekerId}`),{walletBalance:F.increment(r.refund),reservedBalance:F.increment(-s.reservedPaise)},{merge:true});
-      if(r.refund>0) tx.create(ledger(s.seekerId,sessionId,'release'),{uid:s.seekerId,sessionId,amountPaise:r.refund,type:'refund',purpose:'session_hold_release',ref:`session_${sessionId}_release`,createdAt:stamp()});
+      const r=settlementBreakdown(s,Date.now(),overrideEndMs);
+      if (s.reservedPaise>0) {
+        const userPatch = {reservedBalance:F.increment(-s.reservedPaise)};
+        if (r.paidRefund > 0) userPatch.walletBalance = F.increment(r.paidRefund);
+        if (r.bonusHeld > 0) {
+          userPatch.bonusReservedBalance = F.increment(-r.bonusHeld);
+          if (r.bonusRefund > 0) userPatch.bonusBalance = F.increment(r.bonusRefund);
+        }
+        tx.set(db.doc(`users/${s.seekerId}`),userPatch,{merge:true});
+      }
+      if(r.refund>0) tx.create(ledger(s.seekerId,sessionId,'release'),{uid:s.seekerId,sessionId,amountPaise:r.refund,paidAmountPaise:r.paidRefund,bonusAmountPaise:r.bonusRefund,type:'refund',purpose:'session_hold_release',ref:`session_${sessionId}_release`,createdAt:stamp()});
       if(!prior.exists && r.payout>0) {
-        tx.create(pTx,{id:pTx.id,type:'session_earning',sessionId,seekerId:s.seekerId,amountPaise:r.payout,grossPaise:r.payout?r.charged:0,status:'completed',timestamp:stamp()});
+        tx.create(pTx,{id:pTx.id,type:'session_earning',sessionId,seekerId:s.seekerId,amountPaise:r.payout,grossPaise:r.paidCharged,bonusExcludedPaise:r.bonusCharged,status:'completed',timestamp:stamp()});
         tx.set(db.doc(`providers/${s.providerId}/wallet/summary`),{balance:F.increment(r.payout),totalEarnings:F.increment(r.payout),updatedAt:stamp()},{merge:true});
       }
       if(a.get('sessionId')===sessionId)tx.delete(aRef);
@@ -170,10 +213,12 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       const sadhakShare = r.payout;
       const platformFee = r.charged - r.payout;
       const nowMs = Date.now();
-      const settledEndsAt = ms(s.endsAt) > nowMs ? T.fromMillis(nowMs) : s.endsAt;
+      const effectiveEnd = (Number.isFinite(overrideEndMs) && overrideEndMs > 0) ? Math.min(nowMs, overrideEndMs) : nowMs;
+      const settledEndsAt = ms(s.endsAt) > effectiveEnd ? T.fromMillis(effectiveEnd) : s.endsAt;
       tx.update(ref,{status,settled:true,settledAt:stamp(),endedAt:stamp(),endedBy:endedBy||'system',endsAt:settledEndsAt,
-        settleAfter:F.delete(),amountPaise:r.charged,refundedPaise:r.refund,sadhakPayoutPaise:sadhakShare,sadhakShare,platformSharePaise:platformFee,platformFee,
-        durationMinutes:r.minutes,expireAt:T.fromMillis(nowMs+365*86400000)});
+        settleAfter:F.delete(),amountPaise:r.charged,paidAmountPaise:r.paidCharged,bonusUsedPaise:r.bonusCharged,
+        refundedPaise:r.refund,sadhakPayoutPaise:sadhakShare,sadhakShare,platformSharePaise:platformFee,platformFee,
+        durationMinutes:r.minutes,expireAt:T.fromMillis(nowMs+EIGHT_YEARS_MS)});
       tx.set(db.doc(`chats/${sessionId}`),{status,expireAt:T.fromMillis(nowMs+365*86400000)},{merge:true});
       if(question.exists)tx.update(question.ref,{settled:true,settlementStatus:'paid_via_session',...(s.providerAccepted?{}:{status:'rejected',rejectReason:'no_show'})});
       if(call.exists)tx.update(call.ref,{status:'ENDED',endedAt:stamp()});
@@ -189,14 +234,19 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       if(!s || !Array.isArray(s.participants) || !s.participants.includes(participant))throw new E('permission-denied','Not a participant.');
       if(s.settled || !['pending','accepted','active'].includes(s.status) || ms(s.endsAt)<=Date.now())throw new E('failed-precondition','Session is closed.');
       const field=participant===s.providerId?'providerJoined':'seekerJoined';
-      const changes={[field]:true};
-      if(s.providerAccepted && (s.providerJoined || field==='providerJoined') && (s.seekerJoined || field==='seekerJoined') && !s.startedAt) {
-        const nowMs=Date.now(), endsAt=T.fromMillis(nowMs+s.durationMinutes*60000), warnAt=T.fromMillis(nowMs+Math.max(0,(s.durationMinutes-1))*60000);
-        Object.assign(changes,{status:'active',startedAt:stamp(),endsAt,warnAt,settleAfter:endsAt});
+      const changes={[field]:true,lastHeartbeatAt:stamp()};
+      const bothJoined=(s.providerJoined || field==='providerJoined') && (s.seekerJoined || field==='seekerJoined');
+      const nowMs=Date.now();
+      const acceptedAtMs=ms(s.acceptedAt);
+      const past30sCap=acceptedAtMs>0 && nowMs>=acceptedAtMs+30000;
+      if(s.providerAccepted && !s.startedAt && (bothJoined || past30sCap)) {
+        const effectiveStartMs=acceptedAtMs>0?Math.min(nowMs,acceptedAtMs+30000):nowMs;
+        const endsAt=T.fromMillis(effectiveStartMs+s.durationMinutes*60000), warnAt=T.fromMillis(effectiveStartMs+Math.max(0,(s.durationMinutes-1))*60000);
+        Object.assign(changes,{status:'active',startedAt:T.fromMillis(effectiveStartMs),endsAt,warnAt,settleAfter:endsAt});
         tx.set(db.doc(`chats/${sessionId}`),{status:'active',updatedAt:stamp()},{merge:true});
       }
       tx.update(ref,changes);return {success:true};
     });
   }
-  return {start,accept,sendInitialMessage,settle,confirm};
+  return {start,accept,sendInitialMessage,heartbeat,settle,confirm,hashPhone};
 };

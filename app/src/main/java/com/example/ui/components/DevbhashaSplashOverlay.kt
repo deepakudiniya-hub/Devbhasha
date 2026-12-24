@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,26 +39,14 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.LocalDarkTheme
-import com.example.ui.theme.LoraFontFamily
-import com.example.ui.theme.TiroDevanagariHindi
 import com.example.utils.UserSession
+import com.example.utils.localizedString
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.BreakIterator
 import java.util.Locale
-
-private val SplashBgLight = Color(0xFFFAF7F2)
-private val SplashBgDark = Color(0xFF141210)
-private val SplashEmblemBgLight = Color(0xFFFFFDF9)
-private val SplashEmblemBgDark = Color(0xFF1F1B17)
-private val SplashBorderLight = Color(0xFFE5DACB)
-private val SplashBorderDark = Color(0xFF332C24)
-private val SplashInkLight = Color(0xFF1C1917)
-private val SplashInkDark = Color(0xFFF5EFE6)
 
 /**
  * Minimal, GPU-composited launch splash overlay rendered over the active startup
@@ -73,9 +62,9 @@ fun DevbhashaSplashOverlay(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val isDark = LocalDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
     val isHindi = remember(context) { runCatching { UserSession(context).isHindi() }.getOrDefault(false) }
-    val wordmark = if (isHindi) "\u0926\u0947\u0935\u092D\u093E\u0937\u093E" else "Devbhasha"
+    val wordmark = context.localizedString(R.string.splash_wordmark, isHindi)
     val latestOnFinished = rememberUpdatedState(onFinished)
 
     val clusters = remember(wordmark, isHindi) {
@@ -99,12 +88,12 @@ fun DevbhashaSplashOverlay(
         }
     }
 
-    val backgroundColor = if (isDark) SplashBgDark else SplashBgLight
-    val emblemContainerColor = if (isDark) SplashEmblemBgDark else SplashEmblemBgLight
-    val borderColor = if (isDark) SplashBorderDark else SplashBorderLight
-    val inkColor = if (isDark) SplashInkDark else SplashInkLight
+    val backgroundColor = colorScheme.background
+    val emblemContainerColor = colorScheme.surfaceContainerLowest
+    val borderColor = colorScheme.outlineVariant
+    val inkColor = colorScheme.onBackground
 
-    val logoScale = remember { Animatable(0.88f) }
+    val logoScale = remember { Animatable(0.92f) }
     val logoAlpha = remember { Animatable(0f) }
     val revealProgress = remember { Animatable(0f) }
     val exitScale = remember { Animatable(1f) }
@@ -113,25 +102,25 @@ fun DevbhashaSplashOverlay(
     LaunchedEffect(startAnimation) {
         if (!startAnimation) return@LaunchedEffect
 
-        val revealDurationMs = (clusters.size * 65).coerceIn(320, 640)
+        val revealDurationMs = 240
         val totalTarget = clusters.size + 0.8f
 
-        // Phase 1 (0-320ms) and Phase 2 (180-820ms) run in parallel.
+        // Phase 1 & 2 (0-280ms) run in parallel.
         coroutineScope {
             launch {
                 logoScale.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
                 )
             }
             launch {
                 logoAlpha.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
                 )
             }
             launch {
-                delay(180L)
+                delay(40L)
                 revealProgress.animateTo(
                     targetValue = totalTarget,
                     animationSpec = tween(durationMillis = revealDurationMs, easing = LinearEasing)
@@ -139,21 +128,21 @@ fun DevbhashaSplashOverlay(
             }
         }
 
-        // Phase 3: Calm hold (~230ms) with emblem and full wordmark visible.
-        delay(230L)
+        // Phase 3: Brief hold (40ms).
+        delay(40L)
 
-        // Phase 4: Gentle scale-up and overlay fade-out (300ms).
+        // Phase 4: Gentle scale-up and fade-out (160ms). Total <= 480ms.
         coroutineScope {
             launch {
                 exitScale.animateTo(
-                    targetValue = 1.08f,
-                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    targetValue = 1.04f,
+                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
                 )
             }
             launch {
                 overlayAlpha.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
                 )
             }
         }
@@ -181,7 +170,7 @@ fun DevbhashaSplashOverlay(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = {}
+                onClick = { latestOnFinished.value() }
             )
             .testTag("devbhasha_splash_overlay"),
         contentAlignment = Alignment.Center
@@ -220,10 +209,9 @@ fun DevbhashaSplashOverlay(
 
             Text(
                 text = annotatedWordmark,
-                fontFamily = if (isHindi) TiroDevanagariHindi else LoraFontFamily,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = if (isHindi) 0.sp else 0.5.sp,
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
                 maxLines = 1,
                 modifier = Modifier.clearAndSetSemantics {
                     contentDescription = wordmark

@@ -47,11 +47,12 @@ credentials = "1.5.0"
 googleid = "1.1.1"
 razorpay = "1.6.38"
 kotlinxSerializationJson = "1.8.0"
-facebookLogin = "18.3.0"
 lottieCompose = "6.7.1"
 
 playIntegrity = "1.4.0"
 workRuntimeKtx = "2.10.0"
+exifinterface = "1.3.7"
+biometric = "1.1.0"
 
 [libraries]
 play-integrity = { group = "com.google.android.play", name = "integrity", version.ref = "playIntegrity" }
@@ -121,9 +122,10 @@ firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashly
 firebase-config = { group = "com.google.firebase", name = "firebase-config" }
 firebase-perf = { group = "com.google.firebase", name = "firebase-perf" }
 firebase-storage = { group = "com.google.firebase", name = "firebase-storage" }
-facebook-login = { group = "com.facebook.android", name = "facebook-login", version.ref = "facebookLogin" }
 lottie-compose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottieCompose" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workRuntimeKtx" }
+androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
+androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

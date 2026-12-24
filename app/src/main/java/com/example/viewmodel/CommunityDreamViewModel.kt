@@ -70,7 +70,7 @@ class CommunityDreamViewModel(
 
     fun syncUserSession(@Suppress("UNUSED_PARAMETER") userId: String) {
         val resolvedUid = resolveActiveUid()
-        if (lastObservedUid == resolvedUid && dreamsJob?.isActive == true) {
+        if (lastObservedUid == resolvedUid && dreamsJob?.isActive == true && _uiState.value.feedLoadError == null) {
             return
         }
         val uidChanged = lastObservedUid != resolvedUid
@@ -153,7 +153,16 @@ class CommunityDreamViewModel(
                     refreshLikesInBackground(dreamList, resolvedUid)
                 }.onFailure { err ->
                     val code = (err as? FirebaseFirestoreException)?.code?.name
-                    Log.e("CommunityDreamVM", "observeDreams failed [code=${code ?: "UNKNOWN"}]: ${err.message}", err)
+                    val isPermissionDenied = code == "PERMISSION_DENIED"
+                    if (isPermissionDenied) {
+                        Log.e(
+                            "CommunityDreamVM",
+                            "observeDreams failed [code=PERMISSION_DENIED]: Verify firestore.rules are deployed to named DB and App Check debug token is registered if enforcement is enabled.",
+                            err
+                        )
+                    } else {
+                        Log.e("CommunityDreamVM", "observeDreams failed [code=${code ?: "UNKNOWN"}]: ${err.message}", err)
+                    }
                     val retryMsg = "Unable to load live community dreams. Tap Retry."
                     _uiState.update { current ->
                         current.copy(
@@ -211,6 +220,7 @@ class CommunityDreamViewModel(
 
     fun postDream(
         dreamText: String,
+        isAnonymous: Boolean = false,
         onSuccess: () -> Unit
     ) {
         if (_uiState.value.isPostingDream) return
@@ -235,26 +245,31 @@ class CommunityDreamViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isPostingDream = true, errorMessage = null) }
-            val authorName = userSession.getUserName()
-                .trim()
-                .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
-                ?: "Seeker"
-            val authorAvatarId = CommunityDreamRepository.sanitizeAvatarId(userSession.getAvatarId())
-            val authorPhotoUrl = cachedSeekerPhotoUrl
+            val authorName = if (isAnonymous) {
+                "साधक भक्त"
+            } else {
+                userSession.getUserName()
+                    .trim()
+                    .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
+                    ?: "Seeker"
+            }
+            val authorAvatarId = if (isAnonymous) "" else CommunityDreamRepository.sanitizeAvatarId(userSession.getAvatarId())
+            val authorPhotoUrl = if (isAnonymous) "" else cachedSeekerPhotoUrl
 
             val result = repository.postPublicDream(
                 userId = authUid,
                 authorName = authorName,
                 dreamText = trimmed,
-                authorCity = cachedSeekerCity,
+                authorCity = if (isAnonymous) "" else cachedSeekerCity,
                 authorAvatarId = authorAvatarId,
-                authorPhotoUrl = authorPhotoUrl
+                authorPhotoUrl = authorPhotoUrl,
+                isAnonymous = isAnonymous
             )
 
             result.onSuccess {
                 com.example.utils.AnalyticsHelper.logDreamRecorded(
                     source = "community_dream_feed",
-                    isAnonymous = false,
+                    isAnonymous = isAnonymous,
                     categoryTag = ""
                 )
                 _uiState.update {
@@ -265,10 +280,11 @@ class CommunityDreamViewModel(
                 }
                 onSuccess()
             }.onFailure { err ->
+                android.util.Log.w("CommunityDreamVM", "Failed to share dream", err)
                 _uiState.update {
                     it.copy(
                         isPostingDream = false,
-                        errorMessage = err.localizedMessage ?: "Failed to share dream"
+                        errorMessage = "Failed to share dream"
                     )
                 }
             }
@@ -310,6 +326,7 @@ class CommunityDreamViewModel(
                 result.onSuccess {
                     checkedLikeDreamIds.add(dream.dreamId)
                 }.onFailure { err ->
+                    android.util.Log.w("CommunityDreamVM", "Failed to update acknowledgement", err)
                     // Revert by delta so concurrent likeCount updates are preserved.
                     _uiState.update { current ->
                         val revertedLikes = current.userLikes.toMutableSet().apply {
@@ -326,7 +343,7 @@ class CommunityDreamViewModel(
                         current.copy(
                             dreams = revertedDreams,
                             userLikes = revertedLikes,
-                            errorMessage = err.localizedMessage ?: "Failed to update acknowledgement"
+                            errorMessage = "Failed to update acknowledgement"
                         )
                     }
                 }
@@ -407,10 +424,11 @@ class CommunityDreamViewModel(
                 _uiState.update { it.copy(isPostingComment = false) }
                 onSuccess()
             }.onFailure { err ->
+                android.util.Log.w("CommunityDreamVM", "Failed to post comment", err)
                 _uiState.update {
                     it.copy(
                         isPostingComment = false,
-                        errorMessage = err.localizedMessage ?: "Failed to post comment"
+                        errorMessage = "Failed to post comment"
                     )
                 }
             }
@@ -448,8 +466,9 @@ class CommunityDreamViewModel(
                 }
                 onSuccess()
             }.onFailure { err ->
+                android.util.Log.w("CommunityDreamVM", "Failed to delete dream", err)
                 _uiState.update {
-                    it.copy(errorMessage = err.localizedMessage ?: "Failed to delete dream")
+                    it.copy(errorMessage = "Failed to delete dream")
                 }
             }
         }
@@ -481,8 +500,9 @@ class CommunityDreamViewModel(
                 }
                 onSuccess()
             }.onFailure { err ->
+                android.util.Log.w("CommunityDreamVM", "Failed to delete reply", err)
                 _uiState.update {
-                    it.copy(errorMessage = err.localizedMessage ?: "Failed to delete reply")
+                    it.copy(errorMessage = "Failed to delete reply")
                 }
             }
         }

@@ -9,11 +9,11 @@ import androidx.compose.ui.unit.dp
 // DEVBHASHA SHAPES & SPACING SYSTEM
 // ==========================================
 
-val DevbhashaCardShape = RoundedCornerShape(20.dp)
-val DevbhashaButtonShape = RoundedCornerShape(14.dp)
-val DevbhashaTextFieldShape = RoundedCornerShape(14.dp)
+val DevbhashaCardShape = RoundedCornerShape(22.dp)
+val DevbhashaButtonShape = RoundedCornerShape(15.dp)
+val DevbhashaTextFieldShape = RoundedCornerShape(16.dp)
 val DevbhashaChipShape = CircleShape // Fully rounded
-val DevbhashaDialogShape = RoundedCornerShape(24.dp)
+val DevbhashaDialogShape = RoundedCornerShape(28.dp)
 
 val DevbhashaShapes = Shapes(
     small = DevbhashaChipShape,

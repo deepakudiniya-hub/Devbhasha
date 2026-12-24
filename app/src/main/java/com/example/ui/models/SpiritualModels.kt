@@ -42,15 +42,15 @@ data class SadhakItem(
     val nameEn: String = "",
     val titleHi: String = "",
     val titleEn: String = "",
-    val experienceHi: String = "10+ वर्ष",
-    val experienceEn: String = "10+ yrs",
-    val rating: String = "4.9",
+    val experienceHi: String = "",
+    val experienceEn: String = "",
+    val rating: String = "",
     val initialHi: String = "सा",
     val initialEn: String = "S",
-    val isVerified: Boolean = true,
+    val isVerified: Boolean = false,
     val isOnline: Boolean = false,
     val consultationFee: String = "",
-    val bio: String = "वैदिक परंपरा के अनुसार सटीक मार्गदर्शन और अचूक उपाय प्रदान करते हैं।",
+    val bio: String = "",
     val phone: String = "",
     val chatPricePerMin: Int = 0,
     val callPricePerMin: Int = 0,
@@ -58,10 +58,9 @@ data class SadhakItem(
     val photoUrl: String = ""
 ) {
     fun getAvatarRes(): Int {
-        val hash = if (id.isNotBlank()) Math.abs(id.hashCode()) else Math.abs(nameHi.hashCode())
-        val index = (hash % 15) + 1
-        val avatarId = String.format(Locale.US, "avatar_%02d", index)
-        return getAvatarDrawableRes(avatarId)
+        val hash = if (id.isNotBlank()) id.hashCode() else nameHi.hashCode()
+        val index = (hash and 0x7fffffff) % ALL_AVATAR_OPTIONS.size
+        return ALL_AVATAR_OPTIONS[index].drawableRes
     }
 }
 
@@ -79,8 +78,8 @@ data class Seeker(
 
 fun Seeker.toSadhakItem(): SadhakItem {
     val displayName = if (name.isNotBlank()) name else "Vedic Sadhak"
-    val displayRating = if (rating > 0.0) String.format(Locale.US, "%.1f", rating) else "5.0"
-    val displayTitle = if (status.isNotBlank()) status else "Vedic Guidance"
+    val displayRating = if (rating > 0.0) String.format(Locale.US, "%.1f", rating) else ""
+    val displayTitle = status.trim()
     val checkOnline = isOnline ||
         status.equals("online", ignoreCase = true) ||
         status.contains("online", ignoreCase = true) ||
@@ -92,15 +91,15 @@ fun Seeker.toSadhakItem(): SadhakItem {
         nameEn = displayName,
         titleHi = displayTitle,
         titleEn = displayTitle,
-        experienceHi = "Experienced",
-        experienceEn = "Experienced",
+        experienceHi = "",
+        experienceEn = "",
         rating = displayRating,
         initialHi = displayName.firstOrNull()?.toString() ?: "सा",
         initialEn = displayName.firstOrNull()?.uppercase() ?: "S",
         isVerified = isVerified,
         isOnline = checkOnline,
         consultationFee = "",
-        bio = if (status.isNotBlank()) status else "Guidance according to Vedic tradition."
+        bio = status.trim()
     )
 }
 
@@ -127,8 +126,8 @@ data class AvatarOption(
 val AVATAR_PACKAGES = listOf(
     AvatarPackage(
         id = "avatars",
-        titleHi = "आध्यात्मिक अवतार (15)",
-        titleEn = "Spiritual Avatars (15)",
+        titleHi = "आध्यात्मिक अवतार (7)",
+        titleEn = "Spiritual Avatars (7)",
         description = "Sacred avatars for Vedic practice and spiritual identity"
     )
 )
@@ -136,19 +135,11 @@ val AVATAR_PACKAGES = listOf(
 val ALL_AVATAR_OPTIONS = listOf(
     AvatarOption("avatar_01", "avatars", "वैदिक साधक", "Vedic Seeker", com.example.R.drawable.avatar_01, "", AvatarBgWarmIvory, "Sacred spiritual form", "साधक", "Seeker"),
     AvatarOption("avatar_02", "avatars", "ध्यान साधक", "Meditative Seeker", com.example.R.drawable.avatar_02, "", AvatarBgSoftSaffron, "Ascetic and meditative form", "साधक", "Seeker"),
-    AvatarOption("avatar_03", "avatars", "ज्ञान साधक", "Vedic Scholar", com.example.R.drawable.avatar_03, "", AvatarBgWarmSand, "Vedic scholar form", "साधक", "Seeker"),
-    AvatarOption("avatar_04", "avatars", "भक्ति साधक", "Devotional Seeker", com.example.R.drawable.avatar_04, "", AvatarBgSoftSage, "Devotion and practice form", "साधक", "Seeker"),
-    AvatarOption("avatar_05", "avatars", "शांत चित्त", "Calm Mind", com.example.R.drawable.avatar_05, "", AvatarBgWarmIvory, "Calm mind and self-realization", "साधक", "Seeker"),
-    AvatarOption("avatar_06", "avatars", "सात्विक साधक", "Pure Seeker", com.example.R.drawable.avatar_06, "", AvatarBgSoftSaffron, "Pure Vedic seeker", "साधक", "Seeker"),
-    AvatarOption("avatar_07", "avatars", "तेजस्वी साधक", "Radiant Seeker", com.example.R.drawable.avatar_07, "", AvatarBgWarmSand, "Radiant practice form", "साधक", "Seeker"),
-    AvatarOption("avatar_08", "avatars", "आध्यात्मिक यात्री", "Spiritual Traveler", com.example.R.drawable.avatar_08, "", AvatarBgSoftSage, "Spiritual traveler", "साधक", "Seeker"),
-    AvatarOption("avatar_09", "avatars", "सनातनी साधक", "Sanatani Seeker", com.example.R.drawable.avatar_09, "", AvatarBgWarmIvory, "Sanatani seeker", "साधक", "Seeker"),
-    AvatarOption("avatar_10", "avatars", "तपस्वी साधक", "Practice Seeker", com.example.R.drawable.avatar_10, "", AvatarBgSoftSaffron, "Practice and renunciation form", "साधक", "Seeker"),
-    AvatarOption("avatar_11", "avatars", "श्रद्धा साधक", "Faith Seeker", com.example.R.drawable.avatar_11, "", AvatarBgWarmSand, "Devotional seeker", "साधक", "Seeker"),
-    AvatarOption("avatar_12", "avatars", "एकाग्र साधक", "Focused Seeker", com.example.R.drawable.avatar_12, "", AvatarBgSoftSage, "Focused mind seeker", "साधक", "Seeker"),
-    AvatarOption("avatar_13", "avatars", "विद्या साधक", "Knowledge Seeker", com.example.R.drawable.avatar_13, "", AvatarBgWarmIvory, "Knowledge seeker", "साधक", "Seeker"),
-    AvatarOption("avatar_14", "avatars", "सत्य पथिक", "Truth Seeker", com.example.R.drawable.avatar_14, "", AvatarBgSoftSaffron, "Path of truth and righteousness", "साधक", "Seeker"),
-    AvatarOption("avatar_15", "avatars", "पावन साधक", "Sacred Seeker", com.example.R.drawable.avatar_15, "", AvatarBgWarmSand, "Supreme sacred form", "साधक", "Seeker")
+    AvatarOption("avatar_04", "avatars", "भक्ति साधक", "Devotional Seeker", com.example.R.drawable.avatar_04, "", AvatarBgSoftSaffron, "Devotion and practice form", "साधक", "Seeker"),
+    AvatarOption("avatar_08", "avatars", "आध्यात्मिक यात्री", "Spiritual Traveler", com.example.R.drawable.avatar_08, "", AvatarBgWarmSand, "Spiritual traveler", "साधक", "Seeker"),
+    AvatarOption("avatar_09", "avatars", "सनातनी साधक", "Sanatani Seeker", com.example.R.drawable.avatar_09, "", AvatarBgSoftSage, "Sanatani seeker", "साधक", "Seeker"),
+    AvatarOption("avatar_12", "avatars", "एकाग्र साधक", "Focused Seeker", com.example.R.drawable.avatar_12, "", AvatarBgSoftSaffron, "Focused mind seeker", "साधक", "Seeker"),
+    AvatarOption("avatar_15", "avatars", "पावन साधक", "Sacred Seeker", com.example.R.drawable.avatar_15, "", AvatarBgWarmIvory, "Supreme sacred form", "साधक", "Seeker")
 )
 
 fun getAvatarById(id: String): AvatarOption {

@@ -1,10 +1,23 @@
 package com.example.ui.screens
 
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -12,31 +25,45 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.*
+import com.example.ui.components.DevDreamCardSkeleton
+import com.example.ui.components.DevSadhakCardSkeleton
 import com.example.ui.components.PostConsultationReviewDialog
 import com.example.ui.models.SadhakItem
-import com.example.utils.DateTimeUtils
 import com.example.utils.FirestoreProvider
+import com.example.utils.localizedString
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -51,38 +78,64 @@ data class ConsultationRecord(
     val feedback: String = "",
     val tags: List<String> = emptyList(),
     val durationSeconds: Int = 0,
-    val createdAt: com.google.firebase.Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val amountRupees: Double? = null
 )
 
+private fun extractChargedAmountRupees(doc: DocumentSnapshot): Double? {
+    val paise = (doc.get("chargedAmountPaise") as? Number)?.toLong()
+        ?: (doc.get("amountPaise") as? Number)?.toLong()
+        ?: (doc.get("totalPaise") as? Number)?.toLong()
+    if (paise != null && paise > 0L) {
+        return paise / 100.0
+    }
+    val rupees = (doc.get("chargedAmount") as? Number)?.toDouble()
+        ?: (doc.get("amountRupees") as? Number)?.toDouble()
+        ?: (doc.get("totalAmount") as? Number)?.toDouble()
+        ?: (doc.get("amount") as? Number)?.toDouble()
+    return rupees?.takeIf { it > 0.0 }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConsultationHistoryScreen(
     userId: String,
     onBackClick: () -> Unit,
     sadhaks: List<SadhakItem> = emptyList(),
     isHindi: Boolean = true,
+    onReconsultClick: ((SadhakItem, String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBackClick() }
-    com.example.security.SecureScreenEffect(enabled = true)
 
     val context = LocalContext.current
     val db = remember { FirestoreProvider.get(context) }
     var historyList by remember { mutableStateOf<List<ConsultationRecord>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var selectedTabFilter by remember { mutableStateOf("all") }
+    var searchQuery by remember { mutableStateOf("") }
 
-    // Dialog state for reviewing past unrated sessions
     var sessionToReview by remember { mutableStateOf<ConsultationRecord?>(null) }
     var disputeRecord by remember { mutableStateOf<ConsultationRecord?>(null) }
-    var disputeReason by remember { mutableStateOf("Session did not start") }
+    var disputeReason by remember { mutableStateOf("did_not_start") }
     var disputeNote by remember { mutableStateOf("") }
     var disputeStatusMessage by remember { mutableStateOf<String?>(null) }
-    var isSubmittingDispute by remember { mutableStateOf(false) }
-    val disputeReasons = listOf("Session did not start", "Poor quality", "Wrong charge", "Other")
-    val resolvedAuthUid = remember(userId) {
-        runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
-            ?.takeIf { it.isNotBlank() && it != "guest_explorer" }
-            ?: userId.takeIf { it.isNotBlank() && it != "guest_explorer" }
+    var disputeStatusBySessionId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val disputeReasons = listOf("did_not_start", "poor_quality", "wrong_charge", "other")
+
+    @Composable
+    fun localizeDisputeReason(key: String): String = when (key) {
+        "did_not_start" -> stringResource(R.string.dispute_reason_did_not_start)
+        "poor_quality" -> stringResource(R.string.dispute_reason_poor_quality)
+        "wrong_charge" -> stringResource(R.string.dispute_reason_wrong_charge)
+        else -> stringResource(R.string.dispute_reason_other)
+    }
+
+    fun localizeDisputeStatus(rawStatus: String): String = when (rawStatus.lowercase(Locale.US)) {
+        "resolved", "closed", "refunded" -> context.localizedString(R.string.hist_dispute_resolved, isHindi)
+        "rejected", "declined" -> context.localizedString(R.string.hist_dispute_rejected, isHindi)
+        else -> context.localizedString(R.string.hist_dispute_under_review, isHindi)
     }
 
     fun refreshHistory() {
@@ -92,13 +145,16 @@ fun ConsultationHistoryScreen(
         if (effectiveUid.isNullOrBlank()) {
             historyList = emptyList()
             isLoading = false
+            isRefreshing = false
             return
         }
 
-        isLoading = true
-        // Fetch from consultation_history (which contains submitted ratings)
+        if (!isRefreshing) {
+            isLoading = true
+        }
         db.collection("consultation_history")
             .whereEqualTo("userId", effectiveUid)
+            .limit(50)
             .get()
             .addOnSuccessListener { historySnap ->
                 val historyDocs = historySnap.documents.mapNotNull { doc ->
@@ -113,19 +169,18 @@ fun ConsultationHistoryScreen(
                     val tags = (doc.get("tags") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
                     val duration = doc.getLong("durationSeconds")?.toInt() ?: 0
                     val createdAt = doc.getTimestamp("createdAt")
-                    ConsultationRecord(id, providerId, sadhakName, sadhakTitle, type, status, rating, feedback, tags, duration, createdAt)
+                    val amountRupees = extractChargedAmountRupees(doc)
+                    ConsultationRecord(id, providerId, sadhakName, sadhakTitle, type, status, rating, feedback, tags, duration, createdAt, amountRupees)
                 }
 
-                // Also fetch from consultation_requests to catch any sessions not yet reviewed
                 db.collection("consultation_requests")
                     .whereEqualTo("userId", effectiveUid)
+                    .limit(50)
                     .get()
                     .addOnSuccessListener { reqSnap ->
                         val reqDocs = reqSnap.documents.mapNotNull { doc ->
                             val id = doc.getString("requestId") ?: doc.id
-                            // If this id is already in historyDocs, skip
                             if (historyDocs.any { it.id == id }) return@mapNotNull null
-
                             val providerId = doc.getString("providerId") ?: "sadhak"
                             val matchedSadhak = sadhaks.firstOrNull { it.id == providerId }
                             val sadhakName = matchedSadhak?.let { if (isHindi) it.nameHi else it.nameEn } ?: "Vedic Sadhak"
@@ -137,46 +192,59 @@ fun ConsultationHistoryScreen(
                             val tags = (doc.get("tags") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
                             val duration = doc.getLong("durationSeconds")?.toInt() ?: 0
                             val createdAt = doc.getTimestamp("createdAt")
-                            ConsultationRecord(id, providerId, sadhakName, sadhakTitle, type, status, rating, feedback, tags, duration, createdAt)
+                            val amountRupees = extractChargedAmountRupees(doc)
+                            ConsultationRecord(id, providerId, sadhakName, sadhakTitle, type, status, rating, feedback, tags, duration, createdAt, amountRupees)
                         }
 
-                        val merged = (historyDocs + reqDocs)
+                        historyList = (historyDocs + reqDocs)
                             .distinctBy { it.id }
                             .sortedByDescending { it.createdAt?.seconds ?: 0L }
-                        historyList = merged
                         isLoading = false
+                        isRefreshing = false
                     }
                     .addOnFailureListener {
                         historyList = historyDocs
                             .distinctBy { it.id }
                             .sortedByDescending { it.createdAt?.seconds ?: 0L }
                         isLoading = false
+                        isRefreshing = false
                     }
             }
             .addOnFailureListener {
                 isLoading = false
+                isRefreshing = false
             }
     }
 
     LaunchedEffect(userId) {
         refreshHistory()
-    }
-
-    val filteredList = remember(historyList, selectedTabFilter) {
-        when (selectedTabFilter) {
-            "calls" -> historyList.filter { it.type.lowercase(Locale.getDefault()) == "call" }
-            "chats" -> historyList.filter { it.type.lowercase(Locale.getDefault()) == "chat" }
-            "unrated" -> historyList.filter { it.rating == 0 }
-            "rated" -> historyList.filter { it.rating > 0 }
-            else -> historyList
+        val effectiveUid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
+            ?.takeIf { it.isNotBlank() && it != "guest_explorer" }
+            ?: userId.takeIf { it.isNotBlank() && it != "guest_explorer" }
+        if (!effectiveUid.isNullOrBlank()) {
+            db.collection("support_tickets")
+                .whereEqualTo("userId", effectiveUid)
+                .whereEqualTo("type", "dispute")
+                .get()
+                .addOnSuccessListener { snap ->
+                    val statusMap = mutableMapOf<String, String>()
+                    snap.documents.forEach { d ->
+                        val sid = d.getString("sessionId")?.trim().orEmpty()
+                        val st = d.getString("status")?.trim().orEmpty().ifBlank { "open" }
+                        if (sid.isNotBlank()) statusMap[sid] = st
+                    }
+                    disputeStatusBySessionId = statusMap
+                }
         }
     }
 
-    val totalCount = historyList.size
-    val ratedCount = historyList.count { it.rating > 0 }
-    val avgRating = if (ratedCount > 0) {
-        String.format(Locale.US, "%.1f", historyList.filter { it.rating > 0 }.map { it.rating }.average())
-    } else "—"
+    val filteredList = remember(historyList, selectedTabFilter, searchQuery) {
+        filterConsultationHistory(historyList, selectedTabFilter, searchQuery)
+    }
+
+    val summary = remember(historyList) {
+        computeConsultationHistorySummary(historyList)
+    }
     val dateFormatter = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
 
     val colorScheme = MaterialTheme.colorScheme
@@ -184,21 +252,18 @@ fun ConsultationHistoryScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = colorScheme.background,
         topBar = {
-            Surface(
-                color = colorScheme.surface,
-                shadowElevation = 1.dp
-            ) {
+            Surface(color = colorScheme.background) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = colorScheme.surface,
+                        color = colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, colorScheme.outlineVariant),
                         modifier = Modifier
                             .size(48.dp)
@@ -209,21 +274,21 @@ fun ConsultationHistoryScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = context.localizedString(R.string.hist_back_cd, isHindi),
                                 tint = colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
 
                     Text(
-                        text = if (isHindi) "परामर्श इतिहास व समीक्षाएं" else "Consultation History & Reviews",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.onSurface
+                        text = context.localizedString(R.string.hist_title, isHindi),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-
-                    Spacer(modifier = Modifier.size(48.dp))
                 }
             }
         }
@@ -233,95 +298,25 @@ fun ConsultationHistoryScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Summary Card
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
-                border = BorderStroke(1.dp, colorScheme.outlineVariant)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceAround,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "$totalCount",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.primary
-                        )
-                        Text(
-                            text = if (isHindi) "कुल परामर्श" else "Total Sessions",
-                            fontSize = 11.5.sp,
-                            color = colorScheme.onSurfaceVariant
-                        )
-                    }
+            ConsultationHistorySummaryCard(
+                summary = summary,
+                isHindi = isHindi
+            )
 
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(30.dp)
-                            .background(colorScheme.outlineVariant)
-                    )
+            ConsultationHistorySearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                isHindi = isHindi
+            )
 
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "$ratedCount",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.secondary
-                        )
-                        Text(
-                            text = if (isHindi) "समीक्षा दर्ज" else "Reviews Given",
-                            fontSize = 11.5.sp,
-                            color = colorScheme.onSurfaceVariant
-                        )
-                    }
+            Spacer(modifier = Modifier.height(10.dp))
 
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(30.dp)
-                            .background(colorScheme.outlineVariant)
-                    )
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = avgRating,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colorScheme.onSurface
-                            )
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = null,
-                                tint = colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Text(
-                            text = if (isHindi) "औसत रेटिंग" else "Average Rating",
-                            fontSize = 11.5.sp,
-                            color = colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            // Filter Tabs
             val filters = listOf(
-                "all" to stringResource(R.string.history_filter_all, totalCount),
+                "all" to stringResource(R.string.history_filter_all, summary.totalCount),
                 "calls" to stringResource(R.string.history_filter_calls),
                 "chats" to stringResource(R.string.history_filter_chats),
-                "unrated" to stringResource(R.string.history_filter_pending, totalCount - ratedCount),
-                "rated" to stringResource(R.string.history_filter_reviewed, ratedCount)
+                "unrated" to stringResource(R.string.history_filter_pending, summary.totalCount - summary.ratedCount),
+                "rated" to stringResource(R.string.history_filter_reviewed, summary.ratedCount)
             )
             LazyRow(
                 modifier = Modifier
@@ -332,19 +327,22 @@ fun ConsultationHistoryScreen(
                 items(filters, key = { it.first }) { (key, label) ->
                     val isSelected = selectedTabFilter == key
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) colorScheme.primary else colorScheme.surface,
+                        shape = CircleShape,
+                        color = if (isSelected) colorScheme.primary else colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, if (isSelected) colorScheme.primary else colorScheme.outlineVariant),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
                             .clickable { selectedTabFilter = key }
                             .testTag("history_filter_$key")
                     ) {
                         Text(
                             text = label,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            ),
                             color = if (isSelected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                         )
                     }
                 }
@@ -352,11 +350,16 @@ fun ConsultationHistoryScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Main List
-            Box(
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = {
+                    isRefreshing = true
+                    refreshHistory()
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp)
+                    .testTag("history_pull_to_refresh")
             ) {
                 if (isLoading) {
                     Column(
@@ -366,11 +369,12 @@ fun ConsultationHistoryScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        com.example.ui.components.DevSadhakCardSkeleton()
-                        com.example.ui.components.DevDreamCardSkeleton()
-                        com.example.ui.components.DevSadhakCardSkeleton()
+                        DevSadhakCardSkeleton()
+                        DevDreamCardSkeleton()
+                        DevSadhakCardSkeleton()
                     }
                 } else if (filteredList.isEmpty()) {
+                    val hasActiveFilters = selectedTabFilter != "all" || searchQuery.isNotBlank()
                     Column(
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -385,34 +389,56 @@ fun ConsultationHistoryScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = if (isHindi) "कोई परामर्श रिकॉर्ड नहीं मिला" else "No consultation records found",
-                            fontSize = 16.sp,
+                            text = context.localizedString(
+                                if (hasActiveFilters) R.string.hist_empty_filtered_title else R.string.hist_empty_title,
+                                isHindi
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (isHindi)
-                                "जब आप साधक से कॉल या चैट पर बात करेंगे, उसका विवरण व समीक्षा यहाँ दिखेगी।"
-                            else
-                                "Your calls and chat consultations with spiritual mentors will appear here.",
-                            fontSize = 13.sp,
+                            text = context.localizedString(
+                                if (hasActiveFilters) R.string.hist_empty_filtered_subtitle else R.string.hist_empty_subtitle,
+                                isHindi
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-                        OutlinedButton(
-                            onClick = { refreshHistory() },
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("history_retry_button")
-                        ) {
-                            Text(
-                                text = if (isHindi) "दोबारा लोड करें" else "Refresh",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                        if (hasActiveFilters) {
+                            OutlinedButton(
+                                onClick = {
+                                    selectedTabFilter = "all"
+                                    searchQuery = ""
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("history_clear_filters_button")
+                            ) {
+                                Text(
+                                    text = context.localizedString(R.string.hist_clear_filters_cta, isHindi),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { refreshHistory() },
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("history_retry_button")
+                            ) {
+                                Text(
+                                    text = context.localizedString(R.string.hist_refresh, isHindi),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 } else {
@@ -422,206 +448,32 @@ fun ConsultationHistoryScreen(
                         contentPadding = PaddingValues(bottom = 32.dp)
                     ) {
                         items(filteredList, key = { it.id }) { record ->
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("history_record_${record.id}"),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
-                                border = BorderStroke(1.dp, colorScheme.outlineVariant)
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = colorScheme.primaryContainer,
-                                            modifier = Modifier.size(42.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = if (record.type.lowercase() == "chat") Icons.AutoMirrored.Outlined.Chat else Icons.Outlined.Phone,
-                                                    contentDescription = null,
-                                                    tint = colorScheme.primary,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.width(12.dp))
-
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = record.sadhakName.ifBlank { "Sadhak #${record.providerId.take(6)}" },
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = record.sadhakTitle.ifBlank { record.type.uppercase() },
-                                                fontSize = 11.5.sp,
-                                                color = colorScheme.onSurfaceVariant
-                                            )
-                                        }
-
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = colorScheme.surfaceContainerHigh
-                                        ) {
-                                            Text(
-                                                text = record.type.uppercase(),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = colorScheme.primary,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                            )
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    HorizontalDivider(color = colorScheme.outlineVariant)
-                                    Spacer(modifier = Modifier.height(10.dp))
-
-                                    // Rating & Review Section
-                                    if (record.rating > 0) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                for (i in 1..5) {
-                                                    Icon(
-                                                        imageVector = if (i <= record.rating) Icons.Filled.Star else Icons.Outlined.Star,
-                                                        contentDescription = null,
-                                                        tint = if (i <= record.rating) colorScheme.primary else colorScheme.outline,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = "${record.rating}.0 / 5",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = colorScheme.secondary
-                                                )
-                                            }
-
-                                            if (record.createdAt != null) {
-                                                val sdf = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
-                                                Text(
-                                                    text = sdf.format(record.createdAt.toDate()),
-                                                    fontSize = 11.sp,
-                                                    color = colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-
-                                        if (record.tags.isNotEmpty()) {
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                record.tags.take(3).forEach { tag ->
-                                                    Surface(
-                                                        shape = RoundedCornerShape(6.dp),
-                                                        color = colorScheme.secondaryContainer
-                                                    ) {
-                                                        Text(
-                                                            text = "#$tag",
-                                                            fontSize = 11.sp,
-                                                            color = colorScheme.onSecondaryContainer,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        if (record.feedback.isNotBlank()) {
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = colorScheme.surfaceContainerLow,
-                                                border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(
-                                                    text = "\"${record.feedback}\"",
-                                                    fontSize = 12.sp,
-                                                    color = colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.padding(10.dp)
-                                                )
-                                            }
-                                        }
+                            val matchedSadhak = sadhaks.firstOrNull { it.id == record.providerId }
+                            ConsultationHistoryCard(
+                                record = record,
+                                dateFormatter = dateFormatter,
+                                disputeStatusLabel = disputeStatusBySessionId[record.id]?.let(::localizeDisputeStatus),
+                                isHindi = isHindi,
+                                canReconsult = onReconsultClick != null && matchedSadhak != null,
+                                onReconsultClick = {
+                                    if (matchedSadhak != null && onReconsultClick != null) {
+                                        val sessionType = if (record.type.lowercase(Locale.ROOT) == "chat") "chat" else "call"
+                                        onReconsultClick(matchedSadhak, sessionType)
                                     } else {
-                                        // Unrated session: Call to action button to rate and review!
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = if (isHindi) "सत्र की समीक्षा अभी बाकी है" else "Session unrated",
-                                                fontSize = 12.sp,
-                                                color = colorScheme.onSurfaceVariant
-                                            )
-
-                                            Button(
-                                                onClick = { sessionToReview = record },
-                                                colors = ButtonDefaults.buttonColors(containerColor = colorScheme.primary),
-                                                shape = RoundedCornerShape(10.dp),
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                                modifier = Modifier.testTag("rate_session_btn_${record.id}")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Star,
-                                                    contentDescription = null,
-                                                    tint = colorScheme.secondaryContainer,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = if (isHindi) "रेटिंग दें" else "Rate & Review",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
+                                        Toast.makeText(
+                                            context,
+                                            context.localizedString(R.string.hist_reconsult_unavailable, isHindi),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
-
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    HorizontalDivider(color = colorScheme.outlineVariant)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End
-                                    ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable {
-                                                    disputeReason = "Session did not start"
-                                                    disputeNote = ""
-                                                    disputeRecord = record
-                                                }
-                                                .padding(horizontal = 6.dp)
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.history_report_problem),
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = colorScheme.primary
-                                            )
-                                        }
-                                    }
+                                },
+                                onRateClick = { sessionToReview = record },
+                                onReportProblemClick = {
+                                    disputeReason = "did_not_start"
+                                    disputeNote = ""
+                                    disputeRecord = record
                                 }
-                            }
+                            )
                         }
                     }
                 }
@@ -629,14 +481,14 @@ fun ConsultationHistoryScreen(
         }
     }
 
-    // Modal review dialog when user clicks "Rate & Review" on an unrated session
     sessionToReview?.let { rec ->
+        val defaultSadhakName = context.localizedString(R.string.hist_default_sadhak, isHindi)
         val matchedSadhak = sadhaks.firstOrNull { it.id == rec.providerId } ?: SadhakItem(
             id = rec.providerId,
-            nameHi = rec.sadhakName.ifBlank { "साधक" },
-            nameEn = rec.sadhakName.ifBlank { "Vedic Sadhak" },
-            titleHi = rec.sadhakTitle.ifBlank { "वैदिक Sadhak" },
-            titleEn = rec.sadhakTitle.ifBlank { "Vedic Sadhak" }
+            nameHi = rec.sadhakName.ifBlank { defaultSadhakName },
+            nameEn = rec.sadhakName.ifBlank { defaultSadhakName },
+            titleHi = rec.sadhakTitle.ifBlank { defaultSadhakName },
+            titleEn = rec.sadhakTitle.ifBlank { defaultSadhakName }
         )
 
         PostConsultationReviewDialog(
@@ -656,86 +508,48 @@ fun ConsultationHistoryScreen(
     }
 
     disputeRecord?.let { target ->
-        AlertDialog(
-            onDismissRequest = { disputeRecord = null },
-            title = { Text(stringResource(R.string.history_dispute_title), fontWeight = FontWeight.Bold, fontSize = 18.sp) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .imePadding(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(stringResource(R.string.history_dispute_select_reason), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    disputeReasons.forEach { r ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { disputeReason = r }
-                                .padding(vertical = 2.dp)
-                        ) {
-                            RadioButton(selected = disputeReason == r, onClick = { disputeReason = r })
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(r, fontSize = 13.5.sp)
-                        }
+        ConsultationDisputeDialog(
+            disputeReasons = disputeReasons,
+            selectedReason = disputeReason,
+            disputeNote = disputeNote,
+            localizeReason = { localizeDisputeReason(it) },
+            onSelectReason = { disputeReason = it },
+            onNoteChange = { disputeNote = it },
+            onDismiss = { disputeRecord = null },
+            onSubmit = {
+                val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+                if (currentUid.isNullOrBlank()) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.history_dispute_sign_in_required),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@ConsultationDisputeDialog
+                }
+                val ticket = hashMapOf(
+                    "type" to "dispute",
+                    "sessionId" to target.id,
+                    "providerId" to target.providerId,
+                    "userId" to currentUid,
+                    "reason" to disputeReason,
+                    "note" to disputeNote.take(500),
+                    "status" to "open",
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+                db.collection("support_tickets").add(ticket)
+                    .addOnSuccessListener {
+                        disputeStatusBySessionId = disputeStatusBySessionId + (target.id to "open")
+                        disputeStatusMessage = context.getString(R.string.history_dispute_success)
+                        disputeRecord = null
                     }
-                    OutlinedTextField(
-                        value = disputeNote,
-                        onValueChange = { if (it.length <= 500) disputeNote = it },
-                        placeholder = { Text(stringResource(R.string.history_dispute_placeholder), fontSize = 12.sp) },
-                        maxLines = 4,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text("${disputeNote.length}/500", fontSize = 11.sp, color = Color.Gray, modifier = Modifier.align(Alignment.End))
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val currentUid = FirebaseAuth.getInstance().currentUser?.uid
-                        if (currentUid.isNullOrBlank()) {
-                            android.widget.Toast.makeText(
-                                context,
-                                context.getString(R.string.history_dispute_sign_in_required),
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                            return@Button
-                        }
-                        val ticket = hashMapOf(
-                            "type" to "dispute",
-                            "sessionId" to target.id,
-                            "providerId" to target.providerId,
-                            "userId" to currentUid,
-                            "reason" to disputeReason,
-                            "note" to disputeNote.take(500),
-                            "status" to "open",
-                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                        )
-                        db.collection("support_tickets").add(ticket)
-                            .addOnSuccessListener {
-                                disputeStatusMessage = context.getString(R.string.history_dispute_success)
-                                disputeRecord = null
-                            }
-                            .addOnFailureListener { e ->
-                                android.util.Log.w("ConsultationHistory", "Failed to submit dispute", e)
-                                android.widget.Toast.makeText(
-                                    context,
-                                    if (isHindi) "विवाद अभी दर्ज नहीं हो सका। कृपया पुनः प्रयास करें।"
-                                    else "Could not submit dispute right now. Please try again.",
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary)
-                ) {
-                    Text(stringResource(R.string.history_dispute_submit))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { disputeRecord = null }) {
-                    Text(stringResource(R.string.history_dispute_cancel))
-                }
+                    .addOnFailureListener { e ->
+                        Log.w("ConsultationHistory", "Failed to submit dispute", e)
+                        Toast.makeText(
+                            context,
+                            context.localizedString(R.string.history_dispute_submit_failed, isHindi),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
             }
         )
     }

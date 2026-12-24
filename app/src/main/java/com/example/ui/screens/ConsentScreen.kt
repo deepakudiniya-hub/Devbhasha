@@ -1,19 +1,16 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PrivacyTip
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,14 +18,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.ui.theme.*
+import com.example.BuildConfig
+import com.example.R
+import com.example.ui.theme.LocalDarkTheme
 import com.example.utils.Constants
+import com.example.utils.CrashlyticsUtils
 import com.example.utils.UserManager
 import com.example.utils.UserSession
+import com.example.utils.localizedString
+import com.google.firebase.analytics.FirebaseAnalytics
 
 @Composable
 fun ConsentScreen(
@@ -37,365 +42,448 @@ fun ConsentScreen(
     onConsentAccepted: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val effectiveUserId = userId.ifBlank { userSession.getUserId() }
     var isHindi by rememberSaveable { mutableStateOf(userSession.isHindi()) }
-    var isAge18Checked by rememberSaveable { mutableStateOf(false) }
-    var isConsentChecked by rememberSaveable { mutableStateOf(false) }
+    var isAccountConsentChecked by rememberSaveable { mutableStateOf(false) }
+    var isAnalyticsOptIn by rememberSaveable { mutableStateOf(false) }
+    var isNotificationsOptIn by rememberSaveable { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
     var submitError by remember { mutableStateOf<String?>(null) }
+    var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
+    val isDark = LocalDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val canvasBg = colorScheme.background
+    val cardBg = colorScheme.surfaceContainerLowest
+    val cardBorder = colorScheme.outlineVariant
+    val bannerBg = if (isDark) colorScheme.primaryContainer.copy(alpha = 0.28f) else colorScheme.primaryContainer
+    val titleInk = colorScheme.onSurface
+    val mutedInk = colorScheme.onSurfaceVariant
+    val primarySaffron = colorScheme.primary
 
     Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("consent_screen"),
+        color = canvasBg
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            // Header Bar with Language Toggle Switch
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.PrivacyTip,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isHindi) "डेटा सुरक्षा व सहमति" else "Data Consent Notice",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-
-                // Hindi / English Toggle Switch
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = isHindi,
-                            onClick = { isHindi = true },
-                            label = { Text("हिंदी", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            border = null,
-                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        FilterChip(
-                            selected = !isHindi,
-                            onClick = { isHindi = false },
-                            label = { Text("English", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            border = null,
-                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        )
-                    }
-                }
-            }
-
-            // Scrollable Content
             Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(scrollState),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .fillMaxSize()
+                    .widthIn(max = 580.dp)
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
-                // Intro Banner
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = if (isHindi) "डिजिटल व्यक्तिगत डेटा संरक्षण अधिनियम (DPDP Act, 2023) के अंतर्गत सहमति"
-                            else "Consent under Digital Personal Data Protection Act (DPDP Act, 2023)",
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = if (isHindi)
-                                "देवभाषा (Devbhasha) ऐप आपकी गोपनीयता व डेटा सुरक्षा का सम्मान करता है। सेवाएं प्रदान करने हेतु आपके डेटा का उपयोग पारदर्शी रूप से किया जाता है।"
-                            else
-                                "Devbhasha respects your privacy & data protection. Your personal data is collected transparently to provide personalized services.",
-                            fontSize = 12.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 18.sp
-                        )
-                    }
-                }
-
-                // 1. Data Collected
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isHindi) "हम कौन सा डेटा एकत्र करते हैं? (Data Collected)"
-                                else "What Personal Data We Collect",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val items = if (isHindi) listOf(
-                            "• नाम और संपर्क नंबर (Phone Number)",
-                            "• जन्म तिथि, जन्म समय व जन्म स्थान (जन्ममार्गदर्शन हेतु)",
-                            "• चैट व कॉल रिकॉर्ड्स (आध्यात्मिक सलाह परामर्श हेतु)",
-                            "• भुगतान इतिहास व वॉलेट लेनदेन (Payment History)"
-                        ) else listOf(
-                            "• Name and Phone Number",
-                            "• Date, Time, and Place of Birth (for daily insight)",
-                            "• Chat & Call consultation logs",
-                            "• Payment history & Wallet transactions"
-                        )
-                        items.forEach { item ->
-                            Text(
-                                text = item,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-
-                // 2. Purpose
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isHindi) "डेटा संग्रह का उद्देश्य (Purpose of Processing)"
-                                else "Purpose of Collecting Data",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val purposes = if (isHindi) listOf(
-                            "• सटीक आध्यात्मिक सलाह व पंचांग/मार्गदर्शन विश्लेषण",
-                            "• साधक एवं आचार्यों से संपर्क व परामर्श सुविधा",
-                            "• सुरक्षित भुगतान प्रक्रिया व वॉलेट प्रबंधन",
-                            "• ग्राहक सहायता एवं सेवा सुधार (Support)"
-                        ) else listOf(
-                            "• Accurate spiritual readings & daily insight analysis",
-                            "• Connecting with verified Sadhaks",
-                            "• Secure payment processing & wallet balance management",
-                            "• Customer support & service improvement"
-                        )
-                        purposes.forEach { purpose ->
-                            Text(
-                                text = purpose,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-
-                // 3. Withdrawal & Grievance
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Gavel, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isHindi) "सहमति वापस लेना व शिकायत निवारण (Rights & Grievances)"
-                                else "Withdrawal Right & Grievance Redressal",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (isHindi)
-                                "• सहमति वापस लेने का तरीका: आप कभी भी प्रोफ़ाइल / सेटिंग्स अनुभाग में जाकर 'Consent वापस लें' विकल्प चुनकर अपनी सहमति वापस ले सकते हैं या खाता हटा सकते हैं।\n" +
-                                        "• शिकायत निवारण अधिकारी: कपिल उदिनिया (Kapil Udiniya), ईमेल: ${Constants.GRIEVANCE_EMAIL} (प्रतिक्रिया समय: 48 घंटे के भीतर)\n" +
-                                        "• भारतीय डिजिटल व्यक्तिगत डेटा संरक्षण बोर्ड (DPBI): आप आवश्यकता पड़ने पर Data Protection Board of India के समक्ष भी शिकायत दर्ज करा सकते हैं।"
-                            else
-                                "• Right to Withdraw: You can withdraw your consent anytime under Profile / Settings by selecting 'Withdraw Consent' or deleting your account.\n" +
-                                        "• Grievance Officer: Kapil Udiniya, email: ${Constants.GRIEVANCE_EMAIL} (response SLA: within 48 hours)\n" +
-                                        "• Data Protection Board of India (DPBI): You also reserve the right to file a complaint with the Data Protection Board of India as per the DPDP Act.",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 17.sp
-                        )
-                    }
-                }
-
-                // Checkboxes section
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = if (isHindi) "कृपया आगे बढ़ने के लिए दोनों बॉक्स टिक करें:"
-                            else "Please check both boxes to proceed:",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Checkbox 1: Age
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clickable { isAge18Checked = !isAge18Checked }
-                                .padding(vertical = 2.dp)
-                        ) {
-                            Checkbox(
-                                checked = isAge18Checked,
-                                onCheckedChange = { isAge18Checked = it },
-                                colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (isHindi) "मैं 18 वर्ष या उससे अधिक आयु का हूँ"
-                                else "I am 18 years of age or older",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        // Checkbox 2: Consent
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clickable { isConsentChecked = !isConsentChecked }
-                                .padding(vertical = 2.dp)
-                        ) {
-                            Checkbox(
-                                checked = isConsentChecked,
-                                onCheckedChange = { isConsentChecked = it },
-                                colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (isHindi) "मैं देवभाषा डेटा नियमों से पूर्णतः सहमत हूँ"
-                                else "I agree to the Devbhasha data processing terms",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Action Button
-            submitError?.let { errText ->
-                Text(
-                    text = errText,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
+                // Header Bar with Language Toggle
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp)
-                )
-            }
-            Button(
-                onClick = {
-                    if (isAge18Checked && isConsentChecked && !isSubmitting) {
-                        isSubmitting = true
-                        submitError = null
-                        UserManager.recordConsent(effectiveUserId, Constants.CONSENT_VERSION) { ok ->
-                            isSubmitting = false
-                            if (ok) {
-                                userSession.setGivenConsent(effectiveUserId, true)
-                                onConsentAccepted()
-                            } else {
-                                submitError = if (isHindi) {
-                                    "सहमति सहेजी नहीं जा सकी। कृपया इंटरनेट जांचें और पुनः प्रयास करें।"
+                        .padding(bottom = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = primarySaffron.copy(alpha = 0.12f),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.PrivacyTip,
+                                    contentDescription = null,
+                                    tint = primarySaffron,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = context.localizedString(R.string.consent_title, isHindi),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = titleInk
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Surface(
+                        shape = CircleShape,
+                        color = cardBg,
+                        border = BorderStroke(1.dp, cardBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = isHindi,
+                                onClick = { isHindi = true },
+                                shape = CircleShape,
+                                label = {
+                                    Text(
+                                        text = "हिंदी",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = primarySaffron,
+                                    selectedLabelColor = colorScheme.onPrimary,
+                                    containerColor = Color.Transparent,
+                                    labelColor = mutedInk
+                                ),
+                                border = null,
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            FilterChip(
+                                selected = !isHindi,
+                                onClick = { isHindi = false },
+                                shape = CircleShape,
+                                label = {
+                                    Text(
+                                        text = "English",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = primarySaffron,
+                                    selectedLabelColor = colorScheme.onPrimary,
+                                    containerColor = Color.Transparent,
+                                    labelColor = mutedInk
+                                ),
+                                border = null,
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Scrollable Content
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(scrollState),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Short merged DPDP + Disclaimer summary
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = bannerBg),
+                        border = BorderStroke(1.dp, primarySaffron.copy(alpha = if (isDark) 0.35f else 0.25f))
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = context.localizedString(R.string.consent_dpdp_summary_title, isHindi),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = primarySaffron
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = context.localizedString(R.string.consent_dpdp_summary_body, isHindi),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = mutedInk
+                            )
+                        }
+                    }
+
+                    // Withdrawal & Grievance note
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = cardBg),
+                        border = BorderStroke(1.dp, cardBorder)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Gavel,
+                                    contentDescription = null,
+                                    tint = primarySaffron,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = context.localizedString(R.string.consent_withdrawal_title, isHindi),
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = titleInk
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = context.localizedString(
+                                    R.string.consent_withdrawal_body,
+                                    isHindi,
+                                    Constants.GRIEVANCE_EMAIL
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = mutedInk
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = context.localizedString(R.string.consent_read_policy, isHindi),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    textDecoration = TextDecoration.Underline
+                                ),
+                                color = primarySaffron,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { showPrivacyPolicyDialog = true }
+                                    .padding(vertical = 4.dp)
+                                    .testTag("consent_privacy_policy_link")
+                            )
+                        }
+                    }
+
+                    // Checkboxes section
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = cardBg,
+                        border = BorderStroke(1.dp, cardBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = context.localizedString(R.string.consent_prefs_title, isHindi),
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = titleInk
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            // (a) Required: account & consultation service
+                            ConsentCheckboxRow(
+                                checked = isAccountConsentChecked,
+                                onCheckedChange = { isAccountConsentChecked = it },
+                                title = context.localizedString(R.string.consent_req_title, isHindi),
+                                subtitle = context.localizedString(R.string.consent_req_sub, isHindi),
+                                titleColor = titleInk,
+                                subtitleColor = mutedInk,
+                                primaryColor = primarySaffron,
+                                onPrimaryColor = colorScheme.onPrimary,
+                                testTag = "consent_checkbox_required"
+                            )
+
+                            HorizontalDivider(color = cardBorder)
+
+                            // (b) Optional: analytics / crash reports
+                            ConsentCheckboxRow(
+                                checked = isAnalyticsOptIn,
+                                onCheckedChange = { isAnalyticsOptIn = it },
+                                title = context.localizedString(R.string.consent_analytics_title, isHindi),
+                                subtitle = context.localizedString(R.string.consent_analytics_sub, isHindi),
+                                titleColor = titleInk,
+                                subtitleColor = mutedInk,
+                                primaryColor = primarySaffron,
+                                onPrimaryColor = colorScheme.onPrimary,
+                                testTag = "consent_checkbox_analytics"
+                            )
+
+                            HorizontalDivider(color = cardBorder)
+
+                            // (c) Optional: notifications / offers
+                            ConsentCheckboxRow(
+                                checked = isNotificationsOptIn,
+                                onCheckedChange = { isNotificationsOptIn = it },
+                                title = context.localizedString(R.string.consent_notif_title, isHindi),
+                                subtitle = context.localizedString(R.string.consent_notif_sub, isHindi),
+                                titleColor = titleInk,
+                                subtitleColor = mutedInk,
+                                primaryColor = primarySaffron,
+                                onPrimaryColor = colorScheme.onPrimary,
+                                testTag = "consent_checkbox_notifications"
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                submitError?.let { errText ->
+                    Text(
+                        text = errText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.error,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        if (isAccountConsentChecked && !isSubmitting) {
+                            isSubmitting = true
+                            submitError = null
+                            userSession.setAnalyticsConsentEnabled(isAnalyticsOptIn)
+                            userSession.setNotificationsConsentEnabled(isNotificationsOptIn)
+                            runCatching {
+                                FirebaseAnalytics.getInstance(context)
+                                    .setAnalyticsCollectionEnabled(isAnalyticsOptIn)
+                            }
+                            runCatching {
+                                CrashlyticsUtils.setCrashlyticsCollectionEnabled(isAnalyticsOptIn && !BuildConfig.DEBUG)
+                            }
+                            runCatching {
+                                com.example.utils.PerformanceMonitor.setPerformanceCollectionEnabled(isAnalyticsOptIn)
+                            }
+                            UserManager.recordConsent(effectiveUserId, Constants.CONSENT_VERSION) { ok ->
+                                isSubmitting = false
+                                if (ok) {
+                                    userSession.setGivenConsent(effectiveUserId, true)
+                                    userSession.setAcceptedDisclaimer(
+                                        effectiveUserId,
+                                        Constants.DISCLAIMER_VERSION,
+                                        true
+                                    )
+                                    onConsentAccepted()
                                 } else {
-                                    "Could not save your consent. Please check your connection and try again."
+                                    submitError = context.localizedString(R.string.consent_save_error, isHindi)
                                 }
                             }
                         }
-                    }
-                },
-                enabled = isAge18Checked && isConsentChecked && !isSubmitting,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    disabledContainerColor = MaterialTheme.colorScheme.outline
-                )
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
+                    },
+                    enabled = isAccountConsentChecked && !isSubmitting,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .testTag("consent_continue_button"),
+                    shape = RoundedCornerShape(15.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primarySaffron,
+                        contentColor = colorScheme.onPrimary,
+                        disabledContainerColor = primarySaffron.copy(alpha = 0.35f),
+                        disabledContentColor = colorScheme.onPrimary.copy(alpha = 0.85f)
                     )
-                } else {
+                ) {
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            text = context.localizedString(R.string.consent_continue, isHindi),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = colorScheme.onPrimary
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPrivacyPolicyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyPolicyDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = cardBg,
+            title = {
+                Text(
+                    text = context.localizedString(R.string.consent_policy_dialog_title, isHindi),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = titleInk
+                )
+            },
+            text = {
+                Text(
+                    text = context.localizedString(
+                        R.string.consent_policy_dialog_body,
+                        isHindi,
+                        Constants.GRIEVANCE_EMAIL
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = mutedInk
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showPrivacyPolicyDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text(
-                        text = if (isHindi) "सहमति दें व आगे बढ़ें" else "Accept & Continue",
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
+                        text = context.localizedString(R.string.consent_got_it, isHindi),
+                        color = primarySaffron,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun ConsentCheckboxRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    title: String,
+    subtitle: String,
+    titleColor: Color,
+    subtitleColor: Color,
+    primaryColor: Color,
+    onPrimaryColor: Color,
+    testTag: String
+) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .toggleable(
+                value = checked,
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange
+            )
+            .padding(vertical = 8.dp, horizontal = 4.dp)
+            .testTag(testTag)
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            colors = CheckboxDefaults.colors(
+                checkedColor = primaryColor,
+                checkmarkColor = onPrimaryColor
+            ),
+            modifier = Modifier.padding(top = 2.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = titleColor
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = subtitleColor
+            )
         }
     }
 }

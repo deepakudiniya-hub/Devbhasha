@@ -197,7 +197,11 @@ object UserManager {
             }
     }
 
-    fun deleteAccountAndData(uid: String, onResult: (Boolean, String?, Boolean) -> Unit) {
+    fun deleteAccountAndData(
+        uid: String,
+        acknowledgeRefund: Boolean = false,
+        onResult: (Boolean, String?, Boolean) -> Unit
+    ) {
         // onResult(success, errorMessage, requiresReauth)
         val currentAuthUser = FirebaseAuth.getInstance().currentUser
         if (currentAuthUser == null || currentAuthUser.uid != uid) {
@@ -208,7 +212,13 @@ object UserManager {
 
         val functions = com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1")
         functions.getHttpsCallable("secureRequestAccountDeletion")
-            .call(mapOf("confirm" to "DELETE", "reason" to "User requested deletion from app"))
+            .call(
+                mapOf(
+                    "confirm" to "DELETE",
+                    "reason" to "User requested deletion from app",
+                    "acknowledgeRefund" to acknowledgeRefund
+                )
+            )
             .addOnSuccessListener {
                 Log.d(TAG, "Server account deletion queued; signing out.")
                 FirebaseAuth.getInstance().signOut()
@@ -223,7 +233,7 @@ object UserManager {
                         e is com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException ||
                         msg.contains("CREDENTIAL_TOO_OLD", ignoreCase = true) ||
                         msg.contains("recent login", ignoreCase = true)
-                onResult(false, e.localizedMessage ?: "Account deletion failed", isReauthNeeded)
+                onResult(false, "Account deletion failed. Please try again.", isReauthNeeded)
             }
     }
 

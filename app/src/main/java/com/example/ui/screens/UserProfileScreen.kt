@@ -9,29 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Face
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -39,24 +19,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.security.SecureScreenEffect
 import com.example.ui.models.getAvatarById
 import com.example.ui.theme.DevbhashaTheme
-import com.example.ui.theme.MainText
-import com.example.ui.theme.ProfileDivider
-import com.example.ui.theme.ProfileSaffron
-import com.example.ui.theme.SurfaceWhite
 import com.example.utils.FirestoreProvider
 import com.example.utils.LocalFeedbackHandler
 import com.example.utils.UserSession
@@ -80,35 +51,11 @@ fun UserProfileScreen(
     userId: String,
     userNameInitial: String = "",
     onBackClick: (() -> Unit)? = null,
-    onLogoutClick: (() -> Unit)? = null,
-    onOpenWallet: (() -> Unit)? = null,
-    onOpenHelpSupport: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
-    onOpenConsultationHistory: (() -> Unit)? = null,
-    isDarkTheme: Boolean = false,
-    onThemeToggle: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    // Preserve unused navigation parameters cleanly for caller compatibility
-    @Suppress("UNUSED_EXPRESSION")
-    onLogoutClick
-    @Suppress("UNUSED_EXPRESSION")
-    onOpenWallet
-    @Suppress("UNUSED_EXPRESSION")
-    onOpenHelpSupport
-    @Suppress("UNUSED_EXPRESSION")
-    onOpenConsultationHistory
-    @Suppress("UNUSED_EXPRESSION")
-    isDarkTheme
-    @Suppress("UNUSED_EXPRESSION")
-    onThemeToggle
 
-    BackHandler(enabled = onBackClick != null) {
-        onBackClick?.invoke()
-    }
-
-    // Prevent screenshots and recent-apps thumbnail leaks of personal details
-    SecureScreenEffect(enabled = true)
+    var showDiscardChangesDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -166,6 +113,18 @@ fun UserProfileScreen(
     var isUploadingAvatar by remember { mutableStateOf(false) }
     var showAvatarOptionsSheet by remember { mutableStateOf(false) }
     var showAvatarPickerSheet by remember { mutableStateOf(false) }
+
+    val handleBackNavigation: () -> Unit = {
+        if (hasLocalEdits) {
+            showDiscardChangesDialog = true
+        } else {
+            onBackClick?.invoke()
+        }
+    }
+
+    BackHandler(enabled = onBackClick != null || hasLocalEdits) {
+        handleBackNavigation()
+    }
 
     val currentAvatarId by UserSessionViewModel.globalAvatarIdFlow.collectAsStateWithLifecycle()
     val hasSelectedPresetAvatar = userSession.isAuthenticatedUser() && currentAvatarId.startsWith("avatar_")
@@ -417,7 +376,7 @@ fun UserProfileScreen(
         isUploadingAvatar = isUploadingAvatar,
         snackbarHostState = snackbarHostState,
         localizedResources = localizedResources,
-        onBackClick = onBackClick,
+        onBackClick = if (onBackClick != null) handleBackNavigation else null,
         onOpenSettings = onOpenSettings,
         onAvatarUploadClick = {
             feedbackHandler.performTap()
@@ -448,87 +407,22 @@ fun UserProfileScreen(
     )
 
     if (showAvatarOptionsSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showAvatarOptionsSheet = false },
-            sheetState = sheetState,
-            containerColor = SurfaceWhite,
-            contentColor = MainText
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = tr(R.string.profile_avatar_sheet_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MainText
+        ProfileAvatarOptionsSheet(
+            title = tr(R.string.profile_avatar_sheet_title),
+            galleryLabel = tr(R.string.profile_avatar_option_gallery),
+            presetLabel = tr(R.string.profile_avatar_option_preset),
+            onSelectGallery = {
+                showAvatarOptionsSheet = false
+                photoPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = ProfileDivider, thickness = 1.dp)
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .clickable {
-                            showAvatarOptionsSheet = false
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        }
-                        .padding(vertical = 12.dp)
-                        .testTag("profile_avatar_gallery_option"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PhotoLibrary,
-                        contentDescription = null,
-                        tint = ProfileSaffron,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        text = tr(R.string.profile_avatar_option_gallery),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MainText
-                    )
-                }
-
-                HorizontalDivider(color = ProfileDivider, thickness = 1.dp)
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .clickable {
-                            showAvatarOptionsSheet = false
-                            showAvatarPickerSheet = true
-                        }
-                        .padding(vertical = 12.dp)
-                        .testTag("profile_avatar_preset_option"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Face,
-                        contentDescription = null,
-                        tint = ProfileSaffron,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        text = tr(R.string.profile_avatar_option_preset),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MainText
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-        }
+            },
+            onSelectPreset = {
+                showAvatarOptionsSheet = false
+                showAvatarPickerSheet = true
+            },
+            onDismiss = { showAvatarOptionsSheet = false }
+        )
     }
 
     if (showAvatarPickerSheet) {
@@ -557,6 +451,19 @@ fun UserProfileScreen(
                     showMessage(tr(R.string.profile_avatar_sign_in_required))
                 }
             }
+        )
+    }
+
+    if (showDiscardChangesDialog) {
+        ProfileDiscardChangesDialog(
+            isHindiLanguage = isHindiLanguage,
+            onConfirmDiscard = {
+                showDiscardChangesDialog = false
+                hasLocalEdits = false
+                draftForm = savedForm
+                onBackClick?.invoke()
+            },
+            onDismiss = { showDiscardChangesDialog = false }
         )
     }
 }

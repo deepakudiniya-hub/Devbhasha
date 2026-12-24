@@ -207,7 +207,7 @@ test('updateSadhakRates rejects non-providers and suspended providers; updates e
   assert.equal((await db.doc('sadhaks/p1').get()).exists, false);
 });
 
-test('requireRole enforces explicit roles while preserving legacy { admin: true } compatibility', async () => {
+test('requireRole enforces explicit roles and fails closed when role claim is missing', async () => {
   await db.doc('providers/p1').set({ status: 'APPROVED' });
   await db.doc('providers/p1/wallet/summary').set({ balance: 10000, totalEarnings: 10000 });
 
@@ -221,12 +221,11 @@ test('requireRole enforces explicit roles while preserving legacy { admin: true 
     fn.adminRefundToWallet.run(authReq('op', { userId: 'u1', referenceId: 'r1', referenceType: 'payment', amountPaise: 100 }, { role: 'operator' })),
     { code: 'permission-denied' }
   );
-  // Legacy bootstrap admin ({ admin: true } with no role) still works
-  const ok = await fn.adminClawbackFreeTrial.run(
-    authReq('legacy', { uid: 'p1', idempotencyKey: 'k_leg', amountPaise: 1000 }, { admin: true })
+  // Admin missing explicit role claim fails closed
+  await assert.rejects(
+    fn.adminClawbackFreeTrial.run(authReq('legacy', { uid: 'p1', idempotencyKey: 'k_leg', amountPaise: 1000 }, { admin: true })),
+    { code: 'permission-denied' }
   );
-  assert.equal(ok.success, true);
-  assert.equal(ok.newBalancePaise, 9000);
 });
 
 test('adminClawbackFreeTrial requires idempotencyKey, caps amount, prevents negative balance, and deduplicates', async () => {
@@ -300,7 +299,8 @@ test('adminRefundToWallet validates reference existence, owner, status, dedup, a
 });
 
 test('adminProcessPayout validates utr/reason and sends notification once after commit', async () => {
-  await db.doc('providers/p1').set({ status: 'APPROVED', fcmToken: 'tok1' });
+  await db.doc('providers/p1').set({ status: 'APPROVED' });
+  await db.doc('providers/p1/private/device').set({ fcmToken: 'tok1' });
   await db.doc('providers/p1/wallet/summary').set({ balance: 0, pendingPayout: 5000, totalPaidOut: 0 });
   await db.doc('providers/p1/payout_requests/pr1').set({ status: 'pending', amountPaise: 5000 });
   await db.doc('providers/p1/transactions/payout_pr1').set({ status: 'pending', amountPaise: 5000 });

@@ -436,6 +436,8 @@ object WalletRepository {
         }
         return db.collection("walletLedger")
             .whereEqualTo("uid", uid)
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(50)
             .addSnapshotListener { snap, err ->
                 if (err != null) {
                     Log.w(TAG, "walletLedger listener error", err)

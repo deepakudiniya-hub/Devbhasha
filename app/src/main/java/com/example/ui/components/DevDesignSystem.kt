@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,16 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.ui.theme.EditorialLine
-import com.example.ui.theme.GoldStampSoft
-import com.example.ui.theme.Ink
-import com.example.ui.theme.InkSoft
-import com.example.ui.theme.ManropeHindFontFamily
-import com.example.ui.theme.PaperCard
-import com.example.ui.theme.Saffron
-import com.example.ui.theme.SaffronPrimary
-import com.example.ui.theme.Terra
 
 /**
  * Standardized Spacing Scale for DevBhasha
@@ -77,15 +74,28 @@ object DevRadius {
 @Composable
 fun devShimmerBrush(): Brush {
     val colorScheme = MaterialTheme.colorScheme
+    val transition = rememberInfiniteTransition(label = "dev_shimmer")
+    val translateAnim = transition.animateFloat(
+        initialValue = -300f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = 1250,
+                easing = LinearEasing
+            ),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "dev_shimmer_translate"
+    )
     val shimmerColors = listOf(
         colorScheme.surfaceContainer,
-        colorScheme.surfaceContainerLow,
+        colorScheme.surfaceContainerLowest,
         colorScheme.surfaceContainer
     )
     return Brush.linearGradient(
         colors = shimmerColors,
-        start = Offset.Zero,
-        end = Offset(x = 400f, y = 400f)
+        start = Offset(x = translateAnim.value, y = 0f),
+        end = Offset(x = translateAnim.value + 360f, y = 180f)
     )
 }
 
@@ -236,8 +246,8 @@ fun DevPrimaryButton(
     enabled: Boolean = true,
     isLoading: Boolean = false,
     leadingIcon: ImageVector? = null,
-    containerColor: Color = Saffron,
-    contentColor: Color = Color.White
+    containerColor: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary
 ) {
     Surface(
         shape = RoundedCornerShape(DevRadius.button),
@@ -271,7 +281,7 @@ fun DevPrimaryButton(
             }
             Text(
                 text = text,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = contentColor
             )
@@ -307,25 +317,25 @@ fun DevEmptyState(
         ) {
             Surface(
                 shape = CircleShape,
-                color = GoldStampSoft,
-                border = BorderStroke(1.dp, SaffronPrimary.copy(alpha = 0.25f)),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                 modifier = Modifier.size(68.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (symbol.isNotBlank()) {
-                        Text(text = symbol, fontSize = 28.sp)
+                        Text(text = symbol, style = MaterialTheme.typography.headlineMedium)
                     } else if (icon != null) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = Terra,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(30.dp)
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Default.SelfImprovement,
                             contentDescription = null,
-                            tint = Terra,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(30.dp)
                         )
                     }
@@ -336,8 +346,7 @@ fun DevEmptyState(
 
             Text(
                 text = title,
-                fontFamily = ManropeHindFontFamily,
-                fontSize = 17.sp,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
@@ -347,10 +356,9 @@ fun DevEmptyState(
 
             Text(
                 text = description,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                lineHeight = 20.sp
+                textAlign = TextAlign.Center
             )
 
             if (!actionText.isNullOrBlank() && onActionClick != null) {
@@ -358,7 +366,7 @@ fun DevEmptyState(
                 DevPrimaryButton(
                     text = actionText,
                     onClick = onActionClick,
-                    modifier = Modifier.height(46.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }

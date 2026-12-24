@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -52,21 +53,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.models.SadhakItem
-import com.example.ui.theme.CardSurface
-import com.example.ui.theme.DeepSaffron
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.LocalDarkTheme
-import com.example.ui.theme.ManropeHindFontFamily
-import com.example.ui.theme.MutedInk
-import com.example.ui.theme.PrimaryInk
-import com.example.ui.theme.SoftContainer
-import com.example.ui.theme.StatusGreenPill
-import com.example.ui.theme.StatusGreenText
 import com.example.utils.FirestoreProvider
+import com.example.utils.localizedString
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.Query
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -149,12 +143,6 @@ fun SadhakReviewsBottomSheet(
     val context = LocalContext.current
     val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
-    val cardBg = if (isDark) colorScheme.surfaceContainerLow else CardSurface
-    val softBg = if (isDark) colorScheme.surfaceVariant else SoftContainer
-    val borderColor = if (isDark) colorScheme.outlineVariant else HairlineBorder
-    val primaryColor = if (isDark) colorScheme.primary else DeepSaffron
-    val inkPrimary = if (isDark) colorScheme.onSurface else PrimaryInk
-    val inkMuted = if (isDark) colorScheme.onSurfaceVariant else MutedInk
 
     var retryTrigger by remember { mutableIntStateOf(0) }
     var uiState by remember(sadhak.id) { mutableStateOf<ReviewsUiState>(ReviewsUiState.Loading) }
@@ -163,8 +151,9 @@ fun SadhakReviewsBottomSheet(
         uiState = ReviewsUiState.Loading
         runCatching {
             val snap = FirestoreProvider.get(context)
-                .collection("reviews")
+                .collection("public_reviews")
                 .whereEqualTo("providerId", sadhak.id)
+                .whereEqualTo("hidden", false)
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(20)
                 .get()
@@ -175,27 +164,26 @@ fun SadhakReviewsBottomSheet(
         }.onSuccess { items ->
             uiState = ReviewsUiState.Success(items)
         }.onFailure { err ->
-            if (err is kotlinx.coroutines.CancellationException) throw err
+            if (err is CancellationException) throw err
             Log.w("SadhakReviewsSheet", "Failed to load reviews for provider", err)
             uiState = ReviewsUiState.Error
         }
     }
 
     val sadhakName = if (isHindi) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi }
-    val ratingLabel = formatSadhakRating(sadhak.rating, isHindi)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = cardBg,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.extraLarge,
         dragHandle = {
             Surface(
-                shape = RoundedCornerShape(2.dp),
-                color = borderColor,
+                shape = CircleShape,
+                color = colorScheme.outlineVariant,
                 modifier = Modifier
                     .padding(top = 12.dp, bottom = 8.dp)
-                    .size(width = 36.dp, height = 4.dp)
+                    .size(width = 40.dp, height = 4.dp)
             ) {}
         },
         modifier = Modifier.testTag("sadhak_reviews_bottom_sheet")
@@ -214,11 +202,9 @@ fun SadhakReviewsBottomSheet(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        text = if (isHindi) "सत्यापित समीक्षाएं" else "Verified Reviews",
-                        fontFamily = ManropeHindFontFamily,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = inkPrimary
+                        text = context.localizedString(R.string.reviews_title, isHindi),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Row(
@@ -227,34 +213,34 @@ fun SadhakReviewsBottomSheet(
                     ) {
                         Text(
                             text = sadhakName,
-                            fontFamily = ManropeHindFontFamily,
-                            fontSize = 13.sp,
-                            color = inkMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (isDark) colorScheme.secondaryContainer else StatusGreenPill
+                            shape = CircleShape,
+                            color = colorScheme.secondaryContainer
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Star,
-                                    contentDescription = null,
-                                    tint = if (isDark) colorScheme.onSecondaryContainer else StatusGreenText,
-                                    modifier = Modifier.size(12.dp)
-                                )
+                                val hasRating = sadhak.rating.isNotBlank() && (sadhak.rating.toDoubleOrNull() ?: 0.0) > 0.0
+                                if (hasRating) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Star,
+                                        contentDescription = null,
+                                        tint = colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
                                 Text(
-                                    text = ratingLabel,
-                                    fontFamily = ManropeHindFontFamily,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isDark) colorScheme.onSecondaryContainer else StatusGreenText
+                                    text = formatSadhakRating(if (hasRating) sadhak.rating else "", isHindi),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colorScheme.onSecondaryContainer
                                 )
                             }
                         }
@@ -266,14 +252,14 @@ fun SadhakReviewsBottomSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = if (isHindi) "बंद करें" else "Close",
-                        tint = inkMuted
+                        contentDescription = context.localizedString(R.string.reviews_close_cd, isHindi),
+                        tint = colorScheme.onSurfaceVariant
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = borderColor)
+            HorizontalDivider(color = colorScheme.outlineVariant)
             Spacer(modifier = Modifier.height(12.dp))
 
             when (val state = uiState) {
@@ -286,16 +272,15 @@ fun SadhakReviewsBottomSheet(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator(
-                                color = primaryColor,
+                                color = colorScheme.primary,
                                 strokeWidth = 2.5.dp,
                                 modifier = Modifier.size(28.dp)
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = if (isHindi) "समीक्षाएं लोड हो रही हैं..." else "Loading reviews...",
-                                fontFamily = ManropeHindFontFamily,
-                                fontSize = 13.sp,
-                                color = inkMuted
+                                text = context.localizedString(R.string.reviews_loading, isHindi),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -309,25 +294,26 @@ fun SadhakReviewsBottomSheet(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = if (isHindi) "अभी समीक्षाएं लोड नहीं हो सकीं।" else "Could not load reviews right now.",
-                            fontFamily = ManropeHindFontFamily,
-                            fontSize = 14.sp,
-                            color = inkPrimary,
+                            text = context.localizedString(R.string.reviews_error, isHindi),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colorScheme.onSurface,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Button(
                             onClick = { retryTrigger++ },
-                            shape = RoundedCornerShape(999.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = primaryColor),
+                            shape = RoundedCornerShape(15.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colorScheme.primary,
+                                contentColor = colorScheme.onPrimary
+                            ),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("sadhak_reviews_retry_button")
                         ) {
                             Text(
-                                text = if (isHindi) "पुनः प्रयास करें" else "Retry",
-                                fontFamily = ManropeHindFontFamily,
-                                fontWeight = FontWeight.Bold
+                                text = context.localizedString(R.string.reviews_retry, isHindi),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                             )
                         }
                     }
@@ -344,23 +330,20 @@ fun SadhakReviewsBottomSheet(
                             Icon(
                                 imageVector = Icons.Outlined.RateReview,
                                 contentDescription = null,
-                                tint = inkMuted,
+                                tint = colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(34.dp)
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = if (isHindi) "अभी कोई समीक्षा उपलब्ध नहीं है" else "No reviews yet",
-                                fontFamily = ManropeHindFontFamily,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = inkPrimary
+                                text = context.localizedString(R.string.reviews_empty_title, isHindi),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = if (isHindi) "पहले सत्र के बाद साधकों के अनुभव यहां दिखेंगे।" else "Verified seeker feedback will appear here after completed sessions.",
-                                fontFamily = ManropeHindFontFamily,
-                                fontSize = 12.5.sp,
-                                color = inkMuted,
+                                text = context.localizedString(R.string.reviews_empty_subtitle, isHindi),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -375,9 +358,9 @@ fun SadhakReviewsBottomSheet(
                         ) {
                             items(state.items, key = { it.reviewId }) { review ->
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = softBg.copy(alpha = if (isDark) 0.55f else 0.7f),
-                                    border = BorderStroke(1.dp, borderColor),
+                                    shape = MaterialTheme.shapes.large,
+                                    color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.7f),
+                                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
@@ -397,26 +380,23 @@ fun SadhakReviewsBottomSheet(
                                                     Icon(
                                                         imageVector = if (star <= review.rating) Icons.Filled.Star else Icons.Outlined.Star,
                                                         contentDescription = null,
-                                                        tint = if (star <= review.rating) primaryColor else inkMuted.copy(alpha = 0.4f),
+                                                        tint = if (star <= review.rating) colorScheme.primary else colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                                                         modifier = Modifier.size(14.dp)
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text(
                                                     text = reviewAuthorLabel(review.isAnonymous, isHindi),
-                                                    fontFamily = ManropeHindFontFamily,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = inkPrimary
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = colorScheme.onSurface
                                                 )
                                             }
                                             val dateStr = formatReviewDate(review.createdAtMillis, isHindi)
                                             if (dateStr.isNotBlank()) {
                                                 Text(
                                                     text = dateStr,
-                                                    fontFamily = ManropeHindFontFamily,
-                                                    fontSize = 11.sp,
-                                                    color = inkMuted
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         }
@@ -428,16 +408,14 @@ fun SadhakReviewsBottomSheet(
                                             ) {
                                                 review.tags.forEach { tag ->
                                                     Surface(
-                                                        shape = RoundedCornerShape(999.dp),
-                                                        color = cardBg,
-                                                        border = BorderStroke(1.dp, borderColor)
+                                                        shape = CircleShape,
+                                                        color = colorScheme.surfaceContainerLow,
+                                                        border = BorderStroke(1.dp, colorScheme.outlineVariant)
                                                     ) {
                                                         Text(
                                                             text = tag,
-                                                            fontFamily = ManropeHindFontFamily,
-                                                            fontSize = 11.sp,
-                                                            fontWeight = FontWeight.Medium,
-                                                            color = inkPrimary,
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                                            color = colorScheme.onSurface,
                                                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                                         )
                                                     }
@@ -448,10 +426,8 @@ fun SadhakReviewsBottomSheet(
                                         if (review.comment.isNotBlank()) {
                                             Text(
                                                 text = review.comment,
-                                                fontFamily = ManropeHindFontFamily,
-                                                fontSize = 13.sp,
-                                                lineHeight = 19.sp,
-                                                color = inkPrimary
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colorScheme.onSurface
                                             )
                                         }
                                     }

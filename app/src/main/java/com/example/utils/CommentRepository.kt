@@ -20,6 +20,7 @@ object CommentRepository {
             val db = FirestoreProvider.get()
             val snapshot = db.collection("card_comments")
                 .whereEqualTo("cardId", cardId)
+                .limit(50)
                 .get()
                 .await()
             snapshot.documents.map { doc ->

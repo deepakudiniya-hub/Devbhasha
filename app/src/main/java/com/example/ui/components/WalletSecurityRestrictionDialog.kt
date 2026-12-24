@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -11,26 +12,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.BuildConfig
+import com.example.R
+import com.example.utils.localizedString
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 
 /**
- * High-end security restriction dialog that locks access to wallet features
- * when running on rooted devices or untrusted emulator environments.
+ * Security restriction dialog shown when wallet payments are unavailable on the device.
+ * Technical indicators are logged only to Logcat/Crashlytics and never shown to the user.
  */
 @Composable
 fun WalletSecurityRestrictionDialog(
@@ -39,7 +42,19 @@ fun WalletSecurityRestrictionDialog(
     onDismiss: () -> Unit,
     onToggleSimulation: (() -> Unit)? = null
 ) {
+    val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
+
+    LaunchedEffect(indicators) {
+        if (indicators.isNotEmpty()) {
+            val summary = indicators.joinToString("; ")
+            Log.w("WalletSecurity", "Payments restricted due to device security flags: $summary")
+            runCatching {
+                FirebaseCrashlytics.getInstance().log("WalletSecurityRestriction: $summary")
+            }
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -64,7 +79,6 @@ fun WalletSecurityRestrictionDialog(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Warning Shield Icon Badge
                 Box(
                     modifier = Modifier
                         .size(72.dp)
@@ -81,7 +95,7 @@ fun WalletSecurityRestrictionDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Default.GppBad,
-                        contentDescription = "Security Alert",
+                        contentDescription = context.localizedString(R.string.wallet_sec_alert_cd, isHindi),
                         tint = colorScheme.error,
                         modifier = Modifier.size(40.dp)
                     )
@@ -89,92 +103,25 @@ fun WalletSecurityRestrictionDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Title
                 Text(
-                    text = if (isHindi) "सुरक्षा चेतावनी: प्रतिबंधित उपकरण" else "Security Alert: Untrusted Device",
-                    fontSize = 18.sp,
+                    text = context.localizedString(R.string.wallet_sec_title, isHindi),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = colorScheme.error,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Explanatory Subtitle
                 Text(
-                    text = if (isHindi)
-                        "वित्तीय धोखाधड़ी और अनधिकृत छेड़छाड़ से सुरक्षा हेतु, रूटेड (Rooted) या असुरक्षित एमुलेटर उपकरणों पर Devbhasha वॉलेट व भुगतान सेवाएं प्रतिबंधित हैं।"
-                    else
-                        "To protect your financial transactions from fraud or tampering, Devbhasha wallet operations and recharge services are restricted on rooted devices or untrusted environments.",
-                    fontSize = 13.5.sp,
+                    text = context.localizedString(R.string.wallet_sec_body, isHindi),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 19.sp
+                    textAlign = TextAlign.Center
                 )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Threat Indicators Box
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = colorScheme.errorContainer.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.25f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = colorScheme.error,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isHindi) "पहचाने गए सुरक्षा जोखिम:" else "Detected Security Flags:",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colorScheme.onErrorContainer
-                            )
-                        }
-
-                        val displayFlags = if (indicators.isNotEmpty()) {
-                            indicators
-                        } else {
-                            listOf(
-                                if (isHindi) "सुपरयूज़र (SU) या अनधिकृत बाइनरी उपस्थिति" else "Superuser (SU) or unauthorized binary detected",
-                                if (isHindi) "Play Integrity / SafetyNet सुरक्षा सत्यापन विफल" else "Play Integrity verification standard unfulfilled"
-                            )
-                        }
-
-                        displayFlags.forEach { flag ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Text(
-                                    text = "•",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colorScheme.error,
-                                    modifier = Modifier.padding(end = 6.dp)
-                                )
-                                Text(
-                                    text = flag,
-                                    fontSize = 12.sp,
-                                    color = colorScheme.onErrorContainer
-                                )
-                            }
-                        }
-                    }
-                }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Primary CTA: Go Back / Return to Safety
                 Button(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(12.dp),
@@ -184,7 +131,7 @@ fun WalletSecurityRestrictionDialog(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("dismiss_security_dialog_button")
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -195,14 +142,13 @@ fun WalletSecurityRestrictionDialog(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isHindi) "मुख्य पृष्ठ पर वापस जाएं" else "Return to Home",
+                            text = context.localizedString(R.string.wallet_sec_return_home, isHindi),
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
 
-                // Debug preview toggle for development testing
                 if (BuildConfig.DEBUG && onToggleSimulation != null) {
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedButton(
@@ -211,7 +157,7 @@ fun WalletSecurityRestrictionDialog(
                         border = BorderStroke(1.dp, colorScheme.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("toggle_simulation_button")
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -223,8 +169,8 @@ fun WalletSecurityRestrictionDialog(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (isHindi) "सुरक्षा सिमुलेशन टॉगल करें (Debug)" else "Toggle Security Simulation (Debug)",
-                                fontSize = 12.sp,
+                                text = context.localizedString(R.string.wallet_sec_toggle_sim, isHindi),
+                                style = MaterialTheme.typography.labelMedium,
                                 color = colorScheme.onSurfaceVariant
                             )
                         }

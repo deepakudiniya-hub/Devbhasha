@@ -1,63 +1,37 @@
 package com.example.ui.screens
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.*
-import com.example.ui.components.PostConsultationReviewDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.models.SadhakItem
+import com.example.ui.components.PostConsultationReviewDialog
 import com.example.ui.components.SessionStatusBar
 import com.example.ui.components.rememberSessionController
 import com.example.ui.components.sessionErrorText
+import com.example.ui.models.SadhakItem
 import com.example.utils.AnalyticsHelper
-import com.example.utils.PriceLabels
-import com.example.utils.SessionBillingException
 import com.example.utils.SessionType
 import com.example.utils.UserSession
-import com.example.ui.theme.*
+import com.example.utils.localizedString
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -81,6 +55,7 @@ data class ChatMessage(
 /**
  * Full-screen Interactive Live Chat Conversation Room with Sadhak
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveChatRoomScreen(
     sadhak: SadhakItem,
@@ -94,8 +69,6 @@ fun LiveChatRoomScreen(
     onAddBalance: () -> Unit,
     sessionType: SessionType = SessionType.CHAT_PER_MIN,
     sessionId: String? = null,
-    // Pre-filled (not auto-sent) text for the message box, e.g. a question the
-    // user just submitted from a topic FAQ screen. Empty = old behaviour.
     initialMessage: String = ""
 ) {
     val context = LocalContext.current
@@ -116,17 +89,17 @@ fun LiveChatRoomScreen(
 
     com.example.security.SecureScreenEffect(enabled = true)
 
-    var currentSessionId by remember(sadhak.id, sessionId) { mutableStateOf<String?>(sessionId) }
-
+    var currentSessionId by remember(sadhak.id, sessionId) { mutableStateOf(sessionId) }
     var showChatReviewDialog by remember { mutableStateOf(false) }
+    var showEndChatConfirmDialog by remember { mutableStateOf(false) }
+    var showSwitchToCallConfirmDialog by remember { mutableStateOf(false) }
 
-    // Server-billed session: price, duration and debit are decided by Cloud Functions.
     val sessionController = rememberSessionController(
         type = sessionType,
         providerId = sadhak.id,
         onExpired = {
             AnalyticsHelper.logSessionEnd()
-            showSnack(if (isHindi) "सत्र का समय समाप्त हो गया" else "Session time is over")
+            showSnack(context.localizedString(R.string.chat_session_ended_time_over, isHindi))
             showChatReviewDialog = true
         }
     )
@@ -136,13 +109,49 @@ fun LiveChatRoomScreen(
     val latestEffectiveUserId by rememberUpdatedState(effectiveUserId)
     val latestSadhak by rememberUpdatedState(sadhak)
 
-    BackHandler {
-        sessionController.end()
-        if (sessionController.session != null) {
-            showChatReviewDialog = true
+    fun requestEndChat() {
+        if (sessionController.session != null && !sessionController.isEnded) {
+            showEndChatConfirmDialog = true
         } else {
-            onCloseChat()
+            sessionController.end()
+            if (sessionController.session != null) {
+                showChatReviewDialog = true
+            } else {
+                onCloseChat()
+            }
         }
+    }
+
+    BackHandler { requestEndChat() }
+
+    if (showEndChatConfirmDialog) {
+        ChatEndConfirmDialog(
+            isHindi = isHindi,
+            onConfirm = {
+                showEndChatConfirmDialog = false
+                sessionController.end()
+                if (sessionController.session != null) {
+                    showChatReviewDialog = true
+                } else {
+                    onCloseChat()
+                }
+            },
+            onDismiss = { showEndChatConfirmDialog = false }
+        )
+    }
+
+    if (showSwitchToCallConfirmDialog) {
+        val callRate = com.example.utils.Pricing.displayCallRate(sadhak)
+        ChatSwitchToCallDialog(
+            callRate = callRate,
+            isHindi = isHindi,
+            onConfirm = {
+                showSwitchToCallConfirmDialog = false
+                sessionController.end()
+                onStartCall()
+            },
+            onDismiss = { showSwitchToCallConfirmDialog = false }
+        )
     }
 
     if (showChatReviewDialog) {
@@ -171,28 +180,51 @@ fun LiveChatRoomScreen(
         sessionController.sessionId.takeIf { it.isNotBlank() }?.let { currentSessionId = it }
     }
 
+    LaunchedEffect(sessionController.sessionId, sessionController.isActive) {
+        val activeSid = sessionController.sessionId
+        if (activeSid.isBlank() || !sessionController.isActive) return@LaunchedEffect
+        while (true) {
+            com.example.utils.SessionBilling.sendHeartbeat(activeSid)
+            delay(15_000L)
+        }
+    }
+
     LaunchedEffect(sessionController.error, sessionController.session) {
         val err = sessionController.error
         if (err != null && sessionController.session == null) {
             showSnack(sessionErrorText(err, isHindi))
-            val minRate = com.example.utils.Pricing.clampPerMinRate(sadhak.chatPricePerMin).toDouble()
-            if ((err is SessionBillingException && err.isInsufficientBalance) || walletBalance < minRate) {
+            val minRate = com.example.utils.Pricing.displayChatRate(sadhak).toDouble()
+            if (err.isInsufficientBalance || walletBalance < minRate) {
                 onLowBalance()
             }
         }
     }
 
-    var inputMessage by remember { mutableStateOf(initialMessage) }
+    var inputMessage by rememberSaveable(sadhak.id, initialMessage) { mutableStateOf(initialMessage) }
     var isSending by remember { mutableStateOf(false) }
     var isSadhakTyping by remember { mutableStateOf(false) }
 
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var messagesLoadError by remember { mutableStateOf(false) }
+    var messagesRetryTrigger by remember { mutableIntStateOf(0) }
+    var showSessionInfoSheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
+    if (showSessionInfoSheet) {
+        ChatSessionDetailsSheet(
+            walletBalance = walletBalance,
+            activeChatRate = com.example.utils.Pricing.displayChatRate(sadhak),
+            isHindi = isHindi,
+            onDismiss = { showSessionInfoSheet = false },
+            onAddBalance = onAddBalance
+        )
+    }
+
     // Chat messages live in chats/{sessionId}/messages; listen limitToLast(50).
-    DisposableEffect(currentSessionId) {
+    DisposableEffect(currentSessionId, messagesRetryTrigger) {
         val sid = currentSessionId
         if (sid == null) return@DisposableEffect onDispose { }
+        messagesLoadError = false
         val messagesRef = db.collection("chats")
             .document(sid)
             .collection("messages")
@@ -200,7 +232,12 @@ fun LiveChatRoomScreen(
         val registration = messagesRef.orderBy("timestamp", Query.Direction.ASCENDING)
             .limitToLast(50)
             .addSnapshotListener { snapshot, e ->
-                if (e != null) return@addSnapshotListener
+                if (e != null) {
+                    android.util.Log.w("ChatConsultation", "Messages listener failed", e)
+                    messagesLoadError = true
+                    return@addSnapshotListener
+                }
+                messagesLoadError = false
                 if (snapshot != null) {
                     val uid = latestEffectiveUserId
                     val uName = latestUserName
@@ -225,7 +262,8 @@ fun LiveChatRoomScreen(
                             id = id,
                             senderId = senderId,
                             senderName = senderName.ifBlank {
-                                if (isFromUser) uName.ifBlank { "You" } else (if (hi) s.nameHi else s.nameEn)
+                                if (isFromUser) uName.ifBlank { context.localizedString(R.string.chat_sender_you, hi) }
+                                else if (hi) s.nameHi.ifBlank { s.nameEn } else s.nameEn.ifBlank { s.nameHi }
                             },
                             text = text,
                             isFromUser = isFromUser,
@@ -238,20 +276,21 @@ fun LiveChatRoomScreen(
         onDispose { registration.remove() }
     }
 
-    // Scroll to bottom when new message arrives (header date chip occupies index 0)
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.size)
         }
     }
 
-    val quickQuestions = listOf(
-        if (isHindi) "मेरी मार्गदर्शन में सरकारी नौकरी का योग कब है?" else "Government Job prospects in my guidance?",
-        if (isHindi) "विवाह में आ रही बाधा व सटीक समय बताएं" else "Marriage timing & remedies",
-        if (isHindi) "व्यापार में वृद्धि हेतु सात्विक उपाय बताएं" else "Remedies for business growth",
-        if (isHindi) "स्वास्थ्य एवं मानसिक शांति हेतु मंत्र जप" else "Mantras for health and peace of mind",
-        if (isHindi) "आज का शुभ मुहूर्त व राहुकाल का प्रभाव" else "Today's auspicious muhurat & guidance"
-    )
+    val quickQuestions = remember(isHindi) {
+        listOf(
+            context.localizedString(R.string.chat_quick_q1, isHindi),
+            context.localizedString(R.string.chat_quick_q2, isHindi),
+            context.localizedString(R.string.chat_quick_q3, isHindi),
+            context.localizedString(R.string.chat_quick_q4, isHindi),
+            context.localizedString(R.string.chat_quick_q5, isHindi)
+        )
+    }
 
     var pendingCrisisMessage by remember { mutableStateOf<String?>(null) }
 
@@ -268,12 +307,12 @@ fun LiveChatRoomScreen(
                     sessionController.retry()
                 }
             } else {
-                showSnack(if (isHindi) "सत्र जुड़ रहा है, कृपया प्रतीक्षा करें..." else "Connecting session, please wait...")
+                showSnack(context.localizedString(R.string.chat_connecting_wait, isHindi))
             }
             return
         }
         if (sessionController.isEnded) {
-            showSnack(if (isHindi) "सत्र समाप्त हो गया है" else "Session has ended")
+            showSnack(context.localizedString(R.string.chat_session_has_ended, isHindi))
             return
         }
 
@@ -286,9 +325,7 @@ fun LiveChatRoomScreen(
         val verifiedSenderId = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull() ?: effectiveUserId
         val isPendingSession = !sessionController.isActive && sessionController.serverStatus == "pending"
         if (isPendingSession && messages.any { it.isFromUser || it.senderId == verifiedSenderId }) {
-            showSnack(
-                if (isHindi) "प्रारंभिक संदेश भेजा जा चुका है। कृपया साधक के स्वीकार करने की प्रतीक्षा करें।" else "Initial message sent. Please wait for the Sadhak to accept."
-            )
+            showSnack(context.localizedString(R.string.chat_initial_msg_sent_wait, isHindi))
             return
         }
 
@@ -302,14 +339,12 @@ fun LiveChatRoomScreen(
                         senderName = userName.ifBlank { "User" }
                     )
                     if (res.isSuccess) {
-                        if (inputMessage.trim() == trimmed) {
-                            inputMessage = ""
-                        }
+                        if (inputMessage.trim() == trimmed) inputMessage = ""
                         focusManager.clearFocus()
                         com.example.utils.SessionBilling.confirmConnection(sid)
                     } else {
-                        val err = res.exceptionOrNull()
-                        showSnack(err?.message ?: "Failed to send initial message")
+                        android.util.Log.w("ChatConsultation", "Initial message send failed", res.exceptionOrNull())
+                        showSnack(context.localizedString(R.string.chat_initial_msg_failed, isHindi))
                     }
                 } finally {
                     isSending = false
@@ -319,47 +354,27 @@ fun LiveChatRoomScreen(
         }
 
         val msgId = UUID.randomUUID().toString()
-        val nowMs = System.currentTimeMillis()
-        val expireAtTimestamp = com.google.firebase.Timestamp(java.util.Date(nowMs + 365L * 86_400_000L))
-
-        val userMsg = hashMapOf<String, Any>(
-            "id" to msgId,
-            "senderId" to verifiedSenderId,
-            "senderName" to userName.ifBlank { "User" },
-            "text" to finalText,
-            "isFromUser" to true,
-            "fromUser" to true,
-            "timestamp" to nowMs,
-            "expireAt" to expireAtTimestamp
-        )
-
-        val chatDocRef = db.collection("chats").document(sid)
-        val chatMsgRef = chatDocRef.collection("messages").document(msgId)
-
         isSending = true
-        chatMsgRef.set(userMsg)
-            .addOnSuccessListener {
-                isSending = false
-                if (inputMessage.trim() == trimmed) {
-                    inputMessage = ""
-                }
-                focusManager.clearFocus()
-                chatDocRef.update(
-                    mapOf(
-                        "lastMessage" to finalText,
-                        "lastMessageAt" to FieldValue.serverTimestamp(),
-                        "lastSenderId" to verifiedSenderId,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).addOnFailureListener {}
-                coroutineScope.launch {
+        coroutineScope.launch {
+            try {
+                val res = com.example.utils.SessionBilling.sendChatMessage(
+                    sessionId = sid,
+                    msgId = msgId,
+                    text = finalText,
+                    senderName = userName.ifBlank { "User" }
+                )
+                if (res.isSuccess) {
+                    if (inputMessage.trim() == trimmed) inputMessage = ""
+                    focusManager.clearFocus()
                     com.example.utils.SessionBilling.confirmConnection(sid)
+                } else {
+                    android.util.Log.w("ChatConsultation", "Chat message send failed", res.exceptionOrNull())
+                    showSnack(context.localizedString(R.string.chat_msg_send_failed, isHindi))
                 }
-            }
-            .addOnFailureListener { e ->
+            } finally {
                 isSending = false
-                showSnack("Failed to send: ${e.message}")
             }
+        }
     }
 
     fun sendMessage(textToSend: String) {
@@ -375,248 +390,52 @@ fun LiveChatRoomScreen(
     val todayFormatted = remember {
         SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
     }
+    val sadhakDisplayName = if (isHindi) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi }
 
     Scaffold(
+        modifier = Modifier.testTag("chat_room_screen"),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            // 1. Top App Bar - SaffronDark background
-            Surface(
-                color = SaffronDark,
-                shadowElevation = 4.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = {
-                        sessionController.end()
-                        if (sessionController.session != null) {
-                            showChatReviewDialog = true
-                        } else {
-                            onCloseChat()
-                        }
-                    }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White
-                        )
-                    }
-
-                    // Circular Sadhak uploaded photo with subtle golden ring
-                    com.example.ui.components.SadhakAvatar(
-                        sadhak = sadhak,
-                        isHindi = isHindi,
-                        size = 42.dp,
-                        borderColor = SaffronPrimary,
-                        borderWidth = 1.5.dp,
-                        backgroundColor = SaffronPrimary,
-                        initialTextColor = Color.White,
-                        initialFontSize = 17.sp,
-                        showOnlineBadge = false
-                    )
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isHindi) sadhak.nameHi else sadhak.nameEn,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            sessionController.isActive -> GreenPrimary
-                                            sessionController.error != null && sessionController.session == null -> MaterialTheme.colorScheme.error
-                                            else -> MaterialTheme.colorScheme.tertiary
-                                        }
-                                    )
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .border(0.5.dp, Color.White, CircleShape)
-                                )
-                            }
-                            Text(
-                                text = when {
-                                    isSadhakTyping -> if (isHindi) "टाइप कर रहे हैं..." else "Typing..."
-                                    sessionController.isActive -> if (isHindi) "लाइव जुड़ाव" else "Connected"
-                                    sessionController.error != null && sessionController.session == null ->
-                                        if (isHindi) "कनेक्ट नहीं हो सका" else "Not connected"
-                                    else -> if (isHindi) "जुड़ रहे हैं..." else "Connecting..."
-                                },
-                                fontSize = 11.5.sp,
-                                color = Color.White.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-
-                    // Direct audio call action icon
-                    IconButton(onClick = {
-                        sessionController.end()
-                        onStartCall()
-                    }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Phone,
-                            contentDescription = "Audio Call",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    // Menu icon in white
-                    IconButton(onClick = {
-                        showSnack("Wallet: ₹${walletBalance.toInt()} • ${PriceLabels.forType(sessionType)}")
-                    }) {
-                        Icon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = "Menu",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
+            ChatRoomTopBar(
+                sadhak = sadhak,
+                isHindi = isHindi,
+                isSadhakTyping = isSadhakTyping,
+                isSessionActive = sessionController.isActive,
+                hasConnectionError = sessionController.error != null && sessionController.session == null,
+                onBackClick = { requestEndChat() },
+                onCallClick = { showSwitchToCallConfirmDialog = true },
+                onMenuClick = { showSessionInfoSheet = true }
+            )
         },
         bottomBar = {
-            // 4. Bottom Input Bar - Theme-aware elevated container at bottom with 16.dp padding
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 8.dp,
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .imePadding()
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    // Quick Questions Row
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(bottom = 10.dp)
-                    ) {
-                        items(quickQuestions, key = { it }) { q ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable { sendMessage(q) }
-                            ) {
-                                Text(
-                                    text = q,
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
+            ChatComposerBar(
+                inputMessage = inputMessage,
+                isSending = isSending,
+                isHindi = isHindi,
+                quickQuestions = quickQuestions,
+                onInputChange = { inputMessage = it },
+                onQuickQuestionClick = { sendMessage(it) },
+                onShareBirthDetails = {
+                    val sessionPrefs = UserSession(context)
+                    val dob = sessionPrefs.getBirthDate().trim()
+                    val tob = sessionPrefs.getBirthTime().trim()
+                    val pob = sessionPrefs.getBirthPlace().trim()
+                    val parts = buildList {
+                        if (dob.isNotBlank()) add(context.localizedString(R.string.chat_birth_dob_part, isHindi, dob))
+                        if (tob.isNotBlank()) add(context.localizedString(R.string.chat_birth_time_part, isHindi, tob))
+                        if (pob.isNotBlank()) add(context.localizedString(R.string.chat_birth_place_part, isHindi, pob))
                     }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        // Left: Share saved Birth Details (+) icon
-                        IconButton(
-                            onClick = {
-                                val sessionPrefs = UserSession(context)
-                                val dob = sessionPrefs.getBirthDate().trim()
-                                val tob = sessionPrefs.getBirthTime().trim()
-                                val pob = sessionPrefs.getBirthPlace().trim()
-                                val parts = buildList {
-                                    if (dob.isNotBlank()) add("DOB: $dob")
-                                    if (tob.isNotBlank()) add("Time: $tob")
-                                    if (pob.isNotBlank()) add("Place: $pob")
-                                }
-                                if (parts.isEmpty()) {
-                                    showSnack(
-                                        if (isHindi) "कृपया पहले प्रोफ़ाइल में अपना जन्म विवरण जोड़ें" else "Please add your birth details in Profile first"
-                                    )
-                                } else {
-                                    sendMessage(
-                                        if (isHindi) "[मेरा जन्म विवरण: ${parts.joinToString(" | ")}]"
-                                        else "[Birth Details: ${parts.joinToString(" | ")}]"
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = "Share Birth Details",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        OutlinedTextField(
-                            value = inputMessage,
-                            onValueChange = { inputMessage = it },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 52.dp)
-                                .clip(RoundedCornerShape(24.dp)),
-                            placeholder = {
-                                Text(
-                                    text = if (isHindi) "अपना संदेश लिखें..." else "Type your message...",
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(onSend = { sendMessage(inputMessage) }),
-                            maxLines = 3,
-                            shape = RoundedCornerShape(24.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = SaffronPrimary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            )
-                        )
-
-                        // Right: Circular Saffron send button (SaffronPrimary, size 48.dp)
-                        IconButton(
-                            onClick = { sendMessage(inputMessage) },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(SaffronPrimary)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = "Send",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                    if (parts.isEmpty()) {
+                        showSnack(context.localizedString(R.string.chat_birth_details_missing, isHindi))
+                    } else {
+                        sendMessage(context.localizedString(R.string.chat_birth_details_tag, isHindi, parts.joinToString(" | ")))
                     }
-                }
-            }
+                },
+                onSendClick = { sendMessage(inputMessage) }
+            )
         }
     ) { innerPadding ->
-        // 2. Chat Body & Message Bubbles (Cream Background #F9FBF9)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -627,22 +446,24 @@ fun LiveChatRoomScreen(
                 controller = sessionController,
                 isHindi = isHindi,
                 darkBackground = false,
+                onAddBalance = onAddBalance,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
+                    .testTag("chat_session_status_bar")
             )
 
-            // Message Bubble List
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp)
+                    .testTag("chat_messages_list"),
                 contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item {
+                item(key = "chat_date_chip") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -650,177 +471,49 @@ fun LiveChatRoomScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            modifier = Modifier.testTag("chat_date_chip")
                         ) {
                             Text(
                                 text = todayFormatted,
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Medium
+                                ),
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                             )
                         }
                     }
                 }
 
-                if (messages.isEmpty()) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = if (sessionController.isActive) {
-                                        if (isHindi) "${sadhak.nameHi} के साथ परामर्श शुरू हो गया है। अपना प्रश्न नीचे भेजें।"
-                                        else "Connected with ${sadhak.nameEn}. Send your message below to begin."
-                                    } else {
-                                        if (isHindi) "${sadhak.nameHi} को अनुरोध भेजा गया है। आप अपना पहला प्रश्न अभी लिखकर भेज सकते हैं।"
-                                        else "Request sent to ${sadhak.nameEn}. You can send your first message right away."
-                                    },
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
+                if (messagesLoadError) {
+                    item(key = "messages_load_error") {
+                        ChatMessagesErrorCard(
+                            isHindi = isHindi,
+                            onRetry = { messagesRetryTrigger++ }
+                        )
+                    }
+                }
+
+                if (messages.isEmpty() && !messagesLoadError) {
+                    item(key = "chat_empty_notice") {
+                        ChatEmptyNoticeCard(
+                            sadhakName = sadhakDisplayName,
+                            isActive = sessionController.isActive,
+                            isHindi = isHindi
+                        )
                     }
                 }
 
                 items(messages, key = { it.id }) { msg ->
-                    if (msg.isSpecialCard) {
-                        // 3. Special spiritual Card Component (Inside Chat)
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.tertiary),
-                            shadowElevation = 2.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f),
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                painter = painterResource(id = R.drawable.ic_spiritual_lotus),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = msg.cardTitle ?: "विशेष उपाय: शुक्ल पक्ष",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = msg.text,
-                                    fontSize = 13.5.sp,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    lineHeight = 19.sp
-                                )
-                            }
-                        }
-                    } else {
-                        val isUser = msg.isFromUser
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (isUser) SaffronPrimary else MaterialTheme.colorScheme.surface,
-                                border = if (isUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                shadowElevation = 1.dp,
-                                modifier = Modifier.widthIn(max = 300.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                                ) {
-                                    if (!isUser) {
-                                        Text(
-                                            text = msg.senderName,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                    }
-
-                                    Text(
-                                        text = msg.text,
-                                        fontSize = 14.sp,
-                                        color = if (isUser) Color.White else MaterialTheme.colorScheme.onSurface,
-                                        lineHeight = 20.sp
-                                    )
-
-                                    Spacer(modifier = Modifier.height(4.dp))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = msg.formattedTime,
-                                            fontSize = 11.sp,
-                                            color = if (isUser) Color.White.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        if (isUser) {
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Icon(
-                                                imageVector = Icons.Filled.DoneAll,
-                                                contentDescription = "Read",
-                                                tint = Color.White.copy(alpha = 0.85f),
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    ChatMessageBubble(msg = msg, isHindi = isHindi)
                 }
 
                 if (isSadhakTyping) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.padding(start = 4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${if (isHindi) sadhak.nameHi else sadhak.nameEn} विचार कर रहे हैं...",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
+                    item(key = "chat_typing_indicator") {
+                        ChatTypingBubble(sadhakName = sadhakDisplayName, isHindi = isHindi)
                     }
                 }
             }
@@ -828,32 +521,42 @@ fun LiveChatRoomScreen(
     }
 
     pendingCrisisMessage?.let { msg ->
+        val colorScheme = MaterialTheme.colorScheme
         AlertDialog(
             onDismissRequest = { pendingCrisisMessage = null },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = colorScheme.surface,
+            modifier = Modifier.testTag("chat_crisis_dialog"),
             title = {
                 Text(
-                    stringResource(R.string.crisis_dialog_title),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = SaffronPrimary
+                    text = context.localizedString(R.string.crisis_dialog_title, isHindi),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colorScheme.primary
                 )
             },
             text = {
                 Text(
-                    text = stringResource(R.string.crisis_dialog_body),
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 20.sp
+                    text = context.localizedString(R.string.crisis_dialog_body, isHindi),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colorScheme.onSurfaceVariant
                 )
             },
             confirmButton = {
                 Button(
-                    onClick = {
-                        com.example.utils.SafetyAndCrisisManager.callTeleManas(context)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = SaffronPrimary)
+                    onClick = { com.example.utils.SafetyAndCrisisManager.callTeleManas(context) },
+                    shape = RoundedCornerShape(15.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colorScheme.primary,
+                        contentColor = colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("chat_crisis_call_button")
                 ) {
-                    Text(stringResource(R.string.crisis_call_tele_manas))
+                    Text(
+                        text = context.localizedString(R.string.crisis_call_tele_manas, isHindi),
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             },
             dismissButton = {
@@ -861,9 +564,15 @@ fun LiveChatRoomScreen(
                     onClick = {
                         pendingCrisisMessage = null
                         executeSend(msg)
-                    }
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("chat_crisis_send_anyway_button")
                 ) {
-                    Text(stringResource(R.string.crisis_send_anyway))
+                    Text(
+                        text = context.localizedString(R.string.crisis_send_anyway, isHindi),
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             }
         )

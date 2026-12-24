@@ -1,7 +1,6 @@
 package com.example.utils
 
 import android.app.Activity
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -38,14 +37,23 @@ object PerformanceMonitor {
     private val frameMetricsListeners = ConcurrentHashMap<String, Window.OnFrameMetricsAvailableListener>()
     private val frameHandler by lazy { Handler(Looper.getMainLooper()) }
 
+    fun setPerformanceCollectionEnabled(enabled: Boolean) {
+        try {
+            FirebasePerformance.getInstance().isPerformanceCollectionEnabled = enabled
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to update performance collection state: ${e.message}")
+        }
+    }
+
     /**
      * Initializes Firebase Performance Monitoring and starts the cold-start trace in Application.onCreate().
+     * Collection stays off until explicitly enabled after user consent.
      */
     fun initAndStartAppStartupTrace() {
         try {
             appStartElapsedRealtimeMs = SystemClock.elapsedRealtime()
             val perf = FirebasePerformance.getInstance()
-            perf.isPerformanceCollectionEnabled = true
+            if (!perf.isPerformanceCollectionEnabled) return
 
             val trace = perf.newTrace(TRACE_APP_STARTUP)
             trace.putAttribute("startup_type", "cold_start")
@@ -120,7 +128,7 @@ object PerformanceMonitor {
             }
 
             // Attach Window.OnFrameMetricsAvailableListener (API 24+) to track jank/slow/frozen frames
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity?.window != null) {
+            if (activity?.window != null) {
                 val listener = Window.OnFrameMetricsAvailableListener { _, frameMetrics, _ ->
                     val active = activeTraces[traceKey] ?: return@OnFrameMetricsAvailableListener
                     val totalDurationNs = frameMetrics.getMetric(FrameMetrics.TOTAL_DURATION)
@@ -150,12 +158,10 @@ object PerformanceMonitor {
         val sanitized = screenName.lowercase().replace(Regex("[^a-z0-9_]"), "_").take(24)
         val traceKey = "screen_render_$sanitized"
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            val listener = frameMetricsListeners.remove(traceKey)
-            if (listener != null && activity?.window != null) {
-                runCatching {
-                    activity.window.removeOnFrameMetricsAvailableListener(listener)
-                }
+        val listener = frameMetricsListeners.remove(traceKey)
+        if (listener != null && activity?.window != null) {
+            runCatching {
+                activity.window.removeOnFrameMetricsAvailableListener(listener)
             }
         }
 

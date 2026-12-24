@@ -34,8 +34,22 @@ object AgoraVoiceManager {
     private var activeAppId: String? = null
 
     @Volatile
+    private var activeSessionId: String? = null
+
+    @Volatile
     var isSimulationMode = true
         private set
+
+    fun isJoinedForSession(sessionId: String): Boolean =
+        sessionId.isNotBlank() && activeSessionId == sessionId && rtcEngine != null
+
+    fun markActiveSession(sessionId: String?) {
+        activeSessionId = sessionId?.takeIf { it.isNotBlank() }
+    }
+
+    fun clearCallbacks() {
+        synchronized(this) { clearCallbacksLocked() }
+    }
 
     @Volatile
     var onRemoteJoined: (() -> Unit)? = null
@@ -333,6 +347,7 @@ object AgoraVoiceManager {
             engineToLeave = rtcEngine
             rtcEngine = null
             activeAppId = null
+            activeSessionId = null
             isSimulationMode = true
             clearCallbacksLocked()
         }
@@ -350,6 +365,7 @@ object AgoraVoiceManager {
             engineToDestroy = rtcEngine
             rtcEngine = null
             activeAppId = null
+            activeSessionId = null
             isSimulationMode = true
             clearCallbacksLocked()
         }

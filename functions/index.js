@@ -19,6 +19,7 @@ const { onDocumentUpdated, onDocumentCreated, onDocumentWritten, onDocumentDelet
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { defineSecret, defineString } = require("firebase-functions/params");
 const { setGlobalOptions } = require("firebase-functions/v2");
+// TODO: Evaluate migrating region to asia-south1 for lower latency in India (do not change until Android client endpoints migrate together).
 setGlobalOptions({ region: "us-central1" });
 const admin = require("firebase-admin");
 const crypto = require("crypto");
@@ -55,10 +56,8 @@ function onCall(options, handler) {
 }
 
 const CALL_PATH_WARM_OPTS = {
-  // Keeps critical call-path Cloud Run instances warm to avoid cold-start ringing/join latency.
-  // Cost note: minInstances: 1 incurs continuous idle billing for each function it is applied to
-  // (startSession, getAgoraToken, acceptSession). Region stays us-central1 to match Android clients.
-  minInstances: 1,
+  // Cost optimization: minInstances set to 0 for call-path callables; only razorpayWebhook keeps minInstances: 1.
+  minInstances: 0,
 };
 
 const RAZORPAY_KEY_ID = defineSecret("RAZORPAY_KEY_ID");
@@ -71,20 +70,30 @@ const RAZORPAY_SECRETS = [RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET];
 // Firestore triggers must point at the named database.
 const FIRESTORE_TRIGGER_OPTS = { database: FIRESTORE_DB_ID };
 
+let _serverConfigCache = null;
+let _serverConfigCachedAt = 0;
+const SERVER_CONFIG_CACHE_TTL_MS = 5 * 60 * 1000;
+
 async function getServerConfig() {
+  const now = Date.now();
+  if (_serverConfigCache && (now - _serverConfigCachedAt) < SERVER_CONFIG_CACHE_TTL_MS) {
+    return _serverConfigCache;
+  }
   const [privSnap, settingsSnap] = await Promise.all([
     db.collection("app_config").doc("private").get(),
     db.collection("app_config").doc("settings").get(),
   ]);
   const priv = privSnap.exists ? privSnap.data() : {};
   const settings = settingsSnap.exists ? settingsSnap.data() : {};
-  return {
+  _serverConfigCache = {
     sadhakSharePercent: 60,
     videoCallEnabled: false,
     agreementVersion: "2.0",
     ...settings,
     ...priv,
   };
+  _serverConfigCachedAt = now;
+  return _serverConfigCache;
 }
 
 async function assertSadhakAgreement(uid) {
@@ -127,7 +136,6 @@ const FIRST_RECHARGE_MIN_PAISE = 19900; // ₹199 minimum recharge for first-rec
 const FIRST_RECHARGE_BONUS_PAISE = 10000; // ₹100 cashback on first eligible recharge >= ₹199
 const MIN_REFERRAL_QUALIFYING_PAISE = 10000; // ₹100 minimum recharge to trigger referral bonus
 const REFERRAL_BONUS_PAISE = 10000; // ₹100 referral bonus for referee and referrer (on first paid recharge)
-const SETTLE_GRACE_MS = 2 * 60 * 1000; // sweeper settles sessions 2 min after they expire
 
 async function sadhakPayoutFor(paidPaise) {
   const config = await getServerConfig();
@@ -173,26 +181,31 @@ function isProviderBlocked(p) {
     acct === "suspended" || status === "suspended";
 }
 
+function isUserBlocked(u) {
+  if (!u) return false;
+  const acct = String(u.accountStatus || "").trim().toLowerCase();
+  const status = String(u.status || "").trim().toLowerCase();
+  return u.disabled === true || u.blocked === true || u.suspended === true ||
+    u.isSuspended === true || u.deletionPending === true ||
+    acct === "suspended" || acct === "blocked" || status === "suspended" || status === "blocked";
+}
+
 function requireRole(request, allowedRoles) {
   requireAdmin(request);
-  const rawRole = typeof request.auth.token.role === "string"
+  const callerRole = typeof request.auth.token.role === "string"
     ? request.auth.token.role.trim().toLowerCase()
     : "";
-  // Legacy bootstrap admins provisioned via setAdmin.js hold { admin: true } with no role claim;
-  // treat them as super_admin so existing admins are never locked out while explicit roles are strictly enforced.
-  const callerRole = rawRole || (request.auth.token.admin === true ? "super_admin" : "");
-  if (!Array.isArray(allowedRoles) || !allowedRoles.includes(callerRole)) {
-    throw new HttpsError("permission-denied", `Insufficient role privileges. Required: ${allowedRoles.join(", ")}`);
+  if (!callerRole || !Array.isArray(allowedRoles) || !allowedRoles.includes(callerRole)) {
+    throw new HttpsError("permission-denied", `Insufficient role privileges. Required: ${Array.isArray(allowedRoles) ? allowedRoles.join(", ") : ""}`);
   }
   return callerRole;
 }
 
 function isPrivilegedAdmin(request) {
   if (!request?.auth || request.auth.token?.admin !== true) return false;
-  const rawRole = typeof request.auth.token.role === "string"
+  const callerRole = typeof request.auth.token.role === "string"
     ? request.auth.token.role.trim().toLowerCase()
     : "";
-  const callerRole = rawRole || "super_admin";
   return callerRole === "super_admin" || callerRole === "admin";
 }
 
@@ -267,6 +280,11 @@ function channelFor(sessionId) {
 exports.createRazorpayOrder = onCall({ secrets: RAZORPAY_SECRETS }, async (request) => {
   const uid = requireUid(request);
   const amountPaise = requireRechargePaise(request.data && request.data.amountPaise);
+
+  const userSnap = await db.collection("users").doc(uid).get();
+  if (userSnap.exists && isUserBlocked(userSnap.data())) {
+    throw new HttpsError("permission-denied", "Account is suspended or blocked.");
+  }
 
   const order = await razorpayClient().orders.create({
     amount: amountPaise,
@@ -405,22 +423,34 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
       };
     }
     const userData = userSnap.exists ? userSnap.data() || {} : {};
+    const rawPhone = String(userData.phone || userData.phoneNumber || "").replace(/\s+/g, "").trim();
+    const phoneHash = rawPhone ? crypto.createHash("sha256").update(rawPhone).digest("hex") : "";
+    const phoneBonusRef = phoneHash ? db.collection("bonusClaimsByPhone").doc(`first_${phoneHash}`) : null;
+    const phoneBonusSnap = phoneBonusRef ? await tx.get(phoneBonusRef) : { exists: false };
+
     const firstRechargeEligible =
       order.amountPaise >= FIRST_RECHARGE_MIN_PAISE &&
       userData.firstRechargeBonusClaimed !== true &&
       userData.firstRechargeCompleted !== true &&
       !bonusLedgerSnap.exists &&
+      !phoneBonusSnap.exists &&
       priorRechargeSnap.empty;
     const firstRechargeBonus = firstRechargeEligible ? FIRST_RECHARGE_BONUS_PAISE : 0;
-    const referral = await readReferral(tx, uid, userSnap, order.amountPaise);
+    const referral = await readReferral(tx, uid, userSnap, order.amountPaise, phoneHash);
 
     // ---- writes
+    // Recharge goes to spendable/payout-eligible walletBalance.
+    // Promotional bonuses go to bonusBalance (consultations only, excluded from Sadhak payout share).
     const userPatch = {
-      walletBalance: FieldValue.increment(order.amountPaise + firstRechargeBonus),
+      walletBalance: FieldValue.increment(order.amountPaise),
       firstRechargeCompleted: true,
     };
     if (firstRechargeBonus > 0) {
+      userPatch.bonusBalance = FieldValue.increment(firstRechargeBonus);
       userPatch.firstRechargeBonusClaimed = true;
+      if (phoneBonusRef) {
+        tx.set(phoneBonusRef, { uidHash: crypto.createHash("sha256").update(uid).digest("hex"), claimedAt: FieldValue.serverTimestamp(), kind: "first_recharge" });
+      }
     }
     tx.set(userRef, userPatch, { merge: true });
     tx.set(db.collection("walletLedger").doc(`${uid}_recharge_${paymentId}`), {
@@ -439,13 +469,14 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
         amountPaise: firstRechargeBonus,
         type: "bonus",
         purpose: "first_recharge_cashback",
+        isBonus: true,
         ref: `first_recharge_bonus_${paymentId}`,
         orderId,
         paymentId,
         createdAt: FieldValue.serverTimestamp(),
       });
     }
-    const referralBonus = applyReferral(tx, uid, referral);
+    const referralBonus = applyReferral(tx, uid, referral, phoneHash);
     tx.set(payRef, {
       uid,
       orderId,
@@ -476,13 +507,17 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
 }
 
 /** Read-only half of the referral reward (must run before any tx writes). */
-async function readReferral(tx, uid, userSnap, amountPaise = 0) {
+async function readReferral(tx, uid, userSnap, amountPaise = 0, phoneHash = "") {
   if (!Number.isInteger(amountPaise) || amountPaise < MIN_REFERRAL_QUALIFYING_PAISE) {
     return { eligible: false };
   }
   const userData = userSnap.exists ? userSnap.data() || {} : {};
   if (userData.referralBonusClaimed || !userData.referredBy) {
     return { eligible: false };
+  }
+  if (phoneHash) {
+    const refPhoneSnap = await tx.get(db.collection("bonusClaimsByPhone").doc(`ref_${phoneHash}`));
+    if (refPhoneSnap.exists) return { eligible: false };
   }
   const code = String(userData.referredBy);
   let referrerRef = null;
@@ -497,8 +532,8 @@ async function readReferral(tx, uid, userSnap, amountPaise = 0) {
   return { eligible: true, referrerRef };
 }
 
-/** Write half of the referral reward. Returns paise credited to `uid`. */
-function applyReferral(tx, uid, referral) {
+/** Write half of the referral reward. Credits bonusBalance (consultations only, excluded from Sadhak payout share). */
+function applyReferral(tx, uid, referral, phoneHash = "") {
   if (!referral.eligible) return 0;
   const refereeRef = db.collection("users").doc(uid);
   if (!referral.referrerRef) {
@@ -506,8 +541,15 @@ function applyReferral(tx, uid, referral) {
     return 0;
   }
   const referrerId = referral.referrerRef.id;
+  if (phoneHash) {
+    tx.set(db.collection("bonusClaimsByPhone").doc(`ref_${phoneHash}`), {
+      uidHash: crypto.createHash("sha256").update(uid).digest("hex"),
+      claimedAt: FieldValue.serverTimestamp(),
+      kind: "referral",
+    });
+  }
   tx.set(refereeRef, {
-    walletBalance: FieldValue.increment(REFERRAL_BONUS_PAISE),
+    bonusBalance: FieldValue.increment(REFERRAL_BONUS_PAISE),
     referralBonusClaimed: true,
   }, { merge: true });
   tx.set(db.collection("walletLedger").doc(`${uid}_referral_reward`), {
@@ -515,11 +557,12 @@ function applyReferral(tx, uid, referral) {
     amountPaise: REFERRAL_BONUS_PAISE,
     type: "referral_bonus",
     purpose: "referral_welcome_bonus",
+    isBonus: true,
     ref: "referral_reward",
     createdAt: FieldValue.serverTimestamp(),
   });
   tx.set(referral.referrerRef, {
-    walletBalance: FieldValue.increment(REFERRAL_BONUS_PAISE),
+    bonusBalance: FieldValue.increment(REFERRAL_BONUS_PAISE),
     totalReferralEarnings: FieldValue.increment(REFERRAL_BONUS_PAISE),
   }, { merge: true });
   tx.set(db.collection("walletLedger").doc(`${referrerId}_referral_earned_${uid}`), {
@@ -527,22 +570,12 @@ function applyReferral(tx, uid, referral) {
     amountPaise: REFERRAL_BONUS_PAISE,
     type: "referral_bonus",
     purpose: "referral_earned",
+    isBonus: true,
     ref: `referral_earned_${uid}`,
     createdAt: FieldValue.serverTimestamp(),
   });
   return REFERRAL_BONUS_PAISE;
 }
-
-/**
- * DEPRECATED — the ₹100 signup bonus has been removed.
- * Kept as a harmless no-op so already-installed app builds that still call it
- * do not crash. It credits nothing.
- */
-exports.claimSignupBonus = onCall(async (request) => {
-  const uid = requireUid(request);
-  const userSnap = await db.collection("users").doc(uid).get();
-  return { alreadyClaimed: true, bonusDisabled: true, balancePaise: balancePaiseOf(userSnap) };
-});
 
 exports.applyReferralCode = onCall(async (request) => {
   const uid = requireUid(request);
@@ -618,6 +651,7 @@ exports.startSession = onCall(CALL_PATH_WARM_OPTS, async (request) => {
 });
 exports.confirmSessionConnection = onCall(sessions.confirm);
 exports.sendInitialSessionMessage = onCall(sessions.sendInitialMessage);
+exports.sessionHeartbeat = onCall(sessions.heartbeat);
 
 exports.getAgoraToken = onCall({ ...CALL_PATH_WARM_OPTS, secrets: [AGORA_APP_CERTIFICATE] }, async (request) => {
   const uid = requireUid(request);
@@ -802,10 +836,12 @@ async function settleLegacySession(sessionId, endedBy) {
   });
 }
 
-/** Settles sessions whose time ran out without anyone calling endSession. */
+/** Settles sessions whose time ran out or whose client stopped sending heartbeats for 60s. */
 exports.settleExpiredSessions = onSchedule("every 1 minutes", async () => {
-  const now = Timestamp.now();
-  const [expiredByEndsAtSnap, dueBySettleAfterSnap] = await Promise.all([
+  const nowMs = Date.now();
+  const now = Timestamp.fromMillis(nowMs);
+  const staleHeartbeatCutoff = Timestamp.fromMillis(nowMs - 60000);
+  const [expiredByEndsAtSnap, dueBySettleAfterSnap, staleActiveSnap] = await Promise.all([
     db.collection("sessions")
       .where("status", "in", ["active", "accepted", "pending"])
       .where("endsAt", "<=", now)
@@ -816,15 +852,31 @@ exports.settleExpiredSessions = onSchedule("every 1 minutes", async () => {
       .orderBy("settleAfter")
       .limit(200)
       .get(),
+    db.collection("sessions")
+      .where("status", "==", "active")
+      .where("lastHeartbeatAt", "<=", staleHeartbeatCutoff)
+      .limit(200)
+      .get(),
   ]);
 
-  const sessionIds = new Set();
-  expiredByEndsAtSnap.docs.forEach((doc) => sessionIds.add(doc.id));
-  dueBySettleAfterSnap.docs.forEach((doc) => sessionIds.add(doc.id));
+  const toSettle = new Map();
+  expiredByEndsAtSnap.docs.forEach((doc) => toSettle.set(doc.id, { endedBy: "system", overrideEndMs: undefined }));
+  dueBySettleAfterSnap.docs.forEach((doc) => toSettle.set(doc.id, { endedBy: "system", overrideEndMs: undefined }));
+  staleActiveSnap.docs.forEach((doc) => {
+    if (!toSettle.has(doc.id)) {
+      const hbMs = millisOf(doc.get("lastHeartbeatAt"));
+      toSettle.set(doc.id, { endedBy: "disconnect_timeout", overrideEndMs: hbMs > 0 ? hbMs : undefined });
+    }
+  });
 
-  for (const sessionId of sessionIds) {
+  for (const [sessionId, meta] of toSettle.entries()) {
     try {
-      await settleSession(sessionId, "system");
+      const snap = await db.doc(`sessions/${sessionId}`).get();
+      if (Number.isSafeInteger(snap.get("reservedPaise"))) {
+        await sessions.settle(sessionId, meta.endedBy, meta.overrideEndMs);
+      } else {
+        await settleLegacySession(sessionId, meta.endedBy);
+      }
     } catch (e) {
       console.error(`[settleExpiredSessions] ${sessionId}`, e);
     }
@@ -837,9 +889,7 @@ exports.settleExpiredSessions = onSchedule("every 1 minutes", async () => {
 async function resolveFcmTokens(uid, isProvider = true) {
   const tokens = new Set();
   const paths = isProvider ? [
-    db.collection("providers").doc(uid).collection("private").doc("device"),
-    db.collection("providers").doc(uid),
-    db.collection("sadhaks").doc(uid)
+    db.collection("providers").doc(uid).collection("private").doc("device")
   ] : [
     db.collection("users").doc(uid)
   ];
@@ -931,6 +981,70 @@ async function sendEarningNotification(providerId, amountPaise) {
   );
 }
 
+exports.createQuestion = onCall(async (request) => {
+  const uid = requireUid(request);
+  const data = request.data || {};
+  const providerId = requireId(data.providerId, "providerId");
+  const questionText = String(data.questionText || data.text || "").trim().slice(0, 2000);
+  if (questionText.length < 5) {
+    throw new HttpsError("invalid-argument", "Question must be at least 5 characters.");
+  }
+  const chargePaise = QUESTION_PRICE_PAISE;
+  const questionRef = db.collection("questions").doc();
+  const userRef = db.collection("users").doc(uid);
+  const provRef = db.collection("providers").doc(providerId);
+  const holdRef = db.collection("walletLedger").doc(`${uid}_question_${questionRef.id}_hold`);
+
+  await db.runTransaction(async (tx) => {
+    const [userSnap, provSnap] = await Promise.all([tx.get(userRef), tx.get(provRef)]);
+    if (!provSnap.exists || isProviderBlocked(provSnap.data())) {
+      throw new HttpsError("failed-precondition", "Provider is unavailable.");
+    }
+    if (userSnap.exists && isUserBlocked(userSnap.data())) {
+      throw new HttpsError("permission-denied", "Account is suspended or blocked.");
+    }
+    const walletBal = balancePaiseOf(userSnap);
+    const bonusBal = Number.isSafeInteger(userSnap.get("bonusBalance")) ? Math.max(0, userSnap.get("bonusBalance")) : 0;
+    if (walletBal + bonusBal < chargePaise) {
+      throw new HttpsError("failed-precondition", "Insufficient balance.");
+    }
+    const bonusHold = Math.min(bonusBal, chargePaise);
+    const paidHold = Math.max(0, chargePaise - bonusHold);
+    const userPatch = { reservedBalance: FieldValue.increment(chargePaise) };
+    if (paidHold > 0) userPatch.walletBalance = FieldValue.increment(-paidHold);
+    if (bonusHold > 0) {
+      userPatch.bonusBalance = FieldValue.increment(-bonusHold);
+      userPatch.bonusReservedBalance = FieldValue.increment(bonusHold);
+    }
+    tx.set(userRef, userPatch, { merge: true });
+    tx.set(holdRef, {
+      uid,
+      questionId: questionRef.id,
+      amountPaise: -chargePaise,
+      paidAmountPaise: -paidHold,
+      bonusAmountPaise: -bonusHold,
+      type: "question_hold",
+      purpose: "question_hold",
+      ref: `question_${questionRef.id}_hold`,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    tx.create(questionRef, {
+      id: questionRef.id,
+      userId: uid,
+      providerId,
+      questionText,
+      status: "pending",
+      type: "text",
+      holdPaise: chargePaise,
+      paidHoldPaise: paidHold,
+      bonusHoldPaise: bonusHold,
+      settled: false,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return { success: true, questionId: questionRef.id, holdPaise: chargePaise };
+});
+
 async function executeSettleQuestion(questionId) {
   const questionRef = db.collection("questions").doc(questionId);
   const sessionRef = db.collection("sessions").doc(questionId);
@@ -958,6 +1072,11 @@ async function executeSettleQuestion(questionId) {
     if (qData.settled) return { alreadySettled: true, earningAmount: qData.earningAmount };
     if (qData.status !== "answered") return { skipped: true, reason: "not_answered" };
 
+    const answerText = String(qData.answer || qData.providerAnswer || qData.answerText || "").trim();
+    if (answerText.length < 20) {
+      return { skipped: true, reason: "answer_too_short" };
+    }
+
     const userId = qData.userId;
     const providerId = qData.providerId;
     if (!userId || !providerId || userId === providerId) {
@@ -965,30 +1084,45 @@ async function executeSettleQuestion(questionId) {
     }
 
     const chargePaise = QUESTION_PRICE_PAISE; // never read from the document
-    const payoutPaise = await sadhakPayoutFor(chargePaise);
+    const hasHold = Number(qData.holdPaise || 0) === chargePaise;
+    const paidPart = hasHold && Number.isSafeInteger(qData.paidHoldPaise) ? qData.paidHoldPaise : chargePaise;
+    const bonusPart = hasHold && Number.isSafeInteger(qData.bonusHoldPaise) ? qData.bonusHoldPaise : 0;
+    const payoutPaise = await sadhakPayoutFor(paidPart);
 
     const userRef = db.collection("users").doc(userId);
+    const provRef = db.collection("providers").doc(providerId);
     const ledgerRef = db.collection("walletLedger").doc(`${userId}_question_${questionId}`);
     const providerTxRef = db.collection("providers").doc(providerId)
       .collection("transactions").doc(`question_${questionId}`);
     const providerWalletRef = db.collection("providers").doc(providerId)
       .collection("wallet").doc("summary");
 
-    const [userSnap, ledgerSnap, providerTxSnap] = await Promise.all([
-      tx.get(userRef), tx.get(ledgerRef), tx.get(providerTxRef),
+    const [userSnap, provSnap, ledgerSnap, providerTxSnap] = await Promise.all([
+      tx.get(userRef), tx.get(provRef), tx.get(ledgerRef), tx.get(providerTxRef),
     ]);
+    if (!provSnap.exists || isProviderBlocked(provSnap.data())) {
+      tx.update(questionRef, { settlementStatus: "provider_blocked" });
+      return { skipped: true, reason: "provider_blocked" };
+    }
     if (ledgerSnap.exists || providerTxSnap.exists) {
       return { alreadySettled: true, earningAmount: payoutPaise };
     }
-    if (balancePaiseOf(userSnap) < chargePaise) {
-      tx.update(questionRef, { settlementStatus: "insufficient_balance" });
-      return { skipped: true, reason: "insufficient_balance" };
+    if (hasHold) {
+      const userPatch = { reservedBalance: FieldValue.increment(-chargePaise) };
+      if (bonusPart > 0) userPatch.bonusReservedBalance = FieldValue.increment(-bonusPart);
+      tx.set(userRef, userPatch, { merge: true });
+    } else {
+      if (balancePaiseOf(userSnap) < chargePaise) {
+        tx.update(questionRef, { settlementStatus: "insufficient_balance" });
+        return { skipped: true, reason: "insufficient_balance" };
+      }
+      tx.set(userRef, { walletBalance: FieldValue.increment(-chargePaise) }, { merge: true });
     }
-
-    tx.set(userRef, { walletBalance: FieldValue.increment(-chargePaise) }, { merge: true });
     tx.set(ledgerRef, {
       uid: userId,
       amountPaise: -chargePaise,
+      paidAmountPaise: -paidPart,
+      bonusAmountPaise: -bonusPart,
       type: "question_charge",
       purpose: "question_charge",
       ref: `question_${questionId}`,
@@ -996,22 +1130,25 @@ async function executeSettleQuestion(questionId) {
       questionId,
       createdAt: FieldValue.serverTimestamp(),
     });
-    tx.set(providerTxRef, {
-      id: `question_${questionId}`,
-      type: "question_earning",
-      amountPaise: payoutPaise,
-      grossPaise: chargePaise,
-      questionId,
-      userId,
-      userName: qData.userName || "",
-      timestamp: FieldValue.serverTimestamp(),
-      status: "completed",
-    });
-    tx.set(providerWalletRef, {
-      balance: FieldValue.increment(payoutPaise),
-      totalEarnings: FieldValue.increment(payoutPaise),
-      updatedAt: FieldValue.serverTimestamp(),
-    }, { merge: true });
+    if (payoutPaise > 0) {
+      tx.set(providerTxRef, {
+        id: `question_${questionId}`,
+        type: "question_earning",
+        amountPaise: payoutPaise,
+        grossPaise: paidPart,
+        bonusExcludedPaise: bonusPart,
+        questionId,
+        userId,
+        userName: qData.userName || "",
+        timestamp: FieldValue.serverTimestamp(),
+        status: "completed",
+      });
+      tx.set(providerWalletRef, {
+        balance: FieldValue.increment(payoutPaise),
+        totalEarnings: FieldValue.increment(payoutPaise),
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
     tx.update(questionRef, {
       earningAmount: payoutPaise,
       chargedPaise: chargePaise,
@@ -1067,30 +1204,40 @@ exports.onQuestionRejected = onDocumentUpdated(
     const before = event.data?.before?.data() || {};
     const after = event.data?.after?.data() || {};
     if (after.status === "rejected" && before.status !== "rejected") {
-        if(after.sessionId) { await settleSession(requireId(after.sessionId,'sessionId'),'question_rejected'); return null; }
-
-        if (after.chargedPaise > 0) {
-            const questionId = event.params.questionId;
-            const userId = after.userId;
-            const refundRef = db.collection("walletLedger").doc(`${userId}_question_${questionId}_refund`);
-            
-            await db.runTransaction(async (tx) => {
-                const refundSnap = await tx.get(refundRef);
-                if (refundSnap.exists) return; // Idempotent
-
-                tx.set(refundRef, {
-                    uid: userId,
-                    amountPaise: after.chargedPaise,
-                    type: "refund",
-                    purpose: "question_refund",
-                    ref: `question_${questionId}_refund`,
-                    questionId,
-                    createdAt: FieldValue.serverTimestamp(),
-                });
-                tx.update(db.collection("users").doc(userId), {
-                    walletBalance: FieldValue.increment(after.chargedPaise)
-                });
+        if (after.sessionId) {
+          await settleSession(requireId(after.sessionId, "sessionId"), "question_rejected");
+          return null;
+        }
+        // Release upfront ₹51 hold if question was created with holdPaise and never settled.
+        if (Number(after.holdPaise || 0) > 0 && after.settled !== true) {
+          const questionId = event.params.questionId;
+          const userId = after.userId;
+          const holdPaise = Number(after.holdPaise);
+          const paidHold = Number.isSafeInteger(after.paidHoldPaise) ? after.paidHoldPaise : holdPaise;
+          const bonusHold = Number.isSafeInteger(after.bonusHoldPaise) ? after.bonusHoldPaise : 0;
+          const releaseRef = db.collection("walletLedger").doc(`${userId}_question_${questionId}_release`);
+          await db.runTransaction(async (tx) => {
+            const releaseSnap = await tx.get(releaseRef);
+            if (releaseSnap.exists) return;
+            tx.set(releaseRef, {
+              uid: userId,
+              amountPaise: holdPaise,
+              paidAmountPaise: paidHold,
+              bonusAmountPaise: bonusHold,
+              type: "refund",
+              purpose: "question_hold_release",
+              ref: `question_${questionId}_release`,
+              questionId,
+              createdAt: FieldValue.serverTimestamp(),
             });
+            const userPatch = { reservedBalance: FieldValue.increment(-holdPaise) };
+            if (paidHold > 0) userPatch.walletBalance = FieldValue.increment(paidHold);
+            if (bonusHold > 0) {
+              userPatch.bonusBalance = FieldValue.increment(bonusHold);
+              userPatch.bonusReservedBalance = FieldValue.increment(-bonusHold);
+            }
+            tx.set(db.collection("users").doc(userId), userPatch, { merge: true });
+          });
         }
     }
     return null;
@@ -1444,6 +1591,18 @@ exports.adminSetAccountStatus = onCall(async (request) => {
     }
   }
 
+  // Also disable/enable Firebase Auth account and revoke tokens when suspending.
+  try {
+    await admin.auth().updateUser(userId, { disabled: isSuspended });
+    if (isSuspended) {
+      await admin.auth().revokeRefreshTokens(userId);
+    }
+  } catch (e) {
+    if (e.code !== "auth/user-not-found") {
+      console.error("[adminSetAccountStatus] Auth update failed", e.code || e.message);
+    }
+  }
+
   await logAdminAudit(request.auth.uid, "SET_ACCOUNT_STATUS", {
     userId,
     role,
@@ -1664,28 +1823,64 @@ exports.adminRefundToWallet = onCall(async (request) => {
     }
 
     const nowTs = FieldValue.serverTimestamp();
+    const isRechargeSource = referenceType === "order" || referenceType === "payment";
+    const rzpPaymentId = referenceType === "payment" ? referenceId : (typeof refData.paymentId === "string" ? refData.paymentId : "");
+    if (isRechargeSource && !rzpPaymentId) {
+      throw new HttpsError("failed-precondition", "Missing Razorpay paymentId for recharge refund.");
+    }
+
     const refundPayload = {
       id: refundDocId,
       uid: userId,
       userId,
       amountPaise,
-      type: "admin_refund",
+      type: isRechargeSource ? "razorpay_refund" : "admin_refund",
       purpose: "refund",
       ref: refundDocId,
       referenceId,
       referenceType,
       reason,
-      status: "completed",
+      status: isRechargeSource ? "pending_razorpay" : "completed",
       refundedBy: request.auth.uid,
       createdAt: nowTs,
     };
 
-    tx.set(userRef, { walletBalance: FieldValue.increment(amountPaise) }, { merge: true });
-    tx.set(ledgerRef, refundPayload);
+    // Never double-credit a recharge already in the wallet; order/payment refunds go back via Razorpay API.
+    if (!isRechargeSource) {
+      tx.set(userRef, { walletBalance: FieldValue.increment(amountPaise) }, { merge: true });
+      tx.set(ledgerRef, refundPayload);
+    }
     tx.set(refundRef, refundPayload);
 
-    return { success: true, refundId: refundDocId, creditedPaise: amountPaise };
+    return {
+      success: true,
+      refundId: refundDocId,
+      isRechargeSource,
+      rzpPaymentId,
+      creditedPaise: isRechargeSource ? 0 : amountPaise,
+    };
   });
+
+  if (result && result.success && !result.alreadyProcessed && result.isRechargeSource && result.rzpPaymentId) {
+    try {
+      const rzpRefund = await razorpayClient().payments.refund(result.rzpPaymentId, {
+        amount: amountPaise,
+        notes: { reason, refundId: refundDocId, referenceType, referenceId },
+      });
+      await refundRef.set({
+        status: "completed",
+        razorpayRefundId: rzpRefund?.id || "",
+        completedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      result.razorpayRefundId = rzpRefund?.id || "";
+    } catch (err) {
+      await refundRef.set({
+        status: "failed",
+        error: String(err?.message || "Razorpay refund failed").slice(0, 300),
+      }, { merge: true });
+      throw new HttpsError("internal", "Razorpay refund failed.");
+    }
+  }
 
   if (result && result.success && !result.alreadyProcessed) {
     await logAdminAudit(request.auth.uid, "REFUND_TO_WALLET", {
@@ -1694,6 +1889,7 @@ exports.adminRefundToWallet = onCall(async (request) => {
       referenceId,
       referenceType,
       reason,
+      razorpayRefund: !!result.isRechargeSource,
     });
   }
 
@@ -1741,6 +1937,9 @@ exports.adminReviewSadhak = onCall(async (request) => {
   const provRef = db.collection("providers").doc(providerId);
   const sadhakRef = db.collection("sadhaks").doc(providerId);
 
+  let isVerified = false;
+  let rejectionReason = null;
+
   await db.runTransaction(async tx => {
   const provSnap = await tx.get(provRef);
   const requestId = data.requestId ? requireId(data.requestId,'requestId') : null;
@@ -1753,8 +1952,8 @@ exports.adminReviewSadhak = onCall(async (request) => {
   }
   const provData = provSnap.data() || {};
 
-  const isVerified = decisionUpper === "APPROVED";
-  const rejectionReason = decisionUpper === "REJECTED" ? reason : null;
+  isVerified = decisionUpper === "APPROVED";
+  rejectionReason = decisionUpper === "REJECTED" ? reason : null;
 
   if (decisionUpper === "APPROVED") {
     const missing = [];
@@ -2025,6 +2224,9 @@ exports.goOnline = onCall(async (request) => {
   await assertSadhakAgreement(uid);
   const p=await db.doc(`providers/${uid}`).get();
   if(p.get('status')!=='APPROVED' || p.get('isVerified')!==true) throw new HttpsError('permission-denied','Provider approval required.');
+  if (isProviderBlocked(p.data())) {
+    throw new HttpsError('permission-denied', 'Provider account is suspended or unavailable.');
+  }
   const isOnline = request.data?.isOnline !== false;
 
   const update = {
@@ -2042,11 +2244,7 @@ exports.goOnline = onCall(async (request) => {
 
   return { success: true, isOnline, uid };
 });
-exports.sadhakGoOnline = exports.goOnline;
-exports.setSadhakOnline = exports.goOnline;
-
 exports.acceptSession = onCall(CALL_PATH_WARM_OPTS, sessions.accept);
-exports.sadhakAcceptSession = exports.acceptSession;
 exports.acceptCall = onCall(async request => {
   const uid=requireUid(request), callId=requireId(request.data?.callId,'callId');
   const ref=db.doc(`active_calls/${callId}`), snap=await ref.get();
@@ -2057,9 +2255,6 @@ exports.acceptCall = onCall(async request => {
   await ref.update({status:'ACCEPTED',acceptedAt:FieldValue.serverTimestamp()});
   return result;
 });
-
-exports.withdrawRequest = exports.requestPayout;
-exports.requestWithdrawal = exports.requestPayout;
 
 exports.adminGetAgreementAcceptances = onCall(async (request) => {
   requireRole(request, ["super_admin", "admin"]);
@@ -2115,8 +2310,6 @@ exports.updateSadhakRates = onCall(async (request) => {
   });
   return { success: true, ...ratesPatch };
 });
-exports.saveSadhakRates = exports.updateSadhakRates;
-exports.updateProviderRates = exports.updateSadhakRates;
 
 exports.onSadhakStatusUpdated = onDocumentUpdated(
   { document: "sadhaks/{sadhakId}", ...FIRESTORE_TRIGGER_OPTS },
@@ -2262,11 +2455,9 @@ async function executeCleanupOldConversations() {
     }
   }
 
-  const MAX_PAGES = 5;
-
-  // 1. Process chats/{chatId}/messages & chats/{chatId} (paginated)
+  // 1. Process chats/{chatId}/messages & chats/{chatId} (cursor-paginated across all docs)
   let chatCursor = null;
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (;;) {
     let cq = db.collection("chats").orderBy("__name__").limit(BATCH_LIMIT);
     if (chatCursor) cq = cq.startAfter(chatCursor);
     const chatsSnap = await cq.get();
@@ -2274,43 +2465,45 @@ async function executeCleanupOldConversations() {
 
     for (const chatDoc of chatsSnap.docs) {
       const chatData = chatDoc.data() || {};
-      const messagesSnap = await chatDoc.ref.collection("messages").limit(BATCH_LIMIT).get();
-
+      let msgCursor = null;
       let allDeleted = true;
-      for (const msgDoc of messagesSnap.docs) {
-        const msgData = msgDoc.data() || {};
-        const msgTime = getRecordMillis(msgData.timestamp) || getRecordMillis(msgData.createdAt);
-        if (msgTime && msgTime <= cutoffMs) {
-          batch.delete(msgDoc.ref);
-          batchOps++;
-          deletedMessagesCount++;
-          if (batchOps >= BATCH_LIMIT) {
-            await flushBatch();
+      for (;;) {
+        let mq = chatDoc.ref.collection("messages").orderBy("__name__").limit(BATCH_LIMIT);
+        if (msgCursor) mq = mq.startAfter(msgCursor);
+        const messagesSnap = await mq.get();
+        if (messagesSnap.empty) break;
+
+        for (const msgDoc of messagesSnap.docs) {
+          const msgData = msgDoc.data() || {};
+          const msgTime = getRecordMillis(msgData.timestamp) || getRecordMillis(msgData.createdAt);
+          if (msgTime && msgTime <= cutoffMs) {
+            batch.delete(msgDoc.ref);
+            batchOps++;
+            deletedMessagesCount++;
+            if (batchOps >= BATCH_LIMIT) await flushBatch();
+          } else {
+            allDeleted = false;
           }
-        } else {
-          allDeleted = false;
         }
+        msgCursor = messagesSnap.docs[messagesSnap.docs.length - 1];
+        if (messagesSnap.size < BATCH_LIMIT) break;
       }
 
-      // If chat has no messages remaining and chat itself was created > 365 days ago
       const chatCreatedMs = getRecordMillis(chatData.createdAt);
-      if ((messagesSnap.empty || allDeleted) && chatCreatedMs && chatCreatedMs <= cutoffMs) {
+      if (allDeleted && chatCreatedMs && chatCreatedMs <= cutoffMs) {
         batch.delete(chatDoc.ref);
         batchOps++;
         deletedChatsCount++;
-        if (batchOps >= BATCH_LIMIT) {
-          await flushBatch();
-        }
+        if (batchOps >= BATCH_LIMIT) await flushBatch();
       }
     }
     chatCursor = chatsSnap.docs[chatsSnap.docs.length - 1];
     if (chatsSnap.size < BATCH_LIMIT) break;
   }
 
-  // 2. Process questions collection: answered or closed > 365 days old (paginated)
-  // Redact text & answer only; financial fields, settlement IDs, statuses and timestamps remain untouched.
+  // 2. Process questions collection: answered or closed > 365 days old (cursor-paginated)
   let qCursor = null;
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (;;) {
     let qq = db.collection("questions").orderBy("__name__").limit(BATCH_LIMIT);
     if (qCursor) qq = qq.startAfter(qCursor);
     const questionsSnap = await qq.get();
@@ -2319,7 +2512,6 @@ async function executeCleanupOldConversations() {
     for (const qDoc of questionsSnap.docs) {
       const qData = qDoc.data() || {};
       const status = (qData.status || "").toLowerCase();
-
       if (status === "answered" || status === "closed") {
         const qTime = getRecordMillis(qData.answeredAt) ||
                       getRecordMillis(qData.closedAt) ||
@@ -2329,26 +2521,47 @@ async function executeCleanupOldConversations() {
 
         if (qTime && qTime <= cutoffMs) {
           const redactionUpdates = {};
-          if (qData.questionText !== undefined) redactionUpdates.questionText = FieldValue.delete();
-          if (qData.text !== undefined) redactionUpdates.text = FieldValue.delete();
-          if (qData.question !== undefined) redactionUpdates.question = FieldValue.delete();
-          if (qData.providerAnswer !== undefined) redactionUpdates.providerAnswer = FieldValue.delete();
-          if (qData.answer !== undefined) redactionUpdates.answer = FieldValue.delete();
-          if (qData.answerText !== undefined) redactionUpdates.answerText = FieldValue.delete();
-
+          for (const key of ["questionText", "text", "question", "providerAnswer", "answer", "answerText"]) {
+            if (qData[key] !== undefined) redactionUpdates[key] = FieldValue.delete();
+          }
           if (Object.keys(redactionUpdates).length > 0) {
             batch.update(qDoc.ref, redactionUpdates);
             batchOps++;
             redactedQuestionsCount++;
-            if (batchOps >= BATCH_LIMIT) {
-              await flushBatch();
-            }
+            if (batchOps >= BATCH_LIMIT) await flushBatch();
           }
         }
       }
     }
     qCursor = questionsSnap.docs[questionsSnap.docs.length - 1];
     if (questionsSnap.size < BATCH_LIMIT) break;
+  }
+
+  // 3. Scrub PII (names/phone/questionText) from sessions older than 1 year while retaining financial amounts for 8 years.
+  let sCursor = null;
+  for (;;) {
+    let sq = db.collection("sessions").where("settled", "==", true).orderBy("__name__").limit(BATCH_LIMIT);
+    if (sCursor) sq = sq.startAfter(sCursor);
+    const sessionsSnap = await sq.get();
+    if (sessionsSnap.empty) break;
+    for (const sDoc of sessionsSnap.docs) {
+      const sData = sDoc.data() || {};
+      const sTime = getRecordMillis(sData.settledAt) || getRecordMillis(sData.endedAt) || getRecordMillis(sData.createdAt);
+      if (sTime && sTime <= cutoffMs && !sData.piiScrubbed) {
+        batch.update(sDoc.ref, {
+          seekerName: FieldValue.delete(),
+          providerName: FieldValue.delete(),
+          questionText: FieldValue.delete(),
+          phone: FieldValue.delete(),
+          phoneNumber: FieldValue.delete(),
+          piiScrubbed: true,
+        });
+        batchOps++;
+        if (batchOps >= BATCH_LIMIT) await flushBatch();
+      }
+    }
+    sCursor = sessionsSnap.docs[sessionsSnap.docs.length - 1];
+    if (sessionsSnap.size < BATCH_LIMIT) break;
   }
 
   await flushBatch();
@@ -2397,62 +2610,112 @@ async function executePurgeExpiredChats() {
     }
   }
 
-  // 1. Expired messages across all chats
+  // 1. Expired messages across all chats (paginated)
   try {
-    const expiredMessagesSnap = await db.collectionGroup("messages")
-      .where("expireAt", "<=", now)
-      .limit(BATCH_LIMIT)
-      .get();
-
-    for (const doc of expiredMessagesSnap.docs) {
-      batch.delete(doc.ref);
-      batchOps++;
-      deletedMessagesCount++;
-      if (batchOps >= BATCH_LIMIT) await flushBatch();
-    }
-    await flushBatch();
-  } catch (err) {
-    console.warn("CollectionGroup messages query failed, falling back to chat subcollections:", err.message);
-    const chatsSnap = await db.collection("chats").limit(200).get();
-    for (const chatDoc of chatsSnap.docs) {
-      const msgs = await chatDoc.ref.collection("messages").where("expireAt", "<=", now).limit(BATCH_LIMIT).get();
-      for (const m of msgs.docs) {
-        batch.delete(m.ref);
+    for (;;) {
+      const expiredMessagesSnap = await db.collectionGroup("messages")
+        .where("expireAt", "<=", now)
+        .limit(BATCH_LIMIT)
+        .get();
+      if (expiredMessagesSnap.empty) break;
+      for (const doc of expiredMessagesSnap.docs) {
+        batch.delete(doc.ref);
         batchOps++;
         deletedMessagesCount++;
         if (batchOps >= BATCH_LIMIT) await flushBatch();
       }
+      await flushBatch();
+      if (expiredMessagesSnap.size < BATCH_LIMIT) break;
+    }
+  } catch (err) {
+    console.warn("CollectionGroup messages query failed, falling back to chat subcollections:", err.message);
+    let cCursor = null;
+    for (;;) {
+      let cq = db.collection("chats").orderBy("__name__").limit(200);
+      if (cCursor) cq = cq.startAfter(cCursor);
+      const chatsSnap = await cq.get();
+      if (chatsSnap.empty) break;
+      for (const chatDoc of chatsSnap.docs) {
+        const msgs = await chatDoc.ref.collection("messages").where("expireAt", "<=", now).limit(BATCH_LIMIT).get();
+        for (const m of msgs.docs) {
+          batch.delete(m.ref);
+          batchOps++;
+          deletedMessagesCount++;
+          if (batchOps >= BATCH_LIMIT) await flushBatch();
+        }
+      }
+      cCursor = chatsSnap.docs[chatsSnap.docs.length - 1];
+      if (chatsSnap.size < 200) break;
     }
     await flushBatch();
   }
 
-  // 2. Expired chats
-  const expiredChatsSnap = await db.collection("chats")
-    .where("expireAt", "<=", now)
-    .limit(BATCH_LIMIT)
-    .get();
-
-  for (const doc of expiredChatsSnap.docs) {
-    batch.delete(doc.ref);
-    batchOps++;
-    deletedChatsCount++;
-    if (batchOps >= BATCH_LIMIT) await flushBatch();
+  // 2. Expired chats (paginated)
+  for (;;) {
+    const expiredChatsSnap = await db.collection("chats")
+      .where("expireAt", "<=", now)
+      .limit(BATCH_LIMIT)
+      .get();
+    if (expiredChatsSnap.empty) break;
+    for (const doc of expiredChatsSnap.docs) {
+      batch.delete(doc.ref);
+      batchOps++;
+      deletedChatsCount++;
+      if (batchOps >= BATCH_LIMIT) await flushBatch();
+    }
+    await flushBatch();
+    if (expiredChatsSnap.size < BATCH_LIMIT) break;
   }
-  await flushBatch();
 
-  // 3. Expired sessions
-  const expiredSessionsSnap = await db.collection("sessions")
-    .where("expireAt", "<=", now)
-    .limit(BATCH_LIMIT)
-    .get();
-
-  for (const doc of expiredSessionsSnap.docs) {
-    batch.delete(doc.ref);
-    batchOps++;
-    deletedSessionsCount++;
-    if (batchOps >= BATCH_LIMIT) await flushBatch();
+  // 3. Expired sessions (8-year statutory retention cutoff; paginated)
+  const eightYearsAgoMs = Date.now() - 8 * 365 * 86400000;
+  for (;;) {
+    const expiredSessionsSnap = await db.collection("sessions")
+      .where("expireAt", "<=", now)
+      .limit(BATCH_LIMIT)
+      .get();
+    if (expiredSessionsSnap.empty) break;
+    let progressed = false;
+    for (const doc of expiredSessionsSnap.docs) {
+      const createdMs = getRecordMillis(doc.get("createdAt")) || 0;
+      if (createdMs > 0 && createdMs > eightYearsAgoMs) {
+        // Retain financial record for 8 years; scrub PII instead of deleting.
+        batch.update(doc.ref, {
+          seekerName: FieldValue.delete(),
+          providerName: FieldValue.delete(),
+          questionText: FieldValue.delete(),
+          phone: FieldValue.delete(),
+          phoneNumber: FieldValue.delete(),
+          piiScrubbed: true,
+          expireAt: Timestamp.fromMillis(createdMs + 8 * 365 * 86400000),
+        });
+      } else {
+        batch.delete(doc.ref);
+        deletedSessionsCount++;
+      }
+      progressed = true;
+      batchOps++;
+      if (batchOps >= BATCH_LIMIT) await flushBatch();
+    }
+    await flushBatch();
+    if (!progressed || expiredSessionsSnap.size < BATCH_LIMIT) break;
   }
-  await flushBatch();
+
+  // 4. Expired callableRateLimits (paginated)
+  for (;;) {
+    const expiredRlSnap = await db.collection("callableRateLimits")
+      .where("expireAt", "<=", now)
+      .limit(BATCH_LIMIT)
+      .get();
+    if (expiredRlSnap.empty) break;
+    for (const doc of expiredRlSnap.docs) {
+      batch.delete(doc.ref);
+      batchOps++;
+      if (batchOps >= BATCH_LIMIT) await flushBatch();
+    }
+    await flushBatch();
+    if (expiredRlSnap.size < BATCH_LIMIT) break;
+  }
 
   console.log(`purgeExpiredChats complete: deleted ${deletedMessagesCount} messages, ${deletedChatsCount} chats, ${deletedSessionsCount} sessions.`);
   return {
@@ -2479,10 +2742,27 @@ exports.postComment = onCall(async (request) => {
   const cardId = requireId(data.cardId, "cardId");
   const userName = String(data.userName || "साधक").trim().slice(0, 50);
   const commentText = String(data.commentText || "").trim().slice(0, 1000);
-  const rating = Number.isInteger(Number(data.rating)) ? Number(data.rating) : 5;
+  const rawRating = data.rating;
+  const rating = (typeof rawRating === "number" || (typeof rawRating === "string" && rawRating.trim() !== ""))
+    ? Number(rawRating)
+    : NaN;
 
-  if (!commentText || !Number.isInteger(rating) || rating<1 || rating>5) {
+  if (!commentText) {
     throw new HttpsError("invalid-argument", "Comment text cannot be empty.");
+  }
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    throw new HttpsError("invalid-argument", "Rating must be an integer between 1 and 5.");
+  }
+
+  const [userSnap, cardSnap] = await Promise.all([
+    db.collection("users").doc(uid).get(),
+    db.collection("card_contents").doc(cardId).get(),
+  ]);
+  if (userSnap.exists && isUserBlocked(userSnap.data())) {
+    throw new HttpsError("permission-denied", "Account is suspended or blocked.");
+  }
+  if (!cardSnap.exists) {
+    throw new HttpsError("not-found", "Card not found.");
   }
 
   const commentRef = db.collection("card_comments").doc();
@@ -2920,6 +3200,57 @@ function maskContactLeakage(rawText) {
   return { maskedText, violations: Array.from(violations) };
 }
 
+exports.sendChatMessage = onCall(async (request) => {
+  const uid = requireUid(request);
+  const data = request.data || {};
+  const chatId = requireId(data.chatId || data.sessionId, "chatId");
+  const rawText = typeof data.text === "string" ? data.text.trim() : "";
+  if (!rawText || rawText.length > 4000) {
+    throw new HttpsError("invalid-argument", "Message text must be 1 to 4000 characters.");
+  }
+  const { maskedText, violations } = maskContactLeakage(rawText);
+  const chatRef = db.doc(`chats/${chatId}`);
+  const msgRef = chatRef.collection("messages").doc();
+  const nowMs = Date.now();
+  await db.runTransaction(async (tx) => {
+    const [chatSnap, userSnap, provSnap] = await Promise.all([
+      tx.get(chatRef),
+      tx.get(db.doc(`users/${uid}`)),
+      tx.get(db.doc(`providers/${uid}`)),
+    ]);
+    if (!chatSnap.exists) throw new HttpsError("not-found", "Chat not found.");
+    if (isUserBlocked(userSnap.data()) || (provSnap.exists && isProviderBlocked(provSnap.data()))) {
+      throw new HttpsError("permission-denied", "Account is suspended.");
+    }
+    const chat = chatSnap.data() || {};
+    if (chat.seekerId !== uid && chat.providerId !== uid && chat.sadhakId !== uid) {
+      throw new HttpsError("permission-denied", "Not a chat participant.");
+    }
+    const fromUser = uid === chat.seekerId;
+    tx.create(msgRef, {
+      id: msgRef.id,
+      senderId: uid,
+      senderName: String(data.senderName || (fromUser ? chat.seekerName : chat.providerName) || "").slice(0, 50),
+      text: maskedText,
+      fromUser,
+      isFromUser: fromUser,
+      redacted: violations.length > 0,
+      ...(violations.length > 0 ? { redactionReason: violations.join(",") } : {}),
+      timestamp: FieldValue.serverTimestamp(),
+      createdAt: FieldValue.serverTimestamp(),
+      expireAt: Timestamp.fromMillis(nowMs + 365 * 86400000),
+    });
+    tx.set(chatRef, {
+      lastMessage: maskedText.slice(0, 500),
+      lastSenderId: uid,
+      lastMessageAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+      expireAt: Timestamp.fromMillis(nowMs + 365 * 86400000),
+    }, { merge: true });
+  });
+  return { success: true, messageId: msgRef.id, text: maskedText, redacted: violations.length > 0 };
+});
+
 exports.onSessionMessage = onDocumentCreated(
   { document: "chats/{sessionId}/messages/{messageId}", database: FIRESTORE_DB_ID },
   async (event) => {
@@ -3075,7 +3406,8 @@ exports.acceptSadhakAgreement = onCall(async (request) => {
     }
     const profile = sadhakSnap.exists ? sadhakSnap.data() : provData;
     const sadhakName = profile.name || profile.displayName || profile.nameHi || profile.nameEn || "";
-    const sadhakPhone = profile.phone || profile.phoneNumber || "";
+    const rawPhone = String(profile.phone || profile.phoneNumber || "").replace(/\s+/g, "").trim();
+    const sadhakPhoneHash = rawPhone ? crypto.createHash("sha256").update(rawPhone).digest("hex") : "";
     const now = FieldValue.serverTimestamp();
     const updateData = {
       acceptedAgreementVersion: version,
@@ -3095,7 +3427,7 @@ exports.acceptSadhakAgreement = onCall(async (request) => {
       deviceId,
       appVersion,
       sadhakName,
-      sadhakPhone,
+      sadhakPhoneHash,
       acceptedAt: now,
       createdAt: now,
     });
@@ -3501,7 +3833,8 @@ exports.processComplaintHolds = onSchedule("every 24 hours", async () => {
 });
 
 // Raw-body HMAC authentication; independent of the mobile callback and App Check.
-exports.razorpayWebhook=onRequest({secrets:[...RAZORPAY_SECRETS,RAZORPAY_WEBHOOK_SECRET]},async(req,res)=>{
+// Keep warm instance for Razorpay webhook only to avoid missed/timed-out payment retries.
+exports.razorpayWebhook=onRequest({minInstances:1,secrets:[...RAZORPAY_SECRETS,RAZORPAY_WEBHOOK_SECRET]},async(req,res)=>{
   if(req.method!=='POST'){res.status(405).send('Method not allowed');return;}
   if(!Buffer.isBuffer(req.rawBody) || req.rawBody.length===0){res.status(400).send('Missing raw body');return;}
   const supplied=String(req.get('x-razorpay-signature')||'');
@@ -3519,9 +3852,12 @@ exports.razorpayWebhook=onRequest({secrets:[...RAZORPAY_SECRETS,RAZORPAY_WEBHOOK
     return;
   }
   try {
+    const eventName = String(req.body?.event || '').trim();
     const rawEventId = typeof req.get('x-razorpay-event-id') === 'string' ? req.get('x-razorpay-event-id').trim() : '';
-    const validEventId = rawEventId && /^[A-Za-z0-9_-]{1,128}$/.test(rawEventId) ? rawEventId : '';
-    const eventRef = validEventId ? db.collection('razorpayWebhookEvents').doc(validEventId) : null;
+    const validEventId = rawEventId && /^[A-Za-z0-9_-]{1,128}$/.test(rawEventId)
+      ? rawEventId
+      : `hash_${crypto.createHash('sha256').update(`${eventName}:${safeOrderId}:${safePaymentId}`).digest('hex')}`;
+    const eventRef = db.collection('razorpayWebhookEvents').doc(validEventId);
     if (eventRef) {
       const claimStatus = await db.runTransaction(async (tx) => {
         const eventSnap = await tx.get(eventRef);
@@ -3728,6 +4064,16 @@ exports.onProviderProfileWritten = onDocumentWritten(
     const before = event.data?.before?.exists ? (event.data.before.data() || {}) : null;
     const after = event.data?.after?.exists ? (event.data.after.data() || {}) : null;
     if (!after || after.deletionPending === true) return null;
+
+    // Fast path: skip full config/profile sync when only heartbeat fields changed.
+    if (before) {
+      const changedKeys = Array.from(new Set([...Object.keys(before), ...Object.keys(after)]))
+        .filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+      const heartbeatOnlyKeys = new Set(["lastHeartbeatAt", "lastActiveAt", "updatedAt"]);
+      if (changedKeys.length > 0 && changedKeys.every((k) => heartbeatOnlyKeys.has(k))) {
+        return null;
+      }
+    }
 
     const isApproved = after.status === "APPROVED" && after.isVerified === true;
     const sadhakRef = db.collection("sadhaks").doc(uid);
@@ -4195,8 +4541,25 @@ exports.secureSubmitSessionReview = onCall(async (request) => {
       updatedAt: now,
     };
 
+    const reviewerInitial = isAnonymous
+      ? ""
+      : String(session.seekerName || "").trim().slice(0, 1).toUpperCase();
+    const publicReviewDoc = {
+      reviewId,
+      providerId,
+      sadhakId: providerId,
+      rating,
+      comment: rawComment,
+      tags: normalizedTags,
+      reviewerInitial,
+      isAnonymous,
+      hidden: false,
+      createdAt: now,
+    };
+
     tx.set(reviewRef, reviewDoc);
     tx.set(providerReviewRef, reviewDoc);
+    tx.set(db.doc(`public_reviews/${reviewId}`), publicReviewDoc);
     tx.update(sessionRef, {
       hasReview: true,
       reviewId,

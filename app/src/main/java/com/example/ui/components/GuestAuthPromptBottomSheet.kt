@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,16 +16,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.ui.theme.*
+import com.example.R
+import com.example.utils.localizedString
 
 /**
  * Contextual Guest Mode Authentication Prompt Bottom Sheet.
@@ -42,6 +38,7 @@ fun GuestAuthPromptBottomSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -67,7 +64,7 @@ fun GuestAuthPromptBottomSheet(
                 .padding(horizontal = 24.dp, vertical = 6.dp)
                 .testTag("guest_auth_prompt_bottom_sheet")
         ) {
-            // Header Bar: Glowing Saffron Emblem + Title + Dismiss Button
+            // Header Bar: Emblem + Title + Dismiss Button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -102,24 +99,21 @@ fun GuestAuthPromptBottomSheet(
                     Column {
                         Text(
                             text = when (featureContext) {
-                                "chat" -> if (isHindi) "लाइव चैट हेतु साइन इन करें" else "Sign In for Live Chat"
-                                "call" -> if (isHindi) "ऑडियो कॉल हेतु साइन इन करें" else "Sign In for Voice Call"
-                                "session" -> if (isHindi) "परामर्श सत्र हेतु साइन इन करें" else "Sign In to Book a Session"
-                                "wallet" -> if (isHindi) "वॉलेट व रिचार्ज हेतु साइन इन करें" else "Sign In for Wallet & Recharge"
-                                "reviews" -> if (isHindi) "सत्यापित समीक्षाएं देखने हेतु साइन इन करें" else "Sign In to View Verified Reviews"
-                                else -> if (isHindi) "परामर्श शुरू करने के लिए साइन इन करें" else "Sign In to Start Consultation"
+                                "chat" -> context.localizedString(R.string.guest_auth_title_chat, isHindi)
+                                "call" -> context.localizedString(R.string.guest_auth_title_call, isHindi)
+                                "session" -> context.localizedString(R.string.guest_auth_title_session, isHindi)
+                                "wallet" -> context.localizedString(R.string.guest_auth_title_wallet, isHindi)
+                                "reviews" -> context.localizedString(R.string.guest_auth_title_reviews, isHindi)
+                                else -> context.localizedString(R.string.guest_auth_title_default, isHindi)
                             },
-                            fontFamily = ManropeHindFontFamily,
-                            fontSize = 17.5.sp,
-                            lineHeight = 22.sp,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (isHindi) "गेस्ट मोड • प्रमाणीकरण आवश्यक" else "Guest Mode • Authentication Required",
-                            fontFamily = ManropeHindFontFamily,
-                            fontSize = 11.5.sp,
+                            text = context.localizedString(R.string.guest_auth_badge, isHindi),
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = colorScheme.primary
                         )
@@ -134,7 +128,7 @@ fun GuestAuthPromptBottomSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = if (isHindi) "बंद करें" else "Close",
+                        contentDescription = context.localizedString(R.string.guest_auth_close_cd, isHindi),
                         tint = colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
@@ -145,13 +139,8 @@ fun GuestAuthPromptBottomSheet(
 
             // Informative Contextual Copy
             Text(
-                text = if (isHindi)
-                    "प्रमाणित वैदिक आचार्यों से व्यक्तिगत मार्गदर्शन, सुरक्षित वॉलेट एवं गोपनीय परामर्श इतिहास बनाए रखने के लिए अपने खाते से साइन इन करें।"
-                else
-                    "Sign in to connect 1-on-1 with verified Vedic scholars, maintain a secure consultation wallet, and keep your personal remedies private.",
-                fontFamily = ManropeHindFontFamily,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
+                text = context.localizedString(R.string.guest_auth_body, isHindi),
+                style = MaterialTheme.typography.bodyMedium,
                 color = colorScheme.onSurfaceVariant
             )
 
@@ -164,18 +153,18 @@ fun GuestAuthPromptBottomSheet(
             ) {
                 GuestBenefitRow(
                     icon = Icons.Default.Verified,
-                    title = if (isHindi) "सत्यापित वैदिक विद्वान" else "Verified Vedic Scholars",
-                    subtitle = if (isHindi) "आध्यात्मिक, अंकशास्त्र व मार्गदर्शन के अनुभवी आचार्य" else "Experienced Sadhaks in spiritual, guidance & remedies"
+                    title = context.localizedString(R.string.guest_auth_benefit_1_title, isHindi),
+                    subtitle = context.localizedString(R.string.guest_auth_benefit_1_sub, isHindi)
                 )
                 GuestBenefitRow(
                     icon = Icons.Default.Security,
-                    title = if (isHindi) "100% सुरक्षित व गोपनीय संवाद" else "100% Private & Confidential",
-                    subtitle = if (isHindi) "आपकी जन्म मार्गदर्शन व बातचीत पूर्णतः सुरक्षित रहती है" else "Your birth charts, calls and notes are end-to-end protected"
+                    title = context.localizedString(R.string.guest_auth_benefit_2_title, isHindi),
+                    subtitle = context.localizedString(R.string.guest_auth_benefit_2_sub, isHindi)
                 )
                 GuestBenefitRow(
                     icon = Icons.Default.Stars,
-                    title = if (isHindi) "सुरक्षित वॉलेट व परामर्श इतिहास" else "Secure Wallet & Saved Remedies",
-                    subtitle = if (isHindi) "रिचार्ज बैलेंस और परामर्श उपाय हमेशा उपलब्ध रहेंगे" else "Safeguard your wallet balance and review guidance anytime"
+                    title = context.localizedString(R.string.guest_auth_benefit_3_title, isHindi),
+                    subtitle = context.localizedString(R.string.guest_auth_benefit_3_sub, isHindi)
                 )
             }
 
@@ -193,13 +182,12 @@ fun GuestAuthPromptBottomSheet(
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .heightIn(min = 50.dp)
                     .testTag("guest_sheet_signin_button")
             ) {
                 Text(
-                    text = if (isHindi) "साइन इन करें (Sign In / Login)" else "Sign In / Login",
-                    fontFamily = ManropeHindFontFamily,
-                    fontSize = 15.sp,
+                    text = context.localizedString(R.string.guest_auth_cta_signin, isHindi),
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = colorScheme.onPrimary
                 )
@@ -220,13 +208,12 @@ fun GuestAuthPromptBottomSheet(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("guest_sheet_dismiss_button")
             ) {
                 Text(
-                    text = if (isHindi) "अभी गेस्ट मोड में जारी रखें" else "Continue Browsing as Guest",
-                    fontFamily = ManropeHindFontFamily,
-                    fontSize = 13.5.sp,
+                    text = context.localizedString(R.string.guest_auth_cta_dismiss, isHindi),
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = colorScheme.onSurfaceVariant
                 )
@@ -274,18 +261,15 @@ private fun GuestBenefitRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontFamily = ManropeHindFontFamily,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(1.dp))
                 Text(
                     text = subtitle,
-                    fontFamily = ManropeHindFontFamily,
-                    fontSize = 11.5.sp,
-                    color = colorScheme.onSurfaceVariant,
-                    lineHeight = 15.sp
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant
                 )
             }
         }

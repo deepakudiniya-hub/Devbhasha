@@ -5,17 +5,17 @@ object DisclaimerContent {
     const val GRIEVANCE_EMAIL = "support@devbhasha.com"
     const val GRIEVANCE_RESPONSE_SLA = "within 48 hours"
 
-    const val HINDI_INTRO = "Devbhasha ek digital platform hai jo users ko swatantra Sadhakon se jodta hai aur aadhyatmik, dharmik aur sanskritik jaankari deta hai."
+    const val HINDI_INTRO = "देवभाषा एक डिजिटल प्लेटफ़ॉर्म है जो उपयोगकर्ताओं को स्वतंत्र साधकों से जोड़ता है और आध्यात्मिक, धार्मिक और सांस्कृतिक जानकारी देता है।"
 
     val HINDI_POINTS = listOf(
-        "Is app ki sabhi salah, bhavishyavani, upay aur jaankari sirf margdarshan aur aastha ke liye hai. Inki satyata ya parinaam ki koi guarantee nahi hai.",
-        "Yeh app medical, mansik swasthya, kanooni ya financial salah ki jagah nahi hai. Bimari, dawa, paisa ya kanooni mamle mein hamesha yogya visheshagya se salah lein.",
-        "Sadhak swatantra seva-pradata hain, Devbhasha ke karmchari nahi. Unki di gayi salah unki apni hai.",
-        "Kisi bhi upay ke liye zyada paise, gehne ya keemti cheezein dene ki zarurat nahi hai. Agar koi aisa maange to turant Report karein.",
-        "AI Sahayak ke jawab computer dwara banaye jaate hain aur galat ho sakte hain.",
-        "Yeh app sirf 18 saal ya usse bade users ke liye hai.",
-        "Aapatkaal mein 112 par call karein. Mansik tanav ya aatmahatya ke vichar aane par Tele-MANAS helpline 14416 par call karein.",
-        "App ka upyog karke aap maante hain ki aap apne faislon ke liye khud zimmedar hain."
+        "इस ऐप की सभी सलाह, भविष्यवाणी, उपाय और जानकारी सिर्फ़ मार्गदर्शन और आस्था के लिए है। इनकी सत्यता या परिणाम की कोई गारंटी नहीं है।",
+        "यह ऐप मेडिकल, मानसिक स्वास्थ्य, कानूनी या वित्तीय सलाह की जगह नहीं है। बीमारी, दवा, पैसे या कानूनी मामले में हमेशा योग्य विशेषज्ञ से सलाह लें।",
+        "साधक स्वतंत्र सेवा-प्रदाता हैं, देवभाषा के कर्मचारी नहीं। उनकी दी गई सलाह उनकी अपनी है।",
+        "किसी भी उपाय के लिए ज़्यादा पैसे, गहने या क़ीमती चीज़ें देने की ज़रूरत नहीं है। अगर कोई ऐसा माँगे तो तुरंत रिपोर्ट करें।",
+        "AI सहायक के जवाब कंप्यूटर द्वारा बनाए जाते हैं और ग़लत हो सकते हैं।",
+        "यह ऐप सिर्फ़ 18 साल या उससे बड़े उपयोगकर्ताओं के लिए है।",
+        "आपातकाल में 112 पर कॉल करें। मानसिक तनाव या आत्महत्या के विचार आने पर Tele-MANAS helpline 14416 पर कॉल करें।",
+        "ऐप का उपयोग करके आप मानते हैं कि आप अपने फ़ैसलों के लिए ख़ुद ज़िम्मेदार हैं।"
     )
 
     const val ENGLISH_INTRO = "Devbhasha is a digital platform that connects users with independent Sadhaks and provides spiritual, religious and cultural content."

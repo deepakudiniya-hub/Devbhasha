@@ -65,13 +65,17 @@ import com.example.utils.ThemePreferencesManager
 import com.example.utils.UserSession
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.razorpay.PaymentData
 import com.razorpay.PaymentResultWithDataListener
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class AppScreen {
     LOGIN,
@@ -85,7 +89,11 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
     private var firebaseAnalytics: FirebaseAnalytics? = null
 
     @Volatile
-    private var biometricUnlockedForIntents: Boolean = true
+    private var biometricUnlockedForIntents: Boolean = false
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(com.example.utils.AppLocaleManager.wrapBaseContext(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -95,19 +103,29 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
             runCatching { com.example.security.AppCheckInitializer.configureAppCheck(this, intent) }
                 .onFailure { Log.e("MainActivity", "Failed to apply debug App Check intent config", it) }
         }
+        val startupSession = UserSession(applicationContext)
+        com.example.utils.AppLocaleManager.applyAppLocale(this, startupSession.getLanguage(), recreateIfChanged = false)
+        val hasAnalyticsChoice = startupSession.hasStoredAnalyticsConsent()
+        val analyticsConsent = hasAnalyticsChoice && startupSession.isAnalyticsConsentEnabled()
         firebaseAnalytics = runCatching {
             FirebaseAnalytics.getInstance(this).apply {
-                setAnalyticsCollectionEnabled(true)
+                setAnalyticsCollectionEnabled(analyticsConsent)
             }
         }.onFailure { Log.e("MainActivity", "Failed to initialize FirebaseAnalytics", it) }.getOrNull()
         runCatching { com.example.utils.PerformanceMonitor.recordActivityFirstFrame("MainActivity") }
             .onFailure { Log.e("MainActivity", "Failed to record first frame metric", it) }
-        runCatching { AnalyticsHelper.logScriptureExploration("app_open_scripture_hub", "main_activity") }
-            .onFailure { Log.e("MainActivity", "Failed to log startup analytics event", it) }
+        if (analyticsConsent) {
+            runCatching { AnalyticsHelper.logScriptureExploration("app_open_scripture_hub", "main_activity") }
+                .onFailure { Log.e("MainActivity", "Failed to log startup analytics event", it) }
+        }
 
-        // Firebase Crashlytics: strictly disabled in debug builds
-        runCatching { CrashlyticsUtils.setCrashlyticsCollectionEnabled(!BuildConfig.DEBUG) }
+        // Crashlytics captures release startup crashes unless the user explicitly opted out.
+        // Analytics and Performance remain strictly opt-in.
+        val crashlyticsEnabled = !BuildConfig.DEBUG && (!hasAnalyticsChoice || analyticsConsent)
+        runCatching { CrashlyticsUtils.setCrashlyticsCollectionEnabled(crashlyticsEnabled) }
             .onFailure { Log.e("MainActivity", "Failed to configure Crashlytics collection", it) }
+        runCatching { com.example.utils.PerformanceMonitor.setPerformanceCollectionEnabled(analyticsConsent) }
+            .onFailure { Log.e("MainActivity", "Failed to configure Performance collection", it) }
 
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -133,90 +151,26 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         // Razorpay Checkout is preloaded lazily when a user starts a payment
         // to avoid spawning a WebView renderer process on cold start.
 
-        // Preserve persisted user language preference across app restarts
-        val userSession = UserSession(this)
-        val firebaseUser = runCatching { FirebaseAuth.getInstance().currentUser }
-            .onFailure { Log.e("MainActivity", "Failed to read FirebaseAuth.currentUser", it) }
-            .getOrNull()
-        val startupUid = firebaseUser?.uid ?: userSession.getUserId()
-        if (startupUid.isNotBlank() && startupUid != "guest_explorer") {
-            runCatching {
-                CrashlyticsUtils.setUserContext(
-                    userId = startupUid,
-                    role = userSession.getUserRole(),
-                    language = userSession.getLanguage()
-                )
-            }.onFailure { Log.e("MainActivity", "Failed to set Crashlytics user context", it) }
-        }
-        runCatching { syncFcmTokenAndTopics(userSession) }
-            .onFailure { Log.e("MainActivity", "Failed to sync FCM token/topics on launch", it) }
-
-        // Resolve initial auth, session, consent, disclaimer, and optional biometric gate directly
-        // so the native Android 12+ splash screen transitions straight to Home/Login without a duplicate splash.
-        val initialUserName: String
-        val initialUserId: String
-        val resolvedStartupScreen: AppScreen
-        val needsBiometricGate: Boolean
-
-        if (firebaseUser != null && !firebaseUser.isAnonymous) {
-            val storedUid = userSession.getUserId()
-            val sameAccount = storedUid == firebaseUser.uid
-            val sessionName = if (sameAccount) {
-                userSession.getUserName().takeUnless {
-                    it.isBlank() || it.equals("Devotee", ignoreCase = true) || it.equals("Sadhak", ignoreCase = true)
-                }
-            } else {
-                null
-            }
-            val resolvedName = sessionName
-                ?: firebaseUser.displayName?.trim()?.takeIf { it.isNotBlank() }
-                ?: firebaseUser.email?.substringBefore("@")?.trim()?.takeIf { it.isNotBlank() }
-                ?: firebaseUser.phoneNumber?.trim()?.takeIf { it.isNotBlank() }
-                ?: "Seeker"
-            if (!sameAccount || !userSession.isLoggedIn() || resolvedName != userSession.getUserName()) {
-                userSession.saveUserSessionWithRole(
-                    userName = resolvedName,
-                    isLoggedIn = true,
-                    userId = firebaseUser.uid,
-                    phoneNumber = firebaseUser.phoneNumber ?: if (sameAccount) userSession.getPhoneNumber() else "",
-                    role = if (sameAccount) userSession.getUserRole() else "user"
-                )
-            }
-            initialUserName = resolvedName
-            initialUserId = firebaseUser.uid
-            resolvedStartupScreen = when {
-                !userSession.hasGivenConsent(firebaseUser.uid) -> AppScreen.CONSENT
-                !userSession.hasAcceptedDisclaimer(firebaseUser.uid, Constants.DISCLAIMER_VERSION) -> AppScreen.DISCLAIMER
-                else -> AppScreen.USER_HOME
-            }
-            needsBiometricGate = run {
-                val storage = com.example.security.EncryptedSessionStorage.getInstance(this)
-                runCatching {
-                    storage.getSecureBoolean("biometric_enabled", false)
-                }.getOrElse { err ->
-                    Log.e("MainActivity", "Failed to read biometric preference; failing closed if key exists", err)
-                    storage.hasStoredKey("biometric_enabled")
-                }
-            }
-        } else {
-            if (firebaseUser?.isAnonymous == true) {
-                runCatching { FirebaseAuth.getInstance().signOut() }
-                    .onFailure { Log.e("MainActivity", "Failed to sign out anonymous user", it) }
-            }
-            if (userSession.isLoggedIn()) userSession.clearSession()
-            initialUserName = userSession.getUserName()
-            initialUserId = ""
-            resolvedStartupScreen = AppScreen.LOGIN
-            needsBiometricGate = false
-        }
-
-        biometricUnlockedForIntents = !needsBiometricGate
-        var isAwaitingBiometric by mutableStateOf(needsBiometricGate)
-        var isBiometricUnlocked by mutableStateOf(!needsBiometricGate)
+        // Preserve persisted user language preference across app restarts without blocking on KeyStore
+        var isResolvingStartupSession by mutableStateOf(true)
+        var isAwaitingBiometric by mutableStateOf(false)
+        var isBiometricUnlocked by mutableStateOf(false)
         var biometricGateError by mutableStateOf<String?>(null)
-        splashScreen.setKeepOnScreenCondition { isAwaitingBiometric }
+        var currentUserNameState by mutableStateOf("Devotee")
+        var currentUserIdState by mutableStateOf("")
+        var currentScreenState by mutableStateOf(AppScreen.LOGIN)
+        splashScreen.setKeepOnScreenCondition { isResolvingStartupSession || isAwaitingBiometric }
+
+        val lockGate: (String?) -> Unit = { errorMessage ->
+            biometricUnlockedForIntents = false
+            isBiometricUnlocked = false
+            isAwaitingBiometric = false
+            biometricGateError = errorMessage
+        }
 
         val launchBiometricGate: () -> Unit = {
+            biometricUnlockedForIntents = false
+            isBiometricUnlocked = false
             biometricGateError = null
             isAwaitingBiometric = true
             lifecycleScope.launch {
@@ -227,8 +181,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 }.getOrDefault(false)
                 if (!keyReady) {
                     Log.e("MainActivity", "Biometric gate blocked: master key unavailable")
-                    isAwaitingBiometric = false
-                    biometricGateError = "Unable to initialize secure storage for biometric unlock."
+                    lockGate("Unable to initialize secure storage for biometric unlock.")
                     return@launch
                 }
                 runCatching {
@@ -242,32 +195,114 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                 isAwaitingBiometric = false
                             }
                             is BiometricSecurityManager.AuthResult.Failure -> {
-                                // Keep prompt open so BiometricPrompt handles retries on unrecognized touch.
+                                biometricUnlockedForIntents = false
+                                isBiometricUnlocked = false
+                                biometricGateError = result.message
                             }
                             is BiometricSecurityManager.AuthResult.Cancelled -> {
-                                finish()
+                                lockGate(getString(R.string.biometric_auth_cancelled))
                             }
                             is BiometricSecurityManager.AuthResult.Error -> {
                                 Log.e("MainActivity", "Biometric auth error (${result.errorCode}): ${result.errString}")
-                                isBiometricUnlocked = false
-                                isAwaitingBiometric = false
-                                biometricGateError = result.errString.ifBlank {
-                                    "Biometric authentication failed. Please try again."
-                                }
+                                lockGate(
+                                    result.errString.ifBlank { getString(R.string.biometric_auth_failed) }
+                                )
                             }
                         }
                     }
                 }.onFailure { err ->
                     Log.e("MainActivity", "Biometric authentication prompt failed on launch", err)
-                    isBiometricUnlocked = false
-                    isAwaitingBiometric = false
-                    biometricGateError = "Biometric prompt could not start. Please try again."
+                    lockGate("Biometric prompt could not start. Please try again.")
                 }
             }
         }
 
-        if (needsBiometricGate) {
-            launchBiometricGate()
+        lifecycleScope.launch {
+            val (sessionWasLoggedIn, cachedUid, cachedRole, cachedName, cachedPhone, needsBioOnStartup) =
+                withContext(Dispatchers.IO) {
+                    com.example.security.EncryptedSessionStorage
+                        .getInstance(applicationContext)
+                        .awaitMasterKeyReady()
+                    startupSession.warmUpSessionCache()
+                    val wasLoggedIn = startupSession.isLoggedIn()
+                    val uid = startupSession.getUserId()
+                    val role = startupSession.getUserRole()
+                    val name = startupSession.getUserName()
+                    val phone = startupSession.getPhoneNumber()
+                    val needsBio = resolveNeedsBiometricGate(applicationContext)
+                    StartupVaultSnapshot(wasLoggedIn, uid, role, name, phone, needsBio)
+                }
+
+            val resolvedAuth = resolveFirebaseAuthState(waitMillis = if (sessionWasLoggedIn) 1500L else 250L)
+            val firebaseUser = resolvedAuth.user
+            val startupUid = firebaseUser?.uid ?: cachedUid
+            if (analyticsConsent && startupUid.isNotBlank() && startupUid != "guest_explorer") {
+                runCatching {
+                    CrashlyticsUtils.setUserContext(
+                        userId = startupUid,
+                        role = cachedRole,
+                        language = startupSession.getLanguage()
+                    )
+                }.onFailure { Log.e("MainActivity", "Failed to set Crashlytics user context", it) }
+            }
+            runCatching { syncFcmTokenAndTopics(startupSession) }
+                .onFailure { Log.e("MainActivity", "Failed to sync FCM token/topics on launch", it) }
+
+            val needsBiometricGate: Boolean
+            if (firebaseUser != null && !firebaseUser.isAnonymous) {
+                val sameAccount = cachedUid == firebaseUser.uid
+                val sessionName = if (sameAccount) {
+                    cachedName.takeUnless {
+                        it.isBlank() || it.equals("Devotee", ignoreCase = true) || it.equals("Sadhak", ignoreCase = true)
+                    }
+                } else {
+                    null
+                }
+                val resolvedName = sessionName
+                    ?: firebaseUser.displayName?.trim()?.takeIf { it.isNotBlank() }
+                    ?: firebaseUser.email?.substringBefore("@")?.trim()?.takeIf { it.isNotBlank() }
+                    ?: firebaseUser.phoneNumber?.trim()?.takeIf { it.isNotBlank() }
+                    ?: "Seeker"
+                if (!sameAccount || !sessionWasLoggedIn || resolvedName != cachedName) {
+                    withContext(Dispatchers.IO) {
+                        startupSession.saveUserSessionWithRole(
+                            userName = resolvedName,
+                            isLoggedIn = true,
+                            userId = firebaseUser.uid,
+                            phoneNumber = firebaseUser.phoneNumber ?: if (sameAccount) cachedPhone else "",
+                            role = if (sameAccount) cachedRole else "user"
+                        )
+                    }
+                }
+                currentUserNameState = resolvedName
+                currentUserIdState = firebaseUser.uid
+                currentScreenState = resolvePostAuthScreen(startupSession, firebaseUser.uid)
+                needsBiometricGate = needsBioOnStartup
+            } else {
+                if (firebaseUser?.isAnonymous == true) {
+                    runCatching { FirebaseAuth.getInstance().signOut() }
+                        .onFailure { Log.e("MainActivity", "Failed to sign out anonymous user", it) }
+                }
+                // Only clear persisted session after AuthStateListener confirms no user is signed in.
+                // On timeout/unavailable auth, fall back non-destructively without wiping session.
+                if (resolvedAuth.confirmedByListener && sessionWasLoggedIn) {
+                    withContext(Dispatchers.IO) {
+                        startupSession.clearSession()
+                    }
+                }
+                currentUserNameState = cachedName
+                currentUserIdState = ""
+                currentScreenState = AppScreen.LOGIN
+                needsBiometricGate = false
+            }
+
+            biometricUnlockedForIntents = !needsBiometricGate
+            isBiometricUnlocked = !needsBiometricGate
+            isAwaitingBiometric = needsBiometricGate
+            isResolvingStartupSession = false
+            if (needsBiometricGate) {
+                launchBiometricGate()
+            }
         }
 
         setContent {
@@ -279,12 +314,19 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
 
             DevbhashaTheme(darkTheme = isDarkTheme) {
                 val userSession = remember { UserSession(context) }
-                var showSplashOverlay by rememberSaveable { mutableStateOf(true) }
+                var showSplashOverlay by rememberSaveable { mutableStateOf(!userSession.hasSeenSplashOverlay()) }
 
-                var currentUserName by remember { mutableStateOf(initialUserName) }
-                var currentUserId by remember { mutableStateOf(initialUserId) }
+                var currentUserName by remember { mutableStateOf(currentUserNameState) }
+                var currentUserId by remember { mutableStateOf(currentUserIdState) }
+                var currentScreen by remember { mutableStateOf(currentScreenState) }
 
-                var currentScreen by remember { mutableStateOf(resolvedStartupScreen) }
+                LaunchedEffect(currentUserNameState, currentUserIdState, currentScreenState, isResolvingStartupSession) {
+                    if (!isResolvingStartupSession) {
+                        currentUserName = currentUserNameState
+                        currentUserId = currentUserIdState
+                        currentScreen = currentScreenState
+                    }
+                }
                 
                 // Config State (Firestore + Firebase Remote Config)
                 val remoteConfig by com.example.utils.RemoteConfigManager.configState.collectAsStateWithLifecycle()
@@ -404,32 +446,31 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
 
-                LaunchedEffect(currentScreen, currentUserId) {
-                    if (currentScreen == AppScreen.USER_HOME &&
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                    ) {
-                        val permissionGranted = ContextCompat.checkSelfPermission(
-                            this@MainActivity,
-                            Manifest.permission.POST_NOTIFICATIONS
-                        ) == PackageManager.PERMISSION_GRANTED
-                        hasNotificationPermission = permissionGranted
-                        if (!permissionGranted) {
-                            val notifPrefs = context.getSharedPreferences("devbhasha_user_prefs", Context.MODE_PRIVATE)
-                            val promptKey = if (currentUserId.isNotBlank()) "notif_perm_prompted_$currentUserId" else "notif_perm_prompted_device"
-                            val alreadyPrompted = notifPrefs.getBoolean(promptKey, false)
-                            if (!alreadyPrompted) {
-                                notifPrefs.edit().putBoolean(promptKey, true).apply()
-                                val shouldShowRationale = ActivityCompat.shouldShowRequestPermissionRationale(
-                                    this@MainActivity,
-                                    Manifest.permission.POST_NOTIFICATIONS
-                                )
-                                if (shouldShowRationale) {
-                                    showNotificationRationaleDialog = true
-                                } else {
-                                    notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            }
-                        }
+                LaunchedEffect(currentScreen, currentUserId, isBiometricUnlocked) {
+                    if (!isBiometricUnlocked) return@LaunchedEffect
+                    if (currentScreen != AppScreen.USER_HOME) return@LaunchedEffect
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
+
+                    val permissionGranted = ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    hasNotificationPermission = permissionGranted
+                    if (permissionGranted) return@LaunchedEffect
+
+                    val notifPrefs = context.getSharedPreferences("devbhasha_user_prefs", Context.MODE_PRIVATE)
+                    val promptKey = if (currentUserId.isNotBlank()) "notif_perm_prompted_$currentUserId" else "notif_perm_prompted_device"
+                    if (notifPrefs.getBoolean(promptKey, false)) return@LaunchedEffect
+
+                    notifPrefs.edit().putBoolean(promptKey, true).apply()
+                    val shouldShowRationale = ActivityCompat.shouldShowRequestPermissionRationale(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    )
+                    if (shouldShowRationale) {
+                        showNotificationRationaleDialog = true
+                    } else {
+                        notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
 
@@ -542,157 +583,196 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                if (!isBiometricUnlocked) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Filled.Lock,
-                                contentDescription = null,
-                                modifier = Modifier.size(64.dp),
-                                tint = MaterialTheme.colorScheme.primary
+                    when {
+                        isResolvingStartupSession -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background)
                             )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = stringResource(R.string.biometric_title),
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                textAlign = TextAlign.Center
-                            )
-                            if (!biometricGateError.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = biometricGateError.orEmpty(),
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(24.dp))
-                            Button(onClick = { launchBiometricGate() }) {
-                                Text(text = if (isHindiUi) "पुनः प्रयास करें" else "Retry")
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            TextButton(onClick = { finish() }) {
-                                Text(text = if (isHindiUi) "बंद करें" else "Exit")
-                            }
                         }
-                    }
-                } else if (showMaintenance) {
-                    MaintenanceScreen(currentMaintenanceMessage)
-                } else if (showUpdateRequired) {
-                    UpdateRequiredScreen(context)
-                } else {
-                    Crossfade(targetState = currentScreen, label = "screen_transition") { screen ->
-                    when (screen) {
-                        AppScreen.LOGIN -> {
-                            LoginScreen(
-                                onLoginSuccess = { uid, name, phone, role ->
-                                    val isGuest = uid == "guest_explorer" || role == "guest"
-                                    if (uid.isNotBlank() && !isGuest) {
-                                        CrashlyticsUtils.setUserContext(
-                                            userId = uid,
-                                            role = role,
-                                            language = userSession.getLanguage()
+                        !isBiometricUnlocked -> {
+                            BiometricLockScreen(
+                                errorText = biometricGateError,
+                                isHindiUi = isHindiUi,
+                                onRetry = launchBiometricGate,
+                                onExit = { finish() }
+                            )
+                        }
+                        showMaintenance -> MaintenanceScreen(currentMaintenanceMessage)
+                        showUpdateRequired -> UpdateRequiredScreen(context)
+                        else -> {
+                            Crossfade(targetState = currentScreen, label = "screen_transition") { screen ->
+                                when (screen) {
+                                    AppScreen.LOGIN -> {
+                                        LoginScreen(
+                                            onLoginSuccess = { uid, name, phone, role ->
+                                                if (!isBiometricUnlocked) return@LoginScreen
+                                                val isGuest = uid == "guest_explorer" || role == "guest"
+                                                if (uid.isNotBlank() && !isGuest) {
+                                                    if (userSession.hasStoredAnalyticsConsent() && userSession.isAnalyticsConsentEnabled()) {
+                                                        CrashlyticsUtils.setUserContext(
+                                                            userId = uid,
+                                                            role = role,
+                                                            language = userSession.getLanguage()
+                                                        )
+                                                    }
+                                                    val cachedFcmToken = userSession.getFcmToken()
+                                                    if (cachedFcmToken.isNotBlank()) {
+                                                        com.example.utils.UserManager.updateFcmToken(uid, cachedFcmToken)
+                                                    }
+                                                    syncFcmTokenAndTopics(userSession, uid)
+                                                }
+                                                userSession.saveUserSession(
+                                                    userName = name,
+                                                    isLoggedIn = !isGuest,
+                                                    userId = uid,
+                                                    phoneNumber = phone
+                                                )
+                                                currentUserNameState = name
+                                                currentUserIdState = uid
+                                                currentUserName = name
+                                                currentUserId = uid
+                                                val nextScreen = if (isGuest) {
+                                                    AppScreen.USER_HOME
+                                                } else {
+                                                    resolvePostAuthScreen(userSession, uid)
+                                                }
+                                                currentScreenState = nextScreen
+                                                currentScreen = nextScreen
+                                            },
+                                            modifier = Modifier.fillMaxSize()
                                         )
-                                        val cachedFcmToken = userSession.getFcmToken()
-                                        if (cachedFcmToken.isNotBlank()) {
-                                            com.example.utils.UserManager.updateFcmToken(uid, cachedFcmToken)
-                                        }
-                                        syncFcmTokenAndTopics(userSession, uid)
                                     }
-                                    userSession.saveUserSession(
-                                        userName = name,
-                                        isLoggedIn = !isGuest,
-                                        userId = uid,
-                                        phoneNumber = phone
-                                    )
-                                    currentUserName = name
-                                    currentUserId = uid
-                                    if (!userSession.hasGivenConsent(uid)) {
-                                        currentScreen = AppScreen.CONSENT
-                                    } else if (!userSession.hasAcceptedDisclaimer(uid, Constants.DISCLAIMER_VERSION)) {
-                                        currentScreen = AppScreen.DISCLAIMER
-                                    } else {
-                                        currentScreen = AppScreen.USER_HOME
-                                    }
-                                },
-                                onSkip = null,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
 
-                        AppScreen.CONSENT -> {
-                            ConsentScreen(
-                                userId = currentUserId,
-                                userSession = userSession,
-                                onConsentAccepted = {
-                                    if (!userSession.hasAcceptedDisclaimer(currentUserId, Constants.DISCLAIMER_VERSION)) {
-                                        currentScreen = AppScreen.DISCLAIMER
-                                    } else {
-                                        currentScreen = AppScreen.USER_HOME
+                                    AppScreen.CONSENT -> {
+                                        ConsentScreen(
+                                            userId = currentUserId,
+                                            userSession = userSession,
+                                            onConsentAccepted = {
+                                                if (!isBiometricUnlocked) return@ConsentScreen
+                                                val nextScreen = resolvePostAuthScreen(userSession, currentUserId)
+                                                currentScreenState = nextScreen
+                                                currentScreen = nextScreen
+                                            },
+                                            modifier = Modifier.fillMaxSize()
+                                        )
                                     }
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
 
-                        AppScreen.DISCLAIMER -> {
-                            DpdpDisclaimerScreen(
-                                userId = currentUserId,
-                                userSession = userSession,
-                                onDisclaimerAccepted = {
-                                    currentScreen = AppScreen.USER_HOME
-                                },
-                                onBackClick = {
-                                    currentScreen = AppScreen.CONSENT
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                        AppScreen.USER_HOME -> {
-                            HomeScreen(
-                                userName = currentUserName,
-                                userId = currentUserId,
-                                appConfig = appConfig,
-                                onLogoutClick = {
-                                    runCatching {
-                                        com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken()
+                                    AppScreen.DISCLAIMER -> {
+                                        DpdpDisclaimerScreen(
+                                            userId = currentUserId,
+                                            userSession = userSession,
+                                            onDisclaimerAccepted = {
+                                                if (!isBiometricUnlocked) return@DpdpDisclaimerScreen
+                                                currentScreenState = AppScreen.USER_HOME
+                                                currentScreen = AppScreen.USER_HOME
+                                            },
+                                            onBackClick = {
+                                                if (!isBiometricUnlocked) return@DpdpDisclaimerScreen
+                                                currentScreenState = AppScreen.CONSENT
+                                                currentScreen = AppScreen.CONSENT
+                                            },
+                                            modifier = Modifier.fillMaxSize()
+                                        )
                                     }
-                                    com.example.security.SecureNetworkClient.clearAuthToken()
-                                    com.example.utils.WalletRepository.clearOnLogout()
-                                    RazorpayPaymentManager.clearOnLogout()
-                                    FirebaseAuth.getInstance().signOut()
-                                    userSession.clearSession()
-                                    CrashlyticsUtils.clearUserContext()
-                                    currentUserId = ""
-                                    currentUserName = "Seeker"
-                                    currentScreen = AppScreen.LOGIN
-                                },
-                                onThemeToggle = { enabled ->
-                                    themeScope.launch { themePrefs.setDarkMode(enabled) }
+
+                                    AppScreen.USER_HOME -> {
+                                        HomeScreen(
+                                            userName = currentUserName,
+                                            userId = currentUserId,
+                                            appConfig = appConfig,
+                                            onLogoutClick = {
+                                                val isGuestSession = currentUserId == "guest_explorer" ||
+                                                    FirebaseAuth.getInstance().currentUser == null
+                                                if (!isGuestSession) {
+                                                    runCatching {
+                                                        // Kept on FCM registration tokens until Cloud Functions migrate to FID.
+                                                        @Suppress("DEPRECATION")
+                                                        com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken()
+                                                    }
+                                                    com.example.utils.WalletRepository.clearOnLogout()
+                                                    RazorpayPaymentManager.clearOnLogout()
+                                                    FirebaseAuth.getInstance().signOut()
+                                                    userSession.clearSession()
+                                                    CrashlyticsUtils.clearUserContext()
+                                                }
+                                                currentUserIdState = ""
+                                                currentUserNameState = "Seeker"
+                                                currentScreenState = AppScreen.LOGIN
+                                                currentUserId = ""
+                                                currentUserName = "Seeker"
+                                                currentScreen = AppScreen.LOGIN
+                                            },
+                                            onThemeToggle = { enabled ->
+                                                themeScope.launch { themePrefs.setDarkMode(enabled) }
+                                            }
+                                        )
+                                    }
                                 }
-                            )
+                            }
                         }
                     }
-                }
-                }
-                if (showSplashOverlay) {
-                    DevbhashaSplashOverlay(
-                        startAnimation = !isAwaitingBiometric,
-                        onFinished = { showSplashOverlay = false }
-                    )
-                }
+                    if (showSplashOverlay && !isResolvingStartupSession && isBiometricUnlocked) {
+                        DevbhashaSplashOverlay(
+                            startAnimation = !isAwaitingBiometric,
+                            onFinished = {
+                                userSession.setSeenSplashOverlay(true)
+                                showSplashOverlay = false
+                            }
+                        )
+                    }
                 }
             }
         }
+    }
+
+    private data class StartupVaultSnapshot(
+        val isLoggedIn: Boolean,
+        val userId: String,
+        val role: String,
+        val userName: String,
+        val phoneNumber: String,
+        val needsBiometricGate: Boolean
+    )
+
+    private data class AuthResolution(
+        val user: FirebaseUser?,
+        val confirmedByListener: Boolean
+    )
+
+    private suspend fun resolveFirebaseAuthState(waitMillis: Long): AuthResolution {
+        val auth = runCatching { FirebaseAuth.getInstance() }
+            .onFailure { Log.e("MainActivity", "Failed to acquire FirebaseAuth instance", it) }
+            .getOrNull() ?: return AuthResolution(user = null, confirmedByListener = false)
+
+        val immediateUser = runCatching { auth.currentUser }
+            .onFailure { Log.e("MainActivity", "Failed to read FirebaseAuth.currentUser", it) }
+            .getOrNull()
+        if (immediateUser != null) {
+            return AuthResolution(user = immediateUser, confirmedByListener = true)
+        }
+
+        val listenerResolution = withTimeoutOrNull(waitMillis) {
+            suspendCancellableCoroutine<AuthResolution> { cont ->
+                var listenerRef: FirebaseAuth.AuthStateListener? = null
+                val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                    if (cont.isActive) {
+                        listenerRef?.let { runCatching { firebaseAuth.removeAuthStateListener(it) } }
+                        cont.resume(AuthResolution(user = firebaseAuth.currentUser, confirmedByListener = true))
+                    }
+                }
+                listenerRef = listener
+                auth.addAuthStateListener(listener)
+                cont.invokeOnCancellation {
+                    runCatching { auth.removeAuthStateListener(listener) }
+                }
+            }
+        }
+        return listenerResolution ?: AuthResolution(
+            user = runCatching { auth.currentUser }.getOrNull(),
+            confirmedByListener = false
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -700,6 +780,28 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         setIntent(intent)
         if (biometricUnlockedForIntents) {
             handleNotificationLinkIntent(intent)
+        }
+    }
+
+    private fun resolvePostAuthScreen(userSession: UserSession, uid: String): AppScreen = when {
+        uid.isBlank() || uid == "guest_explorer" -> AppScreen.USER_HOME
+        !userSession.hasGivenConsent(uid) -> AppScreen.CONSENT
+        else -> AppScreen.USER_HOME
+    }
+
+    private fun resolveNeedsBiometricGate(context: Context): Boolean {
+        val storage = com.example.security.EncryptedSessionStorage.getInstance(context)
+        val hasStoredBiometricKey = storage.hasStoredKey("biometric_enabled")
+        val storedValue = runCatching {
+            storage.getSecureBooleanOrNull("biometric_enabled")
+        }.onFailure { err ->
+            Log.e("MainActivity", "Failed to read biometric preference; failing closed if key exists", err)
+        }.getOrNull()
+
+        return when (storedValue) {
+            true -> true
+            false -> false
+            null -> hasStoredBiometricKey
         }
     }
 
@@ -728,73 +830,135 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
             ?: currentAuthUser?.takeIf { !it.isAnonymous }?.uid
             ?: return
 
-        try {
+        runCatching {
+            // Kept on FCM registration tokens until Cloud Functions migrate to FID.
+            @Suppress("DEPRECATION")
             messaging.token.addOnCompleteListener { task ->
-                if (task.isSuccessful && !task.result.isNullOrBlank()) {
-                    val token = task.result
-                    userSession.setFcmToken(token)
-                    com.example.utils.UserManager.updateFcmToken(resolvedUid, token)
-                } else {
-                    val exception = task.exception
-                    val msg = exception?.message.orEmpty()
-                    if (msg.contains("TOO_MANY_REGISTRATIONS", ignoreCase = true) ||
-                        (exception is FirebaseFunctionsException && exception.code == FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED)
-                    ) {
-                        Log.w("MainActivity", "FCM hard failure: Too many registrations. Disabling FCM registration on this device/session.")
-                        userSession.setFcmRegistrationDisabled(true)
-                    } else {
-                        Log.e("MainActivity", "FCM token retrieval failed: $msg")
-                        exception?.let { CrashlyticsUtils.logException(it, "FCM token retrieval failed") }
+                val token = task.takeIf { it.isSuccessful }?.result?.takeIf { it.isNotBlank() }
+                if (token != null) {
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        userSession.setFcmToken(token)
                     }
+                    com.example.utils.UserManager.updateFcmToken(resolvedUid, token)
+                    return@addOnCompleteListener
+                }
+                val exception = task.exception
+                val msg = exception?.message.orEmpty()
+                val isRateLimited = msg.contains("TOO_MANY_REGISTRATIONS", ignoreCase = true) ||
+                    (exception is FirebaseFunctionsException && exception.code == FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED)
+                if (isRateLimited) {
+                    Log.w("MainActivity", "FCM hard failure: Too many registrations. Disabling FCM registration on this device/session.")
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        userSession.setFcmRegistrationDisabled(true)
+                    }
+                } else {
+                    Log.e("MainActivity", "FCM token retrieval failed: $msg")
+                    exception?.let { CrashlyticsUtils.logException(it, "FCM token retrieval failed") }
                 }
             }
-        } catch (e: Exception) {
+        }.onFailure { e ->
             Log.w("MainActivity", "FCM token retrieval error: ${e.message}")
             CrashlyticsUtils.logException(e, "FCM token retrieval exception")
         }
     }
 
     private fun handleNotificationLinkIntent(targetIntent: Intent?) {
-        val link = targetIntent?.getStringExtra("EXTRA_NOTIFICATION_LINK") ?: return
-        if (link.isBlank()) return
-        targetIntent.removeExtra("EXTRA_NOTIFICATION_LINK")
-        val parsedUri = runCatching { Uri.parse(link) }.getOrNull()
-        val host = parsedUri?.host?.lowercase().orEmpty()
+        val link = targetIntent?.getStringExtra("EXTRA_NOTIFICATION_LINK")?.takeIf { it.isNotBlank() }
+            ?: targetIntent?.getStringExtra("link")?.takeIf { it.isNotBlank() }
+            ?: return
+        targetIntent?.removeExtra("EXTRA_NOTIFICATION_LINK")
+        targetIntent?.removeExtra("link")
+        val parsedUri = runCatching { Uri.parse(link) }.getOrNull() ?: return
+        val host = parsedUri.host?.lowercase().orEmpty()
         val isTrustedHost = host == "devbhasha.com" ||
             host.endsWith(".devbhasha.com") ||
             host == "devbhasha-d9e22.web.app" ||
             host == "devbhasha-d9e22.firebaseapp.com"
-        if (parsedUri != null && parsedUri.scheme == "https" && isTrustedHost) {
-            try {
-                val browserIntent = Intent(Intent.ACTION_VIEW, parsedUri)
-                startActivity(browserIntent)
-            } catch (e: Exception) {
-                Log.e("MainActivity", "Failed to open notification link: ${parsedUri.scheme}://${parsedUri.host}", e)
-            }
-        } else {
+        if (parsedUri.scheme != "https" || !isTrustedHost) {
             Log.w("MainActivity", "Blocked untrusted notification link host: $host")
+            return
+        }
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, parsedUri))
+        }.onFailure { e ->
+            Log.e("MainActivity", "Failed to open notification link: ${parsedUri.scheme}://${parsedUri.host}", e)
         }
     }
 
     private fun openNotificationSettings() {
-        try {
-            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                }
-            } else {
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.fromParts("package", packageName, null)
-                }
+        val primaryIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             }
-            startActivity(intent)
-        } catch (e: Exception) {
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+            }
+        }
+        runCatching { startActivity(primaryIntent) }.onFailure {
             runCatching {
                 startActivity(
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                         data = Uri.fromParts("package", packageName, null)
                     }
                 )
+            }
+        }
+    }
+
+    @Composable
+    private fun BiometricLockScreen(
+        errorText: String?,
+        isHindiUi: Boolean,
+        onRetry: () -> Unit,
+        onExit: () -> Unit
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(32.dp)
+                .testTag("biometric_lock_screen"),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = null,
+                    modifier = Modifier.size(64.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.biometric_title),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center
+                )
+                if (!errorText.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = errorText,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+                        textAlign = TextAlign.Center
+                    )
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+                Button(
+                    onClick = onRetry,
+                    modifier = Modifier.testTag("biometric_retry_button")
+                ) {
+                    Text(text = if (isHindiUi) "पुनः प्रयास करें" else "Retry")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(
+                    onClick = onExit,
+                    modifier = Modifier.testTag("biometric_exit_button")
+                ) {
+                    Text(text = if (isHindiUi) "बंद करें" else "Exit")
+                }
             }
         }
     }

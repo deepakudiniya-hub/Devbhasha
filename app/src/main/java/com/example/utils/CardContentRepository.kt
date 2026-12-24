@@ -12,6 +12,7 @@ data class FirestoreCardContent(
     val descriptionHi: String = "",
     val descriptionEn: String = "",
     val remedies: List<String> = emptyList(),
+    val remediesEn: List<String> = emptyList(),
     val existsInCloud: Boolean = true
 )
 
@@ -29,6 +30,7 @@ object CardContentRepository {
                     descriptionHi = doc.getString("descriptionHi") ?: doc.getString("description") ?: "",
                     descriptionEn = doc.getString("descriptionEn") ?: "",
                     remedies = (doc.get("remedies") as? List<*>)?.map { it.toString() } ?: emptyList(),
+                    remediesEn = (doc.get("remediesEn") as? List<*>)?.map { it.toString() } ?: emptyList(),
                     existsInCloud = true
                 )
             } else {

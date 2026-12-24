@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -18,23 +17,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.models.ALL_AVATAR_OPTIONS
-import com.example.ui.theme.*
 import com.example.utils.HapticFeedbackHelper
+import com.example.utils.UserSession
+import com.example.utils.localizedString
 
 /**
  * Devbhasha Profile Avatar Picker Bottom Sheet
- * 3-column grid of the 15 avatars (circular, 72dp, selected one gets a 3dp primary ring and check mark),
- * plus a 'save' primary button.
+ * 3-column grid of the monogram default + 15 sacred avatars with a primary save button.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,9 +40,11 @@ fun DevbhashaAvatarPickerSheet(
     currentAvatarId: String,
     onDismiss: () -> Unit,
     onAvatarSelected: (String) -> Unit,
-    isHindi: Boolean = com.example.utils.UserSession(androidx.compose.ui.platform.LocalContext.current).isHindi(),
+    isHindi: Boolean = UserSession(LocalContext.current).isHindi(),
     userInitial: String = "S"
 ) {
+    val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
     var selectedId by remember(currentAvatarId) {
         mutableStateOf(if (currentAvatarId.startsWith("avatar_")) currentAvatarId else "")
     }
@@ -53,62 +53,57 @@ fun DevbhashaAvatarPickerSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
             Surface(
-                shape = RoundedCornerShape(2.dp),
-                color = MaterialTheme.colorScheme.outline,
+                shape = CircleShape,
+                color = colorScheme.outlineVariant,
                 modifier = Modifier
                     .padding(top = 12.dp, bottom = 8.dp)
-                    .size(width = 38.dp, height = 4.dp)
+                    .size(width = 40.dp, height = 4.dp)
             ) {}
         }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 36.dp),
+                .padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Header Row: Title & Close Action
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isHindi) stringResource(R.string.avatar_picker_title) else "Choose Your Avatar",
-                    fontFamily = TiroDevanagariHindi,
-                    fontSize = 20.sp,
-                    lineHeight = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    text = context.localizedString(R.string.avatar_picker_title, isHindi),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colorScheme.onSurface
                 )
-                IconButton(onClick = onDismiss) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("avatar_picker_close_button")
+                ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = if (isHindi) "बंद करें" else "Close",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        contentDescription = context.localizedString(R.string.settings_close, isHindi),
+                        tint = colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
-
             Text(
-                text = if (isHindi) stringResource(R.string.avatar_picker_subtitle) else "Use your initials or choose a spiritual avatar",
-                fontFamily = NotoSansDevanagari,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = context.localizedString(R.string.avatar_picker_subtitle, isHindi),
+                style = MaterialTheme.typography.bodySmall,
+                color = colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 3-Column Grid: Monogram default + 15 Avatars (circular, 72dp)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier
@@ -132,45 +127,36 @@ fun DevbhashaAvatarPickerSheet(
                                     HapticFeedbackHelper.playClick(haptic)
                                     selectedId = ""
                                 }
+                                .testTag("avatar_option_monogram")
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = AvatarBgSoftSaffron,
+                                color = colorScheme.primaryContainer,
                                 border = BorderStroke(
                                     width = if (isSelected) 3.dp else 1.dp,
-                                    color = if (isSelected) AvatarRingSaffron else MaterialTheme.colorScheme.outlineVariant
+                                    color = if (isSelected) colorScheme.primary else colorScheme.outlineVariant
                                 ),
                                 modifier = Modifier.fillMaxSize()
                             ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
                                     Text(
                                         text = displayInitial,
-                                        fontFamily = AppFontFamily,
-                                        fontSize = 26.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AvatarRingSaffron
+                                        style = MaterialTheme.typography.headlineMedium.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = colorScheme.onPrimaryContainer
                                     )
                                 }
                             }
 
                             if (isSelected) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = AvatarRingSaffron,
-                                    border = BorderStroke(1.5.dp, Color.White),
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .align(Alignment.BottomEnd)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = if (isHindi) "चयनित" else "Selected",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                }
+                                AvatarSelectedBadge(
+                                    contentDescription = context.localizedString(R.string.avatar_selected_cd, isHindi),
+                                    modifier = Modifier.align(Alignment.BottomEnd)
+                                )
                             }
                         }
                     }
@@ -178,10 +164,8 @@ fun DevbhashaAvatarPickerSheet(
 
                 items(ALL_AVATAR_OPTIONS, key = { it.id }) { avatar ->
                     val isSelected = avatar.id == selectedId
-
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
@@ -192,13 +176,14 @@ fun DevbhashaAvatarPickerSheet(
                                     HapticFeedbackHelper.playClick(haptic)
                                     selectedId = avatar.id
                                 }
+                                .testTag("avatar_option_${avatar.id}")
                         ) {
                             Surface(
                                 shape = CircleShape,
                                 color = avatar.bgColor,
                                 border = BorderStroke(
                                     width = if (isSelected) 3.dp else 1.dp,
-                                    color = if (isSelected) AvatarRingSaffron else MaterialTheme.colorScheme.outlineVariant
+                                    color = if (isSelected) colorScheme.primary else colorScheme.outlineVariant
                                 ),
                                 modifier = Modifier.fillMaxSize()
                             ) {
@@ -212,25 +197,11 @@ fun DevbhashaAvatarPickerSheet(
                                 )
                             }
 
-                            // Checkmark overlay badge on selected avatar
                             if (isSelected) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = AvatarRingSaffron,
-                                    border = BorderStroke(1.5.dp, Color.White),
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .align(Alignment.BottomEnd)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = if (isHindi) "चयनित" else "Selected",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                }
+                                AvatarSelectedBadge(
+                                    contentDescription = context.localizedString(R.string.avatar_selected_cd, isHindi),
+                                    modifier = Modifier.align(Alignment.BottomEnd)
+                                )
                             }
                         }
                     }
@@ -239,29 +210,50 @@ fun DevbhashaAvatarPickerSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Primary Save Button
             Button(
                 onClick = {
                     HapticFeedbackHelper.playSuccess(haptic)
                     onAvatarSelected(selectedId)
                     onDismiss()
                 },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(15.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AvatarRingSaffron,
-                    contentColor = Color.White
+                    containerColor = colorScheme.primary,
+                    contentColor = colorScheme.onPrimary
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .heightIn(min = 52.dp)
+                    .testTag("avatar_picker_save_button")
             ) {
                 Text(
-                    text = if (isHindi) stringResource(R.string.avatar_picker_save_button) else "Save Avatar",
-                    fontFamily = NotoSansDevanagari,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
+                    text = context.localizedString(R.string.avatar_picker_save_button, isHindi),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AvatarSelectedBadge(
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = colorScheme.primary,
+        border = BorderStroke(1.5.dp, colorScheme.surface),
+        modifier = modifier.size(24.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = contentDescription,
+                tint = colorScheme.onPrimary,
+                modifier = Modifier.size(14.dp)
+            )
         }
     }
 }

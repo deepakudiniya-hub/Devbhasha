@@ -3,12 +3,15 @@ package com.example.security
 import android.content.Context
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import java.security.KeyStore
+import java.security.Security
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -55,6 +58,9 @@ class EncryptedSessionStorage(context: Context) {
 
     @Volatile
     private var cachedMasterKey: SecretKey? = null
+
+    @Volatile
+    private var lastKeyStoreInitError: Throwable? = null
 
     private val warmupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -115,15 +121,15 @@ class EncryptedSessionStorage(context: Context) {
             }
             val entry = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
             val key = entry?.secretKey
+            isKeyStoreHealthy.set(key != null)
             if (key != null) {
-                cachedMasterKey = key
-                isKeyStoreHealthy.set(true)
-            } else {
-                isKeyStoreHealthy.set(false)
+                lastKeyStoreInitError = null
             }
+            cachedMasterKey = key
             key
         } catch (t: Throwable) {
             Log.e(TAG, "Critical Security Error: KeyStore initialization failed. Engaging memory-only fallback.", t)
+            lastKeyStoreInitError = t
             isKeyStoreHealthy.set(false)
             null
         }
@@ -199,32 +205,78 @@ class EncryptedSessionStorage(context: Context) {
      */
     fun encrypt(plainText: String): String = encryptInternal(plainText).first
 
-    /**
-     * Decrypts Base64-encoded AES-256-GCM ciphertext using the extracted 12-byte IV.
-     */
-    fun decrypt(encryptedBase64: String): String {
-        if (encryptedBase64.isEmpty()) return ""
+    private sealed interface DecryptOutcome {
+        data class Success(val plaintext: String) : DecryptOutcome
+        data class PermanentFailure(val cause: Throwable) : DecryptOutcome
+        data class TransientFailure(val cause: Throwable?) : DecryptOutcome
+    }
+
+    private fun decryptDetailed(encryptedBase64: String): DecryptOutcome {
+        if (encryptedBase64.isEmpty()) {
+            return DecryptOutcome.TransientFailure(null)
+        }
         if (encryptedBase64.startsWith("MEM_FALLBACK:")) {
             Log.w(TAG, "Rejecting legacy unencrypted MEM_FALLBACK entry")
-            return ""
+            return DecryptOutcome.PermanentFailure(IllegalArgumentException("Legacy unencrypted MEM_FALLBACK entry"))
         }
 
-        val secretKey = getSecretKey()
-        if (secretKey != null) {
-            try {
-                return decryptWithKey(encryptedBase64, secretKey)
-            } catch (_: Exception) {
-                // Fall through to ephemeral key if encrypted during fallback
+        val hardwareKey = getSecretKey()
+        if (hardwareKey != null) {
+            return try {
+                DecryptOutcome.Success(decryptWithKey(encryptedBase64, hardwareKey))
+            } catch (e: KeyPermanentlyInvalidatedException) {
+                Log.w(TAG, "Hardware KeyStore key permanently invalidated.", e)
+                DecryptOutcome.PermanentFailure(e)
+            } catch (e: AEADBadTagException) {
+                val fallbackPlain = runCatching {
+                    decryptWithKey(encryptedBase64, ephemeralFallbackKey)
+                }.getOrNull()
+                if (fallbackPlain != null) {
+                    DecryptOutcome.Success(fallbackPlain)
+                } else {
+                    Log.w(TAG, "AES-GCM tag mismatch; ciphertext corrupted or tampered.", e)
+                    DecryptOutcome.PermanentFailure(e)
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "Transient KeyStore/cipher decryption failure; keeping persisted entry.", t)
+                DecryptOutcome.TransientFailure(t)
             }
         }
 
-        return try {
-            decryptWithKey(encryptedBase64, ephemeralFallbackKey)
-        } catch (e: Exception) {
-            Log.e(TAG, "Decryption failure detected.", e)
-            ""
+        // Only probe ephemeralFallbackKey on JVM/test environments where AndroidKeyStore does not exist.
+        // On real Android devices where KeyStore transiently fails to load, never delete persisted prefs.
+        if (Security.getProvider(KEYSTORE_PROVIDER) == null) {
+            return try {
+                DecryptOutcome.Success(decryptWithKey(encryptedBase64, ephemeralFallbackKey))
+            } catch (e: AEADBadTagException) {
+                Log.w(TAG, "AES-GCM tag mismatch on fallback key; entry corrupted.", e)
+                DecryptOutcome.PermanentFailure(e)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Decryption failure detected; failing closed.", t)
+                DecryptOutcome.TransientFailure(t)
+            }
         }
+
+        Log.w(TAG, "Hardware KeyStore temporarily unavailable; failing closed without deleting persisted entry.", lastKeyStoreInitError)
+        return DecryptOutcome.TransientFailure(lastKeyStoreInitError)
     }
+
+    /**
+     * Decrypts Base64-encoded AES-256-GCM ciphertext using the extracted 12-byte IV.
+     * Returns null (fail-closed) when ciphertext is empty, legacy plaintext, or fails authentication.
+     */
+    fun decryptOrNull(encryptedBase64: String): String? =
+        when (val outcome = decryptDetailed(encryptedBase64)) {
+            is DecryptOutcome.Success -> outcome.plaintext
+            is DecryptOutcome.PermanentFailure,
+            is DecryptOutcome.TransientFailure -> null
+        }
+
+    /**
+     * Decrypts Base64-encoded AES-256-GCM ciphertext using the extracted 12-byte IV.
+     * Never returns raw Base64 ciphertext on failure; returns empty string instead.
+     */
+    fun decrypt(encryptedBase64: String): String = decryptOrNull(encryptedBase64).orEmpty()
 
     fun hasStoredKey(key: String): Boolean =
         memoryFallbackMap.containsKey(key) || prefs.contains(key)
@@ -236,38 +288,60 @@ class EncryptedSessionStorage(context: Context) {
         }
         val (encrypted, usedHardwareKey) = encryptInternal(value)
         if (encrypted.isEmpty()) return
-        if (!usedHardwareKey) {
-            memoryFallbackMap[key] = encrypted
-        } else {
+        if (usedHardwareKey) {
             memoryFallbackMap.remove(key)
             prefs.edit().putString(key, encrypted).apply()
+        } else {
+            memoryFallbackMap[key] = encrypted
         }
     }
 
-    fun getSecureString(key: String, defaultValue: String = ""): String {
+    fun getSecureStringOrNull(key: String): String? {
         memoryFallbackMap[key]?.let { cipherText ->
-            val decrypted = decrypt(cipherText)
-            return if (decrypted.isNotEmpty()) decrypted else defaultValue
+            return decryptOrNull(cipherText) ?: run {
+                memoryFallbackMap.remove(key)
+                Log.w(TAG, "Cleared corrupted in-memory encrypted entry for key '$key'")
+                null
+            }
         }
-        val stored = prefs.getString(key, null) ?: return defaultValue
+        val stored = prefs.getString(key, null) ?: return null
         if (stored.startsWith("MEM_FALLBACK:")) {
-            // Clear insecure legacy plaintext entry rather than returning unencrypted data.
             prefs.edit().remove(key).apply()
             Log.w(TAG, "Cleared legacy unencrypted entry for key '$key'")
-            return defaultValue
+            return null
         }
-        val decrypted = decrypt(stored)
-        return if (decrypted.isNotEmpty()) decrypted else defaultValue
+        return when (val outcome = decryptDetailed(stored)) {
+            is DecryptOutcome.Success -> outcome.plaintext
+            is DecryptOutcome.PermanentFailure -> {
+                prefs.edit().remove(key).apply()
+                Log.w(TAG, "Cleared corrupted or permanently invalidated encrypted entry for key '$key'", outcome.cause)
+                null
+            }
+            is DecryptOutcome.TransientFailure -> {
+                Log.w(TAG, "Transient decryption failure for key '$key'; preserving persisted entry.", outcome.cause)
+                null
+            }
+        }
     }
+
+    fun getSecureString(key: String, defaultValue: String = ""): String =
+        getSecureStringOrNull(key) ?: defaultValue
 
     fun putSecureBoolean(key: String, value: Boolean) {
         putSecureString(key, value.toString())
     }
 
-    fun getSecureBoolean(key: String, defaultValue: Boolean = false): Boolean {
-        val str = getSecureString(key, "")
-        return if (str.isNotEmpty()) str.toBooleanStrictOrNull() ?: defaultValue else defaultValue
+    fun getSecureBooleanOrNull(key: String): Boolean? {
+        val str = getSecureStringOrNull(key) ?: return null
+        return str.toBooleanStrictOrNull() ?: run {
+            remove(key)
+            Log.w(TAG, "Cleared invalid boolean entry for key '$key'")
+            null
+        }
     }
+
+    fun getSecureBoolean(key: String, defaultValue: Boolean = false): Boolean =
+        getSecureBooleanOrNull(key) ?: defaultValue
 
     fun remove(key: String) {
         memoryFallbackMap.remove(key)

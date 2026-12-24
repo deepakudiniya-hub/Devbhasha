@@ -1,4 +1,6 @@
 const {initializeTestEnvironment,assertFails,assertSucceeds}=require('@firebase/rules-unit-testing');
+const {createRequire}=require('node:module');
+const {serverTimestamp}=createRequire(require.resolve('@firebase/rules-unit-testing'))('firebase/firestore');
 const {test,before,after,beforeEach}=require('node:test');const fs=require('fs');let env;
 before(async()=>{const [host,port]=process.env.FIRESTORE_EMULATOR_HOST.split(':');env=await initializeTestEnvironment({projectId:'demo-rules-regression',firestore:{host,port:Number(port),rules:fs.readFileSync('firestore.rules','utf8')}});});
 after(()=>env.cleanup());beforeEach(()=>env.clearFirestore());
@@ -40,13 +42,13 @@ test('wallet holds, calls, content versions and linked questions are server owne
  const db=auth('u');await assertFails(db.doc('users/u').set({reservedBalance:999}));
  await assertFails(db.doc('active_calls/c').set({callerId:'u',providerId:'p',status:'ringing'}));
  await assertFails(db.doc('questions/q').set({userId:'u',providerId:'p',status:'pending',sessionId:'fake'}));
- const admin=env.authenticatedContext('admin',{admin:true,firebase:{sign_in_provider:'password'}}).firestore();
+ const admin=env.authenticatedContext('admin',{admin:true,role:'admin',firebase:{sign_in_provider:'password'}}).firestore();
  await assertFails(admin.doc('app_content/home').set({text:'bypass'}));
  await assertFails(admin.doc('payout_destinations/p/bank/current').get());
 });
 
 test('admin can read operating queues and financial summaries, never raw payout destinations',async()=>{
- const admin=env.authenticatedContext('admin',{admin:true,firebase:{sign_in_provider:'password'}}).firestore();
+ const admin=env.authenticatedContext('admin',{admin:true,role:'admin',firebase:{sign_in_provider:'password'}}).firestore();
  await env.withSecurityRulesDisabled(async c=>{const db=c.firestore();await db.doc('users/u').set({name:'U'});await db.doc('providers/p/wallet/summary').set({balance:100});});
  await assertSucceeds(admin.doc('users/u').get());await assertSucceeds(admin.doc('providers/p/wallet/summary').get());
  await assertSucceeds(admin.collection('verification_requests').get());await assertFails(admin.doc('payout_destinations/p/bank/current').get());
@@ -70,14 +72,17 @@ test('cross-user provider scraping, waitlist hijacking and consultation reassign
 
  test('public_dreams and comments allow guest and cross-user reads while writes stay authenticated and owner-bound',async()=>{
  const anon=env.unauthenticatedContext().firestore(),u1=auth('u1'),u2=auth('u2');
- await assertSucceeds(u1.doc('public_dreams/dr1').set({dreamId:'dr1',userId:'u1',authorName:'Aarav',dreamText:'Sacred temple water dream',likeCount:0,commentCount:0}));
+ await assertSucceeds(u1.doc('public_dreams/dr1').set({dreamId:'dr1',userId:'u1',authorName:'Aarav',dreamText:'Sacred temple water dream',createdAt:serverTimestamp(),likeCount:0,commentCount:0}));
+ await assertFails(u1.doc('public_dreams/dr_bad_field').set({dreamId:'dr_bad_field',userId:'u1',authorName:'Aarav',dreamText:'Extra field',createdAt:serverTimestamp(),verifiedBySadhak:true}));
+ await assertFails(u1.doc('public_dreams/dr_bad_time').set({dreamId:'dr_bad_time',userId:'u1',authorName:'Aarav',dreamText:'No server time',createdAt:new Date()}));
  await assertSucceeds(u2.collection('public_dreams').get());
  await assertSucceeds(anon.collection('public_dreams').get());
  await assertSucceeds(anon.collection('public_dreams/dr1/comments').get());
- await assertFails(anon.doc('public_dreams/dr2').set({dreamId:'dr2',userId:'anon',dreamText:'Blocked'}));
- await assertFails(u2.doc('public_dreams/dr3').set({dreamId:'dr3',userId:'u1',dreamText:'Spoofed owner'}));
+ await assertFails(anon.doc('public_dreams/dr2').set({dreamId:'dr2',userId:'anon',dreamText:'Blocked',createdAt:serverTimestamp()}));
+ await assertFails(u2.doc('public_dreams/dr3').set({dreamId:'dr3',userId:'u1',dreamText:'Spoofed owner',createdAt:serverTimestamp()}));
  await assertFails(anon.doc('public_dreams/dr1/comments/c1').set({userId:'anon',text:'Blocked'}));
  await assertSucceeds(u1.doc('public_dreams/dr1/comments/c_ok').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Peaceful',authorAvatarId:'avatar_03',authorPhotoUrl:'https://example.com/a.jpg'}));
+ await assertFails(u1.doc('public_dreams/dr1/comments/c_long').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'x'.repeat(2001)}));
  await assertSucceeds(u1.doc('public_dreams/dr1/comments/c_ok').update({text:'Peaceful reply',authorAvatarId:'avatar_05',authorPhotoUrl:''}));
  await assertFails(u1.doc('public_dreams/dr1/comments/c_bad_url').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Bad',authorAvatarId:'',authorPhotoUrl:'http://example.com/a.jpg'}));
  await assertFails(u1.doc('public_dreams/dr1/comments/c_bad_id').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Bad',authorAvatarId:'avatar_'+'x'.repeat(30),authorPhotoUrl:''}));
@@ -86,6 +91,20 @@ test('cross-user provider scraping, waitlist hijacking and consultation reassign
  await assertSucceeds(u1.doc('public_dreams/dr1/comments/c_ok').delete());
  await assertFails(u2.doc('public_dreams/dr1').delete());
  await assertSucceeds(u1.doc('public_dreams/dr1').delete());
+});
+
+test('consultation_requests blocks review overwrite and active_calls bounds durationSeconds',async()=>{
+ const u1=auth('u1');
+ await env.withSecurityRulesDisabled(async c=>{
+  const db=c.firestore();
+  await db.doc('consultation_requests/cr_rev').set({userId:'u1',providerId:'p1',status:'completed',hasReviewed:false});
+  await db.doc('active_calls/call_ok').set({callerId:'u1',providerId:'p1',status:'CONNECTED',durationSeconds:0});
+ });
+ await assertSucceeds(u1.doc('consultation_requests/cr_rev').update({feedback:'Great',rating:5,hasReviewed:true}));
+ await assertFails(u1.doc('consultation_requests/cr_rev').update({feedback:'Overwritten',rating:1}));
+ await assertFails(u1.doc('active_calls/call_ok').update({status:'ENDED',durationSeconds:86401}));
+ await assertFails(u1.doc('active_calls/call_ok').update({status:'ENDED',durationSeconds:-1}));
+ await assertSucceeds(u1.doc('active_calls/call_ok').update({status:'ENDED',durationSeconds:120}));
 });
 
 test('scoped admin reads block restricted roles from KYC, ledger, payments, deletions and tickets',async()=>{
@@ -105,7 +124,7 @@ test('scoped admin reads block restricted roles from KYC, ledger, payments, dele
   await assertFails(support.doc(path).get());
   await assertFails(operator.doc(path).get());
   await assertSucceeds(superAdmin.doc(path).get());
-  await assertSucceeds(legacyAdmin.doc(path).get());
+  await assertFails(legacyAdmin.doc(path).get());
  }
 });
 

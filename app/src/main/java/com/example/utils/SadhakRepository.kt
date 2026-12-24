@@ -56,6 +56,25 @@ object SadhakRepository {
         )
     }
 
+    /**
+     * All approved sadhaks (online first, then offline) for Home and Directory listings.
+     */
+    fun observeAllApprovedSadhaks(
+        context: Context?,
+        onUpdate: (List<SadhakItem>) -> Unit,
+        onError: (Exception) -> Unit = {}
+    ): ListenerRegistration {
+        return observeSadhaksInternal(
+            context = context,
+            onlyOnline = false,
+            emptyRatingWhenZero = true,
+            onUpdate = { list ->
+                onUpdate(list.sortedByDescending { it.isOnline })
+            },
+            onError = onError
+        )
+    }
+
     private fun observeSadhaksInternal(
         context: Context?,
         onlyOnline: Boolean,
@@ -229,7 +248,7 @@ object SadhakRepository {
             bool("verified") == true
         if (!isApproved && !inProviders) return null
 
-        val isVerified = isApproved && (bool("isVerified") ?: bool("verified") ?: true)
+        val isVerified = isApproved && (bool("isVerified") == true || bool("verified") == true)
 
         fun parseOnlineBool(doc: DocumentSnapshot?, key: String): Boolean? {
             if (doc == null) return null
@@ -331,7 +350,7 @@ object SadhakRepository {
             ?: str("category")
             ?: specsSummary
             ?: str("titleHi")
-            ?: if (emptyRatingWhenZero) "" else "वैदिक विशेषज्ञ"
+            ?: ""
         val titleHi = str("titleHi") ?: title
         val titleEn = str("titleEn") ?: title
 
@@ -339,13 +358,13 @@ object SadhakRepository {
         val ratingStr = when (ratingVal) {
             is Number -> {
                 val d = ratingVal.toDouble()
-                if (d > 0.0) String.format(Locale.US, "%.1f", d) else if (emptyRatingWhenZero) "" else "4.9"
+                if (d > 0.0) String.format(Locale.US, "%.1f", d) else ""
             }
             is String -> {
                 val d = ratingVal.trim().toDoubleOrNull()
-                if (d != null && d > 0.0) String.format(Locale.US, "%.1f", d) else if (emptyRatingWhenZero) "" else "4.9"
+                if (d != null && d > 0.0) String.format(Locale.US, "%.1f", d) else ""
             }
-            else -> if (emptyRatingWhenZero) "" else "4.9"
+            else -> ""
         }
 
         val expYears = numLong("experienceYears") ?: numLong("experience")
@@ -353,7 +372,7 @@ object SadhakRepository {
             ?.let { if (it.all { c -> c.isDigit() }) "${it}+ वर्ष अनुभव" else it }
             ?: str("experienceHi")
             ?: expYears?.let { "${it}+ वर्ष अनुभव" }
-            ?: "10+ वर्ष अनुभव"
+            ?: ""
         val expEn = str("experienceEn")
             ?: expYears?.let { "${it}+ yrs" }
             ?: exp
@@ -361,7 +380,7 @@ object SadhakRepository {
         val bio = str("bio")
             ?: str("description")
             ?: str("about")
-            ?: if (emptyRatingWhenZero) "" else "वैदिक परंपरा के अनुसार सटीक मार्गदर्शन और अचूक उपाय प्रदान करते हैं।"
+            ?: ""
 
         val initialHi = nameHi.firstOrNull()?.toString() ?: "सा"
         val initialEn = nameEn.firstOrNull()?.uppercase() ?: "S"

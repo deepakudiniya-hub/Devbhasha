@@ -1,10 +1,12 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,12 +15,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,16 +25,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.components.DevLogoIcon
+import com.example.ui.models.AppConfig
+import com.example.utils.CrashlyticsUtils
 import com.example.utils.FirestoreProvider
 import com.example.utils.UserSession
-import kotlinx.coroutines.launch
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
-import com.example.ui.models.AppConfig
-import androidx.compose.material.icons.filled.Call
+import kotlinx.coroutines.launch
+
+private const val DEFAULT_SUPPORT_EMAIL = "support@devbhasha.com"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,15 +48,16 @@ fun HelpSupportScreen(
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
     val userSession = remember { UserSession(context) }
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var searchQuery by remember { mutableStateOf("") }
-    var expandedFaqIndex by remember { mutableStateOf<Int?>(null) }
+    var selectedCategory by remember { mutableStateOf(HelpFaqCategory.ALL) }
+    var expandedFaqId by remember { mutableStateOf<String?>(null) }
     var emailCopiedNotice by remember { mutableStateOf(false) }
 
-    // Support Form State
     var supportSubject by remember { mutableStateOf("") }
     var supportMessage by remember { mutableStateOf("") }
     var isSubmitting by remember { mutableStateOf(false) }
@@ -63,27 +65,26 @@ fun HelpSupportScreen(
     var submitErrorMessage by remember { mutableStateOf<String?>(null) }
 
     val faqs = listOf(
-        Pair(stringResource(R.string.help_faq_q1), stringResource(R.string.help_faq_a1)),
-        Pair(stringResource(R.string.help_faq_q2), stringResource(R.string.help_faq_a2)),
-        Pair(stringResource(R.string.help_faq_q3), stringResource(R.string.help_faq_a3)),
-        Pair(stringResource(R.string.help_faq_q4), stringResource(R.string.help_faq_a4)),
-        Pair(stringResource(R.string.help_faq_q5), stringResource(R.string.help_faq_a5))
+        HelpFaqItem("faq_1", stringResource(R.string.help_faq_q1), stringResource(R.string.help_faq_a1), HelpFaqCategory.SECURITY),
+        HelpFaqItem("faq_2", stringResource(R.string.help_faq_q2), stringResource(R.string.help_faq_a2), HelpFaqCategory.CONSENT),
+        HelpFaqItem("faq_3", stringResource(R.string.help_faq_q3), stringResource(R.string.help_faq_a3), HelpFaqCategory.CONSENT),
+        HelpFaqItem("faq_4", stringResource(R.string.help_faq_q4), stringResource(R.string.help_faq_a4), HelpFaqCategory.GRIEVANCE),
+        HelpFaqItem("faq_5", stringResource(R.string.help_faq_q5), stringResource(R.string.help_faq_a5), HelpFaqCategory.SECURITY)
     )
 
-    val filteredFaqs = remember(searchQuery) {
-        if (searchQuery.isBlank()) {
-            faqs
-        } else {
-            faqs.filter {
-                it.first.contains(searchQuery, ignoreCase = true) ||
-                it.second.contains(searchQuery, ignoreCase = true)
-            }
-        }
+    val filteredFaqs = remember(searchQuery, selectedCategory, faqs) {
+        filterHelpFaqs(faqs, selectedCategory, searchQuery)
     }
+    val hasActiveFaqFilters = searchQuery.isNotBlank() || selectedCategory != HelpFaqCategory.ALL
+
+    val supportEmail = appConfig?.supportEmail?.trim()?.takeIf { it.isNotBlank() } ?: DEFAULT_SUPPORT_EMAIL
+    val supportCall = appConfig?.supportCall?.trim()?.takeIf { it.isNotBlank() }
+    val supportWhatsapp = appConfig?.supportWhatsapp?.trim()?.takeIf { it.isNotBlank() }
+    val emailSubject = stringResource(R.string.help_email_subject)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -93,24 +94,26 @@ fun HelpSupportScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = stringResource(R.string.help_topbar_title),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            color = MaterialTheme.colorScheme.onBackground
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("help_back_button")
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.profile_back_cd),
-                            tint = MaterialTheme.colorScheme.onBackground
+                            tint = colorScheme.onSurface
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colorScheme.surface)
             )
         }
     ) { paddingVals ->
@@ -119,301 +122,183 @@ fun HelpSupportScreen(
                 .fillMaxSize()
                 .padding(paddingVals)
                 .imePadding()
-                .navigationBarsPadding()
-                .padding(16.dp),
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Support Card & Email Intent
-            item {
-                Card(
+            item(key = "help_contact_card") {
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    color = colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant)
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        val defaultSupportEmail = "support@devbhasha.com"
-                        val supportEmail = appConfig?.supportEmail?.trim()?.takeIf { it.isNotBlank() } ?: defaultSupportEmail
-                        val supportCall = appConfig?.supportCall?.trim()?.takeIf { it.isNotBlank() }
-                        val supportWhatsapp = appConfig?.supportWhatsapp?.trim()?.takeIf { it.isNotBlank() }
-
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Help,
                                 contentDescription = stringResource(R.string.cd_help),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(26.dp)
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
                                     text = stringResource(R.string.help_center_title),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colorScheme.onSurface
                                 )
                                 Text(
                                     text = stringResource(R.string.help_center_subtitle),
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.7f))
 
                         if (supportCall != null) {
-                            // Call Support
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            try {
-                                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$supportCall"))
-                                                context.startActivity(intent)
-                                            } catch (e: Exception) {
-                                                com.example.utils.CrashlyticsUtils.logNonFatal(e)
-                                                submitErrorMessage = e.localizedMessage ?: context.getString(R.string.help_call_error)
-                                            }
-                                        }
-                                        .padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Default.Call,
-                                            contentDescription = stringResource(R.string.cd_call),
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text(
-                                                text = stringResource(R.string.help_call_support_label),
-                                                fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                            Text(
-                                                text = supportCall,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
+                            SupportContactRow(
+                                icon = Icons.Default.Call,
+                                iconCd = stringResource(R.string.cd_call),
+                                label = stringResource(R.string.help_call_support_label),
+                                value = supportCall,
+                                actionText = stringResource(R.string.help_call_action),
+                                testTag = "help_call_support_row",
+                                onClick = {
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$supportCall")))
+                                    } catch (e: Exception) {
+                                        CrashlyticsUtils.logNonFatal(e)
+                                        submitErrorMessage = context.getString(R.string.help_call_error)
                                     }
-                                    Text(
-                                        text = stringResource(R.string.help_call_action),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
                                 }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
+                            )
                         }
 
                         if (supportWhatsapp != null) {
-                            // WhatsApp Support
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            try {
-                                                val url = "https://api.whatsapp.com/send?phone=${supportWhatsapp.replace("+", "").replace(" ", "")}"
-                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                                context.startActivity(intent)
-                                            } catch (e: Exception) {
-                                                com.example.utils.CrashlyticsUtils.logNonFatal(e)
-                                                submitErrorMessage = e.localizedMessage ?: context.getString(R.string.help_whatsapp_error)
-                                            }
-                                        }
-                                        .padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.Chat,
-                                            contentDescription = stringResource(R.string.cd_chat),
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text(
-                                                text = stringResource(R.string.help_whatsapp_label),
-                                                fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                            Text(
-                                                text = supportWhatsapp,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = stringResource(R.string.help_whatsapp_action),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                        }
-
-                        // Email Support
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        try {
-                                            val intent = Intent(Intent.ACTION_SENDTO).apply {
-                                                data = Uri.parse("mailto:$supportEmail")
-                                                putExtra(Intent.EXTRA_SUBJECT, "Dev Bhasha Support / DPDP Query")
-                                            }
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {
-                                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                            val clip = android.content.ClipData.newPlainText("Support Email", supportEmail)
-                                            clipboard.setPrimaryClip(clip)
-                                            emailCopiedNotice = true
-                                        }
-                                    }
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Email,
-                                        contentDescription = stringResource(R.string.cd_email),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(
-                                            text = stringResource(R.string.help_email_label),
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                        Text(
-                                            text = supportEmail,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                            SupportContactRow(
+                                icon = Icons.AutoMirrored.Filled.Chat,
+                                iconCd = stringResource(R.string.cd_chat),
+                                label = stringResource(R.string.help_whatsapp_label),
+                                value = supportWhatsapp,
+                                actionText = stringResource(R.string.help_whatsapp_action),
+                                testTag = "help_whatsapp_support_row",
+                                onClick = {
+                                    try {
+                                        val url = "https://api.whatsapp.com/send?phone=${supportWhatsapp.replace("+", "").replace(" ", "")}"
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    } catch (e: Exception) {
+                                        CrashlyticsUtils.logNonFatal(e)
+                                        submitErrorMessage = context.getString(R.string.help_whatsapp_error)
                                     }
                                 }
-                                Text(
-                                    text = stringResource(R.string.help_email_action),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            )
                         }
+
+                        SupportContactRow(
+                            icon = Icons.Default.Email,
+                            iconCd = stringResource(R.string.cd_email),
+                            label = stringResource(R.string.help_email_label),
+                            value = supportEmail,
+                            actionText = stringResource(R.string.help_email_action),
+                            testTag = "help_email_support_row",
+                            onClick = {
+                                try {
+                                    val intent = Intent(Intent.ACTION_SENDTO).apply {
+                                        data = Uri.parse("mailto:$supportEmail")
+                                        putExtra(Intent.EXTRA_SUBJECT, emailSubject)
+                                    }
+                                    context.startActivity(intent)
+                                } catch (_: Exception) {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Support Email", supportEmail))
+                                    emailCopiedNotice = true
+                                }
+                            }
+                        )
 
                         if (emailCopiedNotice) {
-                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = stringResource(R.string.help_email_copied, supportEmail),
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = colorScheme.primary
                             )
                         }
                     }
                 }
             }
 
-            // Direct Message Form to support@devbhasha.com via Firebase Functions / Firestore Integration
-            item {
-                Card(
+            item(key = "help_message_form") {
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    color = colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant)
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
+                    Column(modifier = Modifier.padding(18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Send,
                                 contentDescription = stringResource(R.string.cd_send),
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
                                     text = stringResource(R.string.help_form_title),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = colorScheme.onSurface
                                 )
                                 Text(
                                     text = stringResource(R.string.help_form_subtitle),
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Subject Input
                         OutlinedTextField(
                             value = supportSubject,
                             onValueChange = { supportSubject = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("support_subject_input"),
                             label = { Text(stringResource(R.string.help_form_subject_label)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colorScheme.primary,
+                                unfocusedBorderColor = colorScheme.outlineVariant,
+                                focusedContainerColor = colorScheme.surface,
+                                unfocusedContainerColor = colorScheme.surface
+                            )
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // Message Input
                         OutlinedTextField(
                             value = supportMessage,
                             onValueChange = { supportMessage = it },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(120.dp),
+                                .heightIn(min = 120.dp)
+                                .testTag("support_message_input"),
                             label = { Text(stringResource(R.string.help_form_message_label)) },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colorScheme.primary,
+                                unfocusedBorderColor = colorScheme.outlineVariant,
+                                focusedContainerColor = colorScheme.surface,
+                                unfocusedContainerColor = colorScheme.surface
+                            )
                         )
 
                         Spacer(modifier = Modifier.height(14.dp))
@@ -421,15 +306,14 @@ fun HelpSupportScreen(
                         submitSuccessMessage?.let { successMsg ->
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(8.dp)
+                                color = colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text(
                                     text = successMsg,
-                                    modifier = Modifier.padding(10.dp),
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontWeight = FontWeight.Medium
+                                    modifier = Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = colorScheme.onPrimaryContainer
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
@@ -438,15 +322,14 @@ fun HelpSupportScreen(
                         submitErrorMessage?.let { errMsg ->
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.errorContainer,
-                                shape = RoundedCornerShape(8.dp)
+                                color = colorScheme.errorContainer,
+                                shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text(
                                     text = errMsg,
-                                    modifier = Modifier.padding(10.dp),
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    fontWeight = FontWeight.Medium
+                                    modifier = Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = colorScheme.onErrorContainer
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
@@ -458,7 +341,7 @@ fun HelpSupportScreen(
                                     submitErrorMessage = context.getString(R.string.help_form_missing_fields)
                                     return@Button
                                 }
-                                val authUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+                                val authUid = FirebaseAuth.getInstance().currentUser?.uid
                                 if (authUid.isNullOrBlank()) {
                                     submitErrorMessage = context.getString(R.string.help_form_sign_in_required)
                                     return@Button
@@ -474,7 +357,7 @@ fun HelpSupportScreen(
                                         val ticketData = hashMapOf(
                                             "userId" to authUid,
                                             "userName" to userName,
-                                            "recipient" to "support@devbhasha.com",
+                                            "recipient" to DEFAULT_SUPPORT_EMAIL,
                                             "subject" to supportSubject.trim(),
                                             "message" to supportMessage.trim(),
                                             "status" to "pending",
@@ -493,180 +376,105 @@ fun HelpSupportScreen(
                                                 }
                                             }
                                             .addOnFailureListener { e ->
+                                                android.util.Log.w("HelpSupport", "Support ticket submission failed", e)
                                                 isSubmitting = false
-                                                submitErrorMessage = context.getString(R.string.help_form_error_prefix, e.localizedMessage.orEmpty())
+                                                submitErrorMessage = context.getString(
+                                                    R.string.help_form_error_prefix,
+                                                    context.getString(R.string.settings_retry)
+                                                )
                                             }
                                     } catch (e: Exception) {
+                                        android.util.Log.w("HelpSupport", "Support ticket submission error", e)
                                         isSubmitting = false
-                                        submitErrorMessage = context.getString(R.string.help_form_error_prefix, e.localizedMessage.orEmpty())
+                                        submitErrorMessage = context.getString(
+                                            R.string.help_form_error_prefix,
+                                            context.getString(R.string.settings_retry)
+                                        )
                                     }
                                 }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = 50.dp)
                                 .testTag("support_submit_button"),
                             enabled = !isSubmitting,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(15.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary
+                                containerColor = colorScheme.primary,
+                                contentColor = colorScheme.onPrimary
                             )
                         ) {
                             if (isSubmitting) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(18.dp),
+                                    color = colorScheme.onPrimary,
                                     strokeWidth = 2.dp
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.help_form_sending))
+                                Text(
+                                    text = stringResource(R.string.help_form_sending),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
                             } else {
-                                Icon(imageVector = Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.help_form_send_cta), fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = stringResource(R.string.help_form_send_cta),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // FAQ Section Header & Search Bar
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Security,
-                            contentDescription = stringResource(R.string.cd_security),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.help_faq_section_title),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
+            item(key = "help_faq_header") {
+                HelpFaqHeaderControls(
+                    searchQuery = searchQuery,
+                    selectedCategory = selectedCategory,
+                    onSearchQueryChange = {
+                        searchQuery = it
+                        expandedFaqId = null
+                    },
+                    onCategorySelected = {
+                        selectedCategory = it
+                        expandedFaqId = null
                     }
-
-                    // Search Bar for FAQs
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.help_faq_search_hint),
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Search",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotBlank()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Clear,
-                                        contentDescription = "Clear search",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                            focusedContainerColor = MaterialTheme.colorScheme.surface,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                        )
-                    )
-                }
+                )
             }
 
-            // FAQs List (Filtered)
             if (filteredFaqs.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.help_faq_empty),
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                item(key = "help_faq_empty") {
+                    HelpFaqEmptyState(
+                        hasActiveFilters = hasActiveFaqFilters,
+                        onClearFilters = {
+                            searchQuery = ""
+                            selectedCategory = HelpFaqCategory.ALL
+                            expandedFaqId = null
+                        }
+                    )
                 }
             } else {
                 items(
                     count = filteredFaqs.size,
-                    key = { index -> "faq_${index}_${filteredFaqs[index].first.hashCode()}" }
+                    key = { index -> filteredFaqs[index].id }
                 ) { index ->
-                    val (question, answer) = filteredFaqs[index]
-                    val isExpanded = expandedFaqIndex == index
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                expandedFaqIndex = if (isExpanded) null else index
-                            },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = question,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Icon(
-                                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                    contentDescription = stringResource(if (isExpanded) R.string.cd_collapse else R.string.cd_expand),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            if (isExpanded) {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = answer,
-                                    fontSize = 12.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    lineHeight = 18.sp
-                                )
-                            }
-                        }
-                    }
+                    val item = filteredFaqs[index]
+                    val isExpanded = expandedFaqId == item.id
+                    HelpFaqAccordionCard(
+                        item = item,
+                        index = index,
+                        isExpanded = isExpanded,
+                        onToggle = { expandedFaqId = if (isExpanded) null else item.id }
+                    )
                 }
             }
 
-            item {
+            item(key = "help_bottom_spacer") {
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }

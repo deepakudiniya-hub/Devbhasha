@@ -14,22 +14,21 @@ import kotlinx.coroutines.flow.map
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "devbhasha_settings")
 
-class ThemePreferencesManager(private val context: Context) {
+class ThemePreferencesManager private constructor(
+    private val dataStore: DataStore<Preferences>
+) {
+    constructor(context: Context) : this((context.applicationContext ?: context).dataStore)
+
     companion object {
         private const val TAG = "ThemePreferencesManager"
         private val DARK_MODE_KEY = booleanPreferencesKey("dark_mode_enabled")
 
-        @Volatile
-        private var INSTANCE: ThemePreferencesManager? = null
-
         fun getInstance(context: Context): ThemePreferencesManager {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: ThemePreferencesManager(context.applicationContext).also { INSTANCE = it }
-            }
+            return ThemePreferencesManager((context.applicationContext ?: context).dataStore)
         }
     }
 
-    val darkModeFlow: Flow<Boolean> = context.dataStore.data
+    val darkModeFlow: Flow<Boolean> = dataStore.data
         .catch { exception ->
             Log.e(TAG, "Failed to read dark mode preference; falling back to default", exception)
             emit(emptyPreferences())
@@ -39,14 +38,14 @@ class ThemePreferencesManager(private val context: Context) {
         }
 
     suspend fun setDarkMode(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[DARK_MODE_KEY] = enabled
         }
     }
 
     suspend fun toggleDarkMode(): Boolean {
         var newMode = false
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val current = preferences[DARK_MODE_KEY] ?: false
             newMode = !current
             preferences[DARK_MODE_KEY] = newMode

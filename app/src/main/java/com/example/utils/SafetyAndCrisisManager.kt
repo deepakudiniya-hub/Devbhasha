@@ -19,7 +19,17 @@ object SafetyAndCrisisManager {
         "atmahatya",
         "khatam karna chahta",
         "khatam karna chahti",
-        "give up on life"
+        "give up on life",
+        "आत्महत्या",
+        "खुदकुशी",
+        "मरना चाहता",
+        "मरना चाहती",
+        "जीना नहीं चाहता",
+        "जीना नहीं चाहती",
+        "जान दे दूँगा",
+        "जान दे दूँगी",
+        "खुद को खत्म",
+        "khudkushi"
     )
 
     val CONTACT_KEYWORDS = listOf("whatsapp", "telegram", "wa.me", "t.me")
@@ -27,7 +37,7 @@ object SafetyAndCrisisManager {
     val UPI_REGEX = Regex("[a-zA-Z0-9.\\-_]{2,256}@[a-zA-Z]{2,64}")
 
     fun containsSelfHarmRisk(text: String): Boolean {
-        val lower = text.lowercase()
+        val lower = text.trim().lowercase()
         return SELF_HARM_KEYWORDS.any { lower.contains(it) }
     }
 
@@ -47,8 +57,9 @@ object SafetyAndCrisisManager {
             return ContactSanitizationResult(false, text, null)
         }
 
-        // Mask 10-digit numbers with "••••"
-        val masked = PHONE_REGEX.replace(text, "••••••••••")
+        // Mask 10-digit phone numbers and UPI IDs with bullets
+        val maskedPhones = PHONE_REGEX.replace(text, "••••••••••")
+        val masked = UPI_REGEX.replace(maskedPhones, "••••@••••")
 
         return ContactSanitizationResult(
             hasContactInfo = true,

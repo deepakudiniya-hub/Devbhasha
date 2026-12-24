@@ -52,22 +52,35 @@ object DreamSubmitter {
                 return VerifiedSadhakInfo(id = direct.id, name = name)
             }
         }
+        fun isEligible(doc: com.google.firebase.firestore.DocumentSnapshot): Boolean {
+            return doc.getBoolean("blocked") != true &&
+                doc.getBoolean("disabled") != true &&
+                doc.getBoolean("deletionPending") != true &&
+                !doc.getString("status").equals("REJECTED", ignoreCase = true) &&
+                (doc.getString("status").equals("APPROVED", ignoreCase = true) ||
+                    doc.getBoolean("isVerified") == true ||
+                    doc.getBoolean("approved") == true ||
+                    doc.getBoolean("isApproved") == true)
+        }
         val docs = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
-        runCatching { db.collection("sadhaks").limit(50).get().await() }.getOrNull()?.documents?.let { docs.addAll(it) }
-        if (docs.isEmpty()) {
-            runCatching { db.collection("providers").limit(50).get().await() }.getOrNull()?.documents?.let { docs.addAll(it) }
+        runCatching {
+            db.collection("sadhaks")
+                .whereEqualTo("status", "APPROVED")
+                .limit(20)
+                .get()
+                .await()
+        }.getOrNull()?.documents?.let { docs.addAll(it) }
+        val sadhakEligible = docs.filter(::isEligible)
+        if (sadhakEligible.isEmpty()) {
+            runCatching {
+                db.collection("providers")
+                    .whereEqualTo("status", "APPROVED")
+                    .limit(20)
+                    .get()
+                    .await()
+            }.getOrNull()?.documents?.let { docs.addAll(it) }
         }
-        val approvedDocs = docs.distinctBy { it.id }.filter {
-            it.getBoolean("blocked") != true &&
-                it.getBoolean("disabled") != true &&
-                it.getBoolean("deletionPending") != true &&
-                !it.getString("status").equals("REJECTED", ignoreCase = true) &&
-                (it.getString("status").equals("APPROVED", ignoreCase = true) ||
-                    it.getBoolean("isVerified") == true ||
-                    it.getBoolean("approved") == true ||
-                    it.getBoolean("isApproved") == true ||
-                    it.reference.parent.id == "sadhaks")
-        }
+        val approvedDocs = docs.distinctBy { it.id }.filter(::isEligible)
         val eligibleOnline = approvedDocs.filter {
             it.getBoolean("isOnline") == true && it.getBoolean("isAvailable") != false
         }
@@ -99,7 +112,8 @@ object DreamSubmitter {
 
             val started = SessionBilling.startSession(type, sadhak.id, questionText = cleanText).getOrElse { e ->
                 if ((e as? SessionBillingException)?.isInsufficientBalance == true) return DreamSubmitResult.InsufficientBalance()
-                return DreamSubmitResult.Error(e.localizedMessage ?: "Unable to start consultation. Please retry.")
+                android.util.Log.w("DreamSubmitter", "startSession failed", e)
+                return DreamSubmitResult.Error("परामर्श शुरू नहीं हो सका। कृपया पुनः प्रयास करें।")
             }
             val sessionId = started.sessionId
             SessionBilling.confirmConnection(sessionId)
@@ -121,7 +135,8 @@ object DreamSubmitter {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            DreamSubmitResult.Error(e.localizedMessage ?: "सपना भेजने में त्रुटि आई")
+            android.util.Log.w("DreamSubmitter", "submitDream failed", e)
+            DreamSubmitResult.Error("सपना भेजने में त्रुटि आई। कृपया पुनः प्रयास करें।")
         }
     }
 }

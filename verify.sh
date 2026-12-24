@@ -2,6 +2,7 @@
 # Static verification for the devbhasha package. Runs everything that does not need Java.
 # The Firestore emulator suites are printed at the end — run them on a machine with Java 21.
 set -uo pipefail
+CALLER_PWD="$PWD"
 cd "$(dirname "$0")"
 fail=0
 step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
@@ -23,13 +24,50 @@ d = json.load(open('firestore.indexes.json'))
 print(f"  PASS  {len(d['indexes'])} indexes: " + ", ".join(sorted({i['collectionGroup'] for i in d['indexes']})))
 PY
 
-step "Rules identical across packages (needs the sibling zips unpacked next to this one)"
-if [ -f ../dev-panel/firestore.rules ] || [ -f ../devsadhak/firestore.rules ]; then
-  md5sum firestore.rules ../dev-panel/firestore.rules ../devsadhak/firestore.rules 2>/dev/null
-  n=$(md5sum firestore.rules ../dev-panel/firestore.rules ../devsadhak/firestore.rules 2>/dev/null | awk '{print $1}' | sort -u | wc -l)
-  [ "$n" = "1" ] && echo "  PASS  identical" || { echo "  FAIL  copies differ"; fail=1; }
+step "Rules identical across packages (pass sibling dirs/files as args, or unpack dev-panel* / devsadhak* next to this folder)"
+compare_targets=()
+missing_rules=0
+if [ "$#" -gt 0 ]; then
+  for arg in "$@"; do
+    resolved="$arg"
+    if [ ! -e "$resolved" ] && [ -e "$CALLER_PWD/$arg" ]; then
+      resolved="$CALLER_PWD/$arg"
+    fi
+    if [ -d "$resolved" ]; then
+      if [ -f "$resolved/firestore.rules" ]; then
+        compare_targets+=("$resolved/firestore.rules")
+      else
+        echo "  FAIL  missing firestore.rules in $resolved"
+        missing_rules=1
+        fail=1
+      fi
+    elif [ -f "$resolved" ]; then
+      compare_targets+=("$resolved")
+    else
+      echo "  FAIL  sibling path not found: $arg"
+      missing_rules=1
+      fail=1
+    fi
+  done
 else
-  echo "  SKIP  unpack dev-panel / devsadhak next to this folder to compare"
+  for dir in ../dev-panel ../dev-panel_* ../devsadhak ../devsadhak_*; do
+    [ -d "$dir" ] || continue
+    if [ -f "$dir/firestore.rules" ]; then
+      compare_targets+=("$dir/firestore.rules")
+    else
+      echo "  FAIL  missing firestore.rules in $dir"
+      missing_rules=1
+      fail=1
+    fi
+  done
+fi
+
+if [ "${#compare_targets[@]}" -gt 0 ]; then
+  md5sum firestore.rules "${compare_targets[@]}"
+  n=$(md5sum firestore.rules "${compare_targets[@]}" | awk '{print $1}' | sort -u | wc -l)
+  [ "$n" = "1" ] && [ "$missing_rules" = "0" ] && echo "  PASS  identical" || { [ "$n" != "1" ] && echo "  FAIL  copies differ"; fail=1; }
+elif [ "$missing_rules" = "0" ]; then
+  echo "  SKIP  no sibling dev-panel*/devsadhak* dirs found (usage: bash verify.sh ../devsadhak_1 ...)"
 fi
 
 step "Not runnable without Java 21 + firebase-tools"

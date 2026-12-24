@@ -64,7 +64,8 @@ object FaqQuestionRepository {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            FaqSubmitResult.Error(e.localizedMessage ?: "error")
+            android.util.Log.w("FaqQuestionRepo", "FAQ question submit failed", e)
+            FaqSubmitResult.Error("submit_failed")
         }
     }
 
@@ -78,6 +79,7 @@ object FaqQuestionRepository {
         // Single-field filter only (no composite index needed); sorted on device.
         return db.collection(PUBLIC_COLLECTION)
             .whereEqualTo("topic", topic)
+            .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     android.util.Log.w("FaqQuestionRepository", "faq_public listen error: ${error.message}")

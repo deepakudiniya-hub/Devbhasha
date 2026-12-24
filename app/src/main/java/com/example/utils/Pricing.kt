@@ -1,5 +1,7 @@
 package com.example.utils
 
+import com.example.ui.models.SadhakItem
+
 /**
  * Shared central pricing constants for Devbhasha.
  *
@@ -68,4 +70,16 @@ object Pricing {
 
     fun clampSession30Price(price: Int): Int =
         price.coerceIn(MIN_SESSION_30_RUPEES, MAX_SESSION_30_RUPEES)
+
+    fun displayChatRate(sadhak: SadhakItem): Int = when {
+        sadhak.chatPricePerMin > 0 -> clampPerMinRate(sadhak.chatPricePerMin)
+        sadhak.callPricePerMin > 0 -> clampPerMinRate(sadhak.callPricePerMin)
+        else -> 15
+    }
+
+    fun displayCallRate(sadhak: SadhakItem): Int = when {
+        sadhak.callPricePerMin > 0 -> clampPerMinRate(sadhak.callPricePerMin)
+        sadhak.chatPricePerMin > 0 -> clampPerMinRate(sadhak.chatPricePerMin)
+        else -> 20
+    }
 }

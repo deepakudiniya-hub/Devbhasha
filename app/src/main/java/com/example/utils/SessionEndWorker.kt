@@ -98,7 +98,7 @@ class SessionEndWorker(
                         request
                     )
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to enqueue SessionEndWorker for $cleanId: ${e.message}", e)
+                Log.e(TAG, "Failed to enqueue SessionEndWorker: ${e.message}", e)
                 CrashlyticsUtils.logNonFatal(e)
             }
         }

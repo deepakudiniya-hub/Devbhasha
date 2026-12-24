@@ -3,6 +3,7 @@ package com.example.security
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.core.content.edit
 import com.example.BuildConfig
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.AppCheckProviderFactory
@@ -44,9 +45,9 @@ object AppCheckInitializer {
                         "$DEBUG_STORE_PREFIX$persistenceKey",
                         Context.MODE_PRIVATE
                     )
-                    prefs.edit()
-                        .putString(DEBUG_SECRET_KEY, debugToken)
-                        .commit()
+                    prefs.edit(commit = true) {
+                        putString(DEBUG_SECRET_KEY, debugToken)
+                    }
                     Log.d(TAG, "App Check debug secret configured from intent.")
                 }
 

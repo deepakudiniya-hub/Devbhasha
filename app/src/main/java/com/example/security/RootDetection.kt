@@ -4,18 +4,13 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Debug
-import android.util.Base64
 import android.util.Log
 import com.example.BuildConfig
-import com.google.android.play.core.integrity.IntegrityManagerFactory
-import com.google.android.play.core.integrity.IntegrityTokenRequest
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
-import java.security.SecureRandom
 
 /**
  * Enterprise-grade Root, Emulator, and Device Integrity Detection Utility.
@@ -81,7 +76,18 @@ object RootDetection {
      */
     fun isRooted(context: Context): Boolean {
         if (BuildConfig.DEBUG && simulateCompromisedForTesting) return true
-        return checkSuBinary() || checkTestKeys() || checkRootPackages(context) || checkDangerousProps() || checkBusyBox()
+        val hardRoot = checkSuBinary() || checkRootPackages(context)
+        if (!hardRoot) {
+            val softIndicators = mutableListOf<String>()
+            if (checkTestKeys()) softIndicators.add("test-keys")
+            if (checkDangerousProps()) softIndicators.add("dangerous-props")
+            if (checkBusyBox()) softIndicators.add("busybox")
+            if (softIndicators.isNotEmpty()) {
+                com.example.utils.CrashlyticsUtils.setCustomKey("root_soft_indicators", softIndicators.joinToString(","))
+                Log.w(TAG, "Non-blocking root heuristic indicators: ${softIndicators.joinToString(",")}")
+            }
+        }
+        return hardRoot
     }
 
     /**
@@ -142,44 +148,27 @@ object RootDetection {
             indicators.add("Active debugger attached to process")
         }
 
-        // 4. Play Integrity API Integration
-        var playIntegrityToken: String? = null
-        var playIntegrityPassed = true
-
-        try {
-            val appContext = context.applicationContext ?: context
-            val integrityManager = IntegrityManagerFactory.create(appContext)
-            val nonce = generateSecureNonce()
-
-            val tokenResponse = integrityManager.requestIntegrityToken(
-                IntegrityTokenRequest.builder()
-                    .setNonce(nonce)
-                    .build()
-            ).await()
-
-            playIntegrityToken = tokenResponse.token()
-            Log.d(TAG, "Play Integrity Token acquired successfully")
-        } catch (e: Exception) {
-            Log.w(TAG, "Play Integrity check failed or unprovisioned: ${e.message}")
-            // In release builds, inability to get token or play integrity error is noted
-            if (!BuildConfig.DEBUG) {
-                indicators.add("Play Integrity API validation unavailable (${e.javaClass.simpleName})")
-                playIntegrityPassed = false
-            }
-        }
-
+        // 4. Do not request discarded Play Integrity tokens client-side on wallet open.
+        // Server-side verification is enforced via Firebase App Check (Play Integrity provider).
         val hasRoot = indicators.any {
             it.contains("su binary", true) ||
-                it.contains("Root", true) ||
-                it.contains("test-keys", true) ||
+                it.contains("Root management", true)
+        }
+        val hasSoftIndicators = indicators.any {
+            it.contains("test-keys", true) ||
                 it.contains("Dangerous system properties", true) ||
                 it.contains("BusyBox", true) ||
                 it.contains("writable", true)
         }
+        if (hasSoftIndicators && !hasRoot) {
+            com.example.utils.CrashlyticsUtils.setCustomKey("integrity_soft_indicators", indicators.joinToString("; "))
+        }
         val simulateCompromised = BuildConfig.DEBUG && simulateCompromisedForTesting
         val isCompromised = simulateCompromised ||
             (!BuildConfig.DEBUG && isDebugger) ||
-            (!isEmu && (hasRoot || !playIntegrityPassed))
+            (!isEmu && hasRoot)
+        val playIntegrityToken: String? = null
+        val playIntegrityPassed = !hasRoot
 
         DetectionResult(
             isCompromised = isCompromised,
@@ -307,12 +296,6 @@ object RootDetection {
     }
 
     private fun getSystemProperty(name: String): String? {
-        runCatching {
-            val sysProps = Class.forName("android.os.SystemProperties")
-            val getMethod = sysProps.getMethod("get", String::class.java)
-            val value = (getMethod.invoke(null, name) as? String)?.trim()
-            if (!value.isNullOrEmpty()) return value
-        }
         var process: Process? = null
         return try {
             process = Runtime.getRuntime().exec(arrayOf("getprop", name))
@@ -326,10 +309,4 @@ object RootDetection {
         }
     }
 
-    private fun generateSecureNonce(): String {
-        val random = SecureRandom()
-        val nonceBytes = ByteArray(32)
-        random.nextBytes(nonceBytes)
-        return Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP)
-    }
 }

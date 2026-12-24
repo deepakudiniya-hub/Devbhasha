@@ -10,170 +10,271 @@ import androidx.annotation.RequiresApi
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
 import com.example.R
 
-// ==========================================
-// DEVBHASHA TYPOGRAPHY SYSTEM
-// Unified with devbhasha.com:
-//   Display / Headlines -> Lora (Latin) + Tiro Devanagari Hindi (Devanagari)
-//   Body / UI / Labels  -> Hind (ManropeHindFontFamily)
-// ==========================================
+// ============================================================================
+// DEVBHASHA SWISS TYPOGRAPHY SYSTEM (Inter + Noto Sans Devanagari)
+//   Weights bundled ONLY: 400 (Normal), 500 (Medium), 600 (SemiBold), 700 (Bold)
+//   API 29+: Per-glyph CustomFallbackBuilder (Inter -> Noto Sans Devanagari)
+//            so mixed Hinglish renders each script natively at exact weight.
+//   API 24-28 fallback: Noto Sans Devanagari (contains both Latin + Devanagari).
+//   Hindi line height: ~1.6x to guarantee matras never clip at any scale.
+// ============================================================================
 
-val LoraFontFamily = FontFamily(
-    Font(R.font.lora, FontWeight.Normal),
-    Font(R.font.lora, FontWeight.Medium),
-    Font(R.font.lora, FontWeight.SemiBold),
-    Font(R.font.lora, FontWeight.Bold)
+val InterFontFamily = FontFamily(
+    Font(R.font.inter_400, FontWeight.Normal),
+    Font(R.font.inter_500, FontWeight.Medium),
+    Font(R.font.inter_600, FontWeight.SemiBold),
+    Font(R.font.inter_700, FontWeight.Bold)
 )
 
-val TiroDevanagariHindi = FontFamily(
-    Font(R.font.tiro_devanagari_hindi, FontWeight.Normal),
-    Font(R.font.tiro_devanagari_hindi, FontWeight.Medium),
-    Font(R.font.tiro_devanagari_hindi, FontWeight.SemiBold),
-    Font(R.font.tiro_devanagari_hindi, FontWeight.Bold)
+val NotoSansDevanagariFontFamily = FontFamily(
+    Font(R.font.noto_sans_devanagari_400, FontWeight.Normal),
+    Font(R.font.noto_sans_devanagari_500, FontWeight.Medium),
+    Font(R.font.noto_sans_devanagari_600, FontWeight.SemiBold),
+    Font(R.font.noto_sans_devanagari_700, FontWeight.Bold)
 )
 
-// Display / Headline serif family (Tiro Devanagari Hindi paired with Lora at runtime on API 29+)
-val TiroFontFamily: FontFamily = TiroDevanagariHindi
-val DisplayFontFamily: FontFamily = TiroFontFamily
+// Backward-compatible aliases (all unified on Inter + Noto Sans Devanagari)
+val InterNotoFontFamily: FontFamily = NotoSansDevanagariFontFamily
+val BodyFontFamily: FontFamily = InterNotoFontFamily
+val DisplayFontFamily: FontFamily = InterNotoFontFamily
+val ShlokaFontFamily: FontFamily = InterNotoFontFamily
+val NotoSansDevanagari: FontFamily = InterNotoFontFamily
+val AppFontFamily: FontFamily = InterNotoFontFamily
+val PoppinsFontFamily: FontFamily = InterNotoFontFamily
+val TiroDevanagariHindi: FontFamily = InterNotoFontFamily
 
-// Body / UI / Label sans family (Hind-based bilingual sans)
-val BodyFontFamily: FontFamily = ManropeHindFontFamily
-val NotoSansDevanagari: FontFamily = BodyFontFamily
-val AppFontFamily: FontFamily = BodyFontFamily
+// Preserve vertical font padding and avoid line-box trimming so Hindi matras
+// never clip in dark mode or under large accessibility font scales.
+@Suppress("DEPRECATION")
+private val DevbhashaPlatformTextStyle = PlatformTextStyle(
+    includeFontPadding = true
+)
+
+private val DevbhashaLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None
+)
+
+val ShlokaTextStyle: TextStyle = TextStyle(
+    fontFamily = InterNotoFontFamily,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 15.sp,
+    lineHeight = 24.sp,
+    letterSpacing = (-0.1).sp,
+    platformStyle = DevbhashaPlatformTextStyle,
+    lineHeightStyle = DevbhashaLineHeightStyle
+)
 
 @RequiresApi(Build.VERSION_CODES.Q)
-private fun buildLoraTiroDisplayFamilyApi29(context: Context, weight: Int): FontFamily {
+private fun buildInterNotoFamilySetApi29(context: Context): InterNotoFamilies {
     return runCatching {
-        val loraFont = PlatformFont.Builder(context.resources, R.font.lora)
-            .setWeight(PlatformFontStyle.FONT_WEIGHT_NORMAL)
-            .setSlant(PlatformFontStyle.FONT_SLANT_UPRIGHT)
+        val res = context.resources
+
+        fun loadFont(resId: Int, weight: Int): PlatformFont =
+            PlatformFont.Builder(res, resId)
+                .setWeight(weight)
+                .setSlant(PlatformFontStyle.FONT_SLANT_UPRIGHT)
+                .build()
+
+        val interFamily = PlatformFontFamily.Builder(loadFont(R.font.inter_400, 400))
+            .addFont(loadFont(R.font.inter_500, 500))
+            .addFont(loadFont(R.font.inter_600, 600))
+            .addFont(loadFont(R.font.inter_700, 700))
             .build()
-        val tiroFont = PlatformFont.Builder(context.resources, R.font.tiro_devanagari_hindi)
-            .setWeight(PlatformFontStyle.FONT_WEIGHT_NORMAL)
-            .setSlant(PlatformFontStyle.FONT_SLANT_UPRIGHT)
+
+        val notoFamily = PlatformFontFamily.Builder(loadFont(R.font.noto_sans_devanagari_400, 400))
+            .addFont(loadFont(R.font.noto_sans_devanagari_500, 500))
+            .addFont(loadFont(R.font.noto_sans_devanagari_600, 600))
+            .addFont(loadFont(R.font.noto_sans_devanagari_700, 700))
             .build()
-        val primaryFamily = PlatformFontFamily.Builder(loraFont).build()
-        val devanagariFallback = PlatformFontFamily.Builder(tiroFont).build()
-        val combined = Typeface.CustomFallbackBuilder(primaryFamily)
-            .addCustomFallback(devanagariFallback)
-            .setStyle(PlatformFontStyle(PlatformFontStyle.FONT_WEIGHT_NORMAL, PlatformFontStyle.FONT_SLANT_UPRIGHT))
-            .build()
-        val weighted = if (weight != PlatformFontStyle.FONT_WEIGHT_NORMAL) {
-            Typeface.create(combined, weight, false)
-        } else {
-            combined
+
+        fun familyForWeight(weight: Int): FontFamily {
+            val combined = Typeface.CustomFallbackBuilder(interFamily)
+                .addCustomFallback(notoFamily)
+                .setStyle(PlatformFontStyle(weight, PlatformFontStyle.FONT_SLANT_UPRIGHT))
+                .build()
+            return FontFamily(combined)
         }
-        FontFamily(weighted)
-    }.getOrElse { TiroFontFamily }
+
+        InterNotoFamilies(
+            w400 = familyForWeight(400),
+            w500 = familyForWeight(500),
+            w600 = familyForWeight(600),
+            w700 = familyForWeight(700)
+        )
+    }.getOrElse {
+        InterNotoFamilies(
+            w400 = NotoSansDevanagariFontFamily,
+            w500 = NotoSansDevanagariFontFamily,
+            w600 = NotoSansDevanagariFontFamily,
+            w700 = NotoSansDevanagariFontFamily
+        )
+    }
 }
 
+private data class InterNotoFamilies(
+    val w400: FontFamily = NotoSansDevanagariFontFamily,
+    val w500: FontFamily = NotoSansDevanagariFontFamily,
+    val w600: FontFamily = NotoSansDevanagariFontFamily,
+    val w700: FontFamily = NotoSansDevanagariFontFamily
+)
+
 private fun buildDevbhashaTypography(
-    displayBoldFamily: FontFamily = TiroFontFamily,
-    displaySemiBoldFamily: FontFamily = TiroFontFamily
+    families: InterNotoFamilies = InterNotoFamilies(),
+    isHindi: Boolean = false
 ): Typography = Typography(
+    // Large headings: 28sp, Bold (700), -0.5sp (1.6x line height for Hindi)
     displayLarge = TextStyle(
-        fontFamily = displayBoldFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 36.sp,
-        lineHeight = 44.sp,
-        letterSpacing = 0.sp
-    ),
-    displayMedium = TextStyle(
-        fontFamily = displayBoldFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 40.sp,
-        letterSpacing = 0.sp
-    ),
-    displaySmall = TextStyle(
-        fontFamily = displayBoldFamily,
+        fontFamily = families.w700,
         fontWeight = FontWeight.Bold,
         fontSize = 28.sp,
-        lineHeight = 36.sp,
-        letterSpacing = 0.sp
+        lineHeight = if (isHindi) 45.sp else 36.sp,
+        letterSpacing = (-0.5).sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
+    ),
+    displayMedium = TextStyle(
+        fontFamily = families.w700,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = if (isHindi) 45.sp else 36.sp,
+        letterSpacing = (-0.5).sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
+    ),
+    displaySmall = TextStyle(
+        fontFamily = families.w700,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = if (isHindi) 45.sp else 36.sp,
+        letterSpacing = (-0.5).sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     ),
     headlineLarge = TextStyle(
-        fontFamily = displayBoldFamily,
+        fontFamily = families.w700,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 34.sp,
-        letterSpacing = 0.sp
+        fontSize = 28.sp,
+        lineHeight = if (isHindi) 45.sp else 36.sp,
+        letterSpacing = (-0.5).sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     ),
+    // Sub-headings: 24sp, Bold (700), -0.4sp
     headlineMedium = TextStyle(
-        fontFamily = displayBoldFamily,
+        fontFamily = families.w700,
         fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 30.sp,
-        letterSpacing = 0.sp
+        fontSize = 24.sp,
+        lineHeight = if (isHindi) 39.sp else 32.sp,
+        letterSpacing = (-0.4).sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     ),
+    // Titles: 20sp, SemiBold (600), -0.3sp
     headlineSmall = TextStyle(
-        fontFamily = displaySemiBoldFamily,
+        fontFamily = families.w600,
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
+        lineHeight = if (isHindi) 32.sp else 28.sp,
+        letterSpacing = (-0.3).sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     ),
     titleLarge = TextStyle(
-        fontFamily = AppFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = families.w600,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
-        lineHeight = 28.sp
+        lineHeight = if (isHindi) 32.sp else 28.sp,
+        letterSpacing = (-0.3).sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     ),
     titleMedium = TextStyle(
-        fontFamily = AppFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = families.w600,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 17.sp,
-        lineHeight = 24.sp
+        lineHeight = if (isHindi) 28.sp else 24.sp,
+        letterSpacing = (-0.2).sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     ),
     titleSmall = TextStyle(
-        fontFamily = AppFontFamily,
+        fontFamily = families.w600,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
-        lineHeight = 22.sp
+        lineHeight = if (isHindi) 24.sp else 22.sp,
+        letterSpacing = (-0.1).sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     ),
+    // Body text: 16sp, Normal (400), lineHeight 24sp (26sp = 1.625x for Hindi), -0.1sp
     bodyLarge = TextStyle(
-        fontFamily = AppFontFamily,
+        fontFamily = families.w400,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.5.sp,
-        lineHeight = 24.sp
+        fontSize = 16.sp,
+        lineHeight = if (isHindi) 26.sp else 24.sp,
+        letterSpacing = (-0.1).sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     ),
     bodyMedium = TextStyle(
-        fontFamily = AppFontFamily,
+        fontFamily = families.w400,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 21.sp
+        fontSize = 15.sp,
+        lineHeight = if (isHindi) 24.sp else 22.sp,
+        letterSpacing = (-0.1).sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     ),
+    // Secondary / Caption: 13sp, Normal (400)
     bodySmall = TextStyle(
-        fontFamily = AppFontFamily,
+        fontFamily = families.w400,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 18.sp
+        fontSize = 13.sp,
+        lineHeight = if (isHindi) 21.sp else 19.sp,
+        letterSpacing = 0.sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     ),
+    // Buttons: 15sp, SemiBold (600)
     labelLarge = TextStyle(
-        fontFamily = AppFontFamily,
+        fontFamily = families.w600,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontSize = 15.sp,
+        lineHeight = if (isHindi) 24.sp else 22.sp,
+        letterSpacing = (-0.1).sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     ),
     labelMedium = TextStyle(
-        fontFamily = AppFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.5.sp,
-        lineHeight = 18.sp
+        fontFamily = families.w500,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = if (isHindi) 21.sp else 18.sp,
+        letterSpacing = 0.sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     ),
     labelSmall = TextStyle(
-        fontFamily = AppFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.5.sp,
-        lineHeight = 16.sp
+        fontFamily = families.w400,
+        fontWeight = FontWeight.Normal,
+        fontSize = 13.sp,
+        lineHeight = if (isHindi) 21.sp else 18.sp,
+        letterSpacing = 0.sp,
+        platformStyle = DevbhashaPlatformTextStyle,
+        lineHeightStyle = DevbhashaLineHeightStyle
     )
 )
 
@@ -183,15 +284,18 @@ val AppTypography: Typography = DevbhashaTypography
 
 @Composable
 fun rememberDevbhashaTypography(): Typography {
+    val configuration = LocalConfiguration.current
+    val isHindi = remember(configuration) {
+        val locale = configuration.locales.takeIf { !it.isEmpty }?.get(0)
+        locale?.language?.equals("hi", ignoreCase = true) == true
+    }
     val view = LocalView.current
     if (view.isInEditMode || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-        return DevbhashaTypography
+        return remember(isHindi) { buildDevbhashaTypography(isHindi = isHindi) }
     }
     val context = LocalContext.current
-    return remember(context) {
-        buildDevbhashaTypography(
-            displayBoldFamily = buildLoraTiroDisplayFamilyApi29(context, 700),
-            displaySemiBoldFamily = buildLoraTiroDisplayFamilyApi29(context, 600)
-        )
+    val families = remember(context) { buildInterNotoFamilySetApi29(context) }
+    return remember(families, isHindi) {
+        buildDevbhashaTypography(families = families, isHindi = isHindi)
     }
 }

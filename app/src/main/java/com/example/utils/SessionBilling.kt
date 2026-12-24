@@ -137,6 +137,40 @@ object SessionBilling {
         Unit
     }
 
+    suspend fun sendHeartbeat(sessionId: String): Result<Unit> = runCall {
+        if (sessionId.isNotBlank()) {
+            call("sessionHeartbeat", mapOf("sessionId" to sessionId))
+        }
+        Unit
+    }
+
+    fun sendHeartbeatAsync(sessionId: String) {
+        if (sessionId.isBlank()) return
+        functions.getHttpsCallable("sessionHeartbeat")
+            .call(mapOf("sessionId" to sessionId))
+            .addOnFailureListener { e ->
+                android.util.Log.w(TAG, "sessionHeartbeat failed: ${e.message}")
+            }
+    }
+
+    suspend fun sendChatMessage(
+        sessionId: String,
+        msgId: String,
+        text: String,
+        senderName: String = ""
+    ): Result<Unit> = runCall {
+        call(
+            "sendChatMessage",
+            mapOf(
+                "sessionId" to sessionId,
+                "messageId" to msgId,
+                "text" to text,
+                "senderName" to senderName
+            )
+        )
+        Unit
+    }
+
     suspend fun endSession(sessionId: String): Result<Unit> = runCall {
         call("endSession", mapOf("sessionId" to sessionId))
         AnalyticsHelper.logSessionEnd()

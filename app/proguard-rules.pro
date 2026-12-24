@@ -4,7 +4,6 @@
 
 # General Obfuscation & Optimization Attributes
 -dontusemixedcaseclassnames
--dontskipnonpubliclibraryclasses
 
 # Preserve attributes required for reflection, generics, annotations, and stack traces
 -keepattributes SourceFile,LineNumberTable
@@ -21,11 +20,10 @@
     public static int w(...);
 }
 
-# Preserve standard Java & Android Enum methods accessed via reflection (Gson, Firestore, Retrofit)
+# Preserve standard Java & Android Enum methods accessed via reflection (Firestore)
 -keepclassmembers enum * {
     public static **[] values();
     public static ** valueOf(java.lang.String);
-    @com.google.gson.annotations.SerializedName <fields>;
 }
 
 # ==============================================================================
@@ -124,7 +122,6 @@
 -keep class com.example.ui.models.WalletTransaction { *; }
 
 # Protobuf & gRPC (used internally by Cloud Firestore & Firebase Functions)
--keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
 -dontwarn com.google.protobuf.**
 -dontwarn io.grpc.**
 -keepclassmembers class io.grpc.** {
@@ -132,87 +129,8 @@
 }
 
 # ==============================================================================
-# 2. Retrofit 2 Rules (Dynamic Proxies, Suspend Functions & Generic Signatures)
+# 2. OkHttp / Retrofit / Gson removed (Firebase Callables used directly)
 # ==============================================================================
--dontwarn retrofit2.**
--dontwarn javax.annotation.**
--dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
-
-# Keep Retrofit service interface methods and annotations
--keep interface * {
-    @retrofit2.http.* <methods>;
-}
--keepclassmembers,allowshrinking,allowobfuscation interface * {
-    @retrofit2.http.* <methods>;
-}
-
-# Retain generic return types and Kotlin suspend Continuation parameters for Retrofit
--keep,allowobfuscation,allowshrinking interface retrofit2.Call
--keep,allowobfuscation,allowshrinking class retrofit2.Response
--keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
--keep,allowobfuscation,allowshrinking class kotlin.Unit
-
-# ==============================================================================
-# 3. OkHttp 4 & Okio Rules (TLS/SSL Reflection & Platform Detection)
-# ==============================================================================
--dontwarn okhttp3.**
--dontwarn okio.**
--dontwarn org.conscrypt.**
--dontwarn org.bouncycastle.**
--dontwarn org.openjsse.**
-
-# OkHttp PublicSuffixDatabase and Platform TLS reflection targets
--keepnames class okhttp3.internal.publicsuffix.PublicSuffixDatabase
--keepclassmembers class okhttp3.internal.platform.** {
-    *;
-}
-
-# ==============================================================================
-# 4. Google Gson Rules (Reflection-Based JSON Serialization & Deserialization)
-# ==============================================================================
--dontwarn com.google.gson.**
--dontwarn sun.misc.Unsafe
-
-# Keep Unsafe used by Gson for zero-arg object allocation when default constructors are absent
--keep class sun.misc.Unsafe { *; }
-
-# Keep Gson TypeToken and all anonymous subclasses to preserve generic type arguments at runtime
--keep class com.google.gson.reflect.TypeToken { *; }
--keep class * extends com.google.gson.reflect.TypeToken
-
-# Keep custom Gson TypeAdapters, TypeAdapterFactories, Serializers, Deserializers & InstanceCreators
--keep class * extends com.google.gson.TypeAdapter {
-    public <init>();
-}
--keep class * implements com.google.gson.TypeAdapterFactory {
-    public <init>();
-}
--keep class * implements com.google.gson.JsonSerializer {
-    public <init>();
-}
--keep class * implements com.google.gson.JsonDeserializer {
-    public <init>();
-}
--keep class * implements com.google.gson.InstanceCreator {
-    public <init>();
-}
-
-# Keep classes and fields annotated with Gson annotations
--keep @com.google.gson.annotations.JsonAdapter class * {
-    <init>(...);
-    <fields>;
-    <methods>;
-}
--keepclasseswithmembers class * {
-    @com.google.gson.annotations.SerializedName <fields>;
-}
--keepclassmembers class * {
-    @com.google.gson.annotations.SerializedName <fields>;
-    @com.google.gson.annotations.SerializedName <methods>;
-    @com.google.gson.annotations.Expose <fields>;
-    @com.google.gson.annotations.Since <fields>;
-    @com.google.gson.annotations.Until <fields>;
-}
 
 # ==============================================================================
 # 5. Reflection-Based Data Classes, DTOs & Serialized Objects
@@ -241,15 +159,6 @@
 -keepclassmembers class * implements android.os.Parcelable {
     public static final ** CREATOR;
 }
-
-# Kotlinx Serialization preservation
--keepattributes RuntimeVisibleAnnotations,AnnotationDefault
--keepclassmembers class * {
-    @kotlinx.serialization.Serializable class *;
-    *** Companion;
-    *** serializer(...);
-}
--keep,includedescriptorclasses class com.example.**$$serializer { *; }
 
 # ==============================================================================
 # 6. Security, Biometrics, Play Integrity, Razorpay & Agora SDKs
@@ -328,8 +237,25 @@
 -keep class com.example.utils.SessionEndWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
--keep class * extends androidx.room.RoomDatabase { <init>(); }
--keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class * extends androidx.work.Worker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class androidx.work.impl.WorkDatabase {
+    *;
+}
+-keep class androidx.work.impl.WorkDatabase_Impl {
+    public <init>();
+    <init>(...);
+    *;
+}
+-keep class * extends androidx.work.impl.WorkDatabase {
+    public <init>();
+    <init>(...);
+    *;
+}
 
 # Credential Manager & Google Identity Services (library ships consumer ProGuard rules)
 -dontwarn android.adservices.topics.**

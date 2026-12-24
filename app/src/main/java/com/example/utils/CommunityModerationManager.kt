@@ -22,6 +22,8 @@ object CommunityModerationManager {
         "login_block" -> if (isHindi) "उपयोगकर्ता को ब्लॉक करने के लिए कृपया लॉगिन करें।" else "Please log in to block a user"
         "user_blocked" -> if (isHindi) "उपयोगकर्ता ब्लॉक कर दिया गया है। अब उनकी सामग्री छिपी रहेगी।" else "User blocked. Content from this user is now hidden."
         "block_failed" -> if (isHindi) "अभी उपयोगकर्ता को ब्लॉक नहीं किया जा सका। कृपया पुनः प्रयास करें।" else "Could not block user right now. Please try again."
+        "user_unblocked" -> if (isHindi) "उपयोगकर्ता को अनब्लॉक कर दिया गया है।" else "User unblocked."
+        "unblock_failed" -> if (isHindi) "अभी उपयोगकर्ता को अनब्लॉक नहीं किया जा सका। कृपया पुनः प्रयास करें।" else "Could not unblock user right now. Please try again."
         else -> if (isHindi) "कृपया पुनः प्रयास करें।" else "Please try again."
     }
 
@@ -122,6 +124,39 @@ object CommunityModerationManager {
             .addOnFailureListener { e ->
                 android.util.Log.w("CommunityModeration", "Could not block user", e)
                 Toast.makeText(context, messageFor("block_failed", hindi), Toast.LENGTH_SHORT).show()
+                onComplete(false)
+            }
+    }
+
+    fun unblockUser(
+        context: Context,
+        blockedId: String,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+        val hindi = isHindi(context)
+        if (currentUid.isNullOrBlank()) {
+            Toast.makeText(context, messageFor("login_block", hindi), Toast.LENGTH_SHORT).show()
+            onComplete(false)
+            return
+        }
+        if (blockedId.isBlank()) {
+            onComplete(false)
+            return
+        }
+
+        com.example.utils.FirestoreProvider.get().collection("users")
+            .document(currentUid)
+            .collection("blocked")
+            .document(blockedId)
+            .delete()
+            .addOnSuccessListener {
+                Toast.makeText(context, messageFor("user_unblocked", hindi), Toast.LENGTH_SHORT).show()
+                onComplete(true)
+            }
+            .addOnFailureListener { e ->
+                android.util.Log.w("CommunityModeration", "Could not unblock user", e)
+                Toast.makeText(context, messageFor("unblock_failed", hindi), Toast.LENGTH_SHORT).show()
                 onComplete(false)
             }
     }

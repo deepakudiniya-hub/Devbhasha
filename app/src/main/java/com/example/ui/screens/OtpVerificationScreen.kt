@@ -32,8 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -45,10 +45,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.components.DevLogoIcon
-import com.example.ui.theme.*
+import com.example.ui.theme.LocalDarkTheme
+import com.example.ui.theme.online
 import com.example.utils.HapticFeedbackHelper
+import com.example.utils.localizedString
 
 @Composable
 fun OtpVerificationScreen(
@@ -71,6 +73,7 @@ fun OtpVerificationScreen(
     com.example.security.SecureScreenEffect(enabled = true)
     BackHandler { onBackClick() }
     val isHindi = currentLanguage == "hi"
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
@@ -79,12 +82,24 @@ fun OtpVerificationScreen(
         val trimmed = phoneNumber.trim()
         if (trimmed.startsWith("+")) trimmed else "+91 $trimmed"
     }
+    val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
+    val canvasBg = colorScheme.background
+    val cardBg = colorScheme.surfaceContainerLowest
+    val cardBorder = colorScheme.outlineVariant
+    val insetBg = colorScheme.surfaceContainerLow
+    val inputBg = colorScheme.surfaceContainerLowest
+    val inputBorder = colorScheme.outline
+    val titleInk = colorScheme.onSurface
+    val mutedInk = colorScheme.onSurfaceVariant
+    val primarySaffron = colorScheme.primary
+    val verifiedColor = colorScheme.online
+    val verifiedBg = colorScheme.online.copy(alpha = if (isDark) 0.22f else 0.12f)
 
     LaunchedEffect(Unit) {
         try {
             focusRequester.requestFocus()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Focus fallback
         }
     }
@@ -92,15 +107,7 @@ fun OtpVerificationScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        colorScheme.surfaceContainerLow,
-                        colorScheme.background,
-                        colorScheme.background
-                    )
-                )
-            )
+            .background(canvasBg)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -109,13 +116,13 @@ fun OtpVerificationScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 460.dp),
+                    .widthIn(max = 480.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Minimal Top Bar: Back Button
@@ -131,15 +138,15 @@ fun OtpVerificationScreen(
                         },
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(colorScheme.surface)
-                            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(inputBg)
+                            .border(1.dp, inputBorder, MaterialTheme.shapes.medium)
                             .testTag("otp_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = if (isHindi) "मोबाइल नंबर पर वापस जाएं" else "Back to mobile input",
-                            tint = colorScheme.onSurface
+                            contentDescription = context.localizedString(R.string.otp_back_cd, isHindi),
+                            tint = titleInk
                         )
                     }
                 }
@@ -149,52 +156,43 @@ fun OtpVerificationScreen(
                 // Brand Logo
                 DevLogoIcon(
                     size = 64.dp,
-                    elevation = 2.dp,
+                    elevation = if (isDark) 0.dp else 2.dp,
                     showGlow = false
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
 
                 Text(
-                    text = if (isHindi) "ओटीपी सत्यापित करें" else "Verify Your Number",
-                    fontFamily = ManropeHindFontFamily,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colorScheme.onBackground,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 32.sp
+                    text = context.localizedString(R.string.otp_title, isHindi),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = titleInk,
+                    textAlign = TextAlign.Center
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = if (isHindi)
-                        "हमने आपके मोबाइल नंबर पर 6-अंकों का सत्यापन कोड भेजा है"
-                    else
-                        "Enter the 6-digit verification code sent to your mobile number",
-                    fontFamily = ManropeHindFontFamily,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = colorScheme.onSurfaceVariant,
+                    text = context.localizedString(R.string.otp_subtitle, isHindi),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = mutedInk,
                     textAlign = TextAlign.Center,
-                    lineHeight = 20.sp,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 // Minimal OTP Verification Card
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = colorScheme.surface,
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                    shadowElevation = 2.dp,
+                    shape = RoundedCornerShape(22.dp),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, cardBorder),
+                    shadowElevation = if (isDark) 0.dp else 2.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
+                            .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         // Sign-In / Verification State Feedback Banner
@@ -205,26 +203,26 @@ fun OtpVerificationScreen(
                         ) {
                             val isError = errorMessage != null
                             val bannerBg = when {
-                                isError -> colorScheme.errorContainer
-                                isOtpSent && !isLoading -> VerifiedGreen.copy(alpha = 0.12f)
-                                else -> colorScheme.primaryContainer
+                                isError -> colorScheme.errorContainer.copy(alpha = if (isDark) 0.45f else 1f)
+                                isOtpSent && !isLoading -> verifiedBg
+                                else -> colorScheme.primaryContainer.copy(alpha = if (isDark) 0.35f else 1f)
                             }
                             val bannerBorder = when {
-                                isError -> colorScheme.error.copy(alpha = 0.4f)
-                                isOtpSent && !isLoading -> VerifiedGreen.copy(alpha = 0.35f)
-                                else -> colorScheme.primary.copy(alpha = 0.35f)
+                                isError -> colorScheme.error.copy(alpha = 0.45f)
+                                isOtpSent && !isLoading -> verifiedColor.copy(alpha = 0.35f)
+                                else -> primarySaffron.copy(alpha = 0.35f)
                             }
                             val bannerTextColor = when {
                                 isError -> colorScheme.onErrorContainer
-                                isOtpSent && !isLoading -> VerifiedGreen
+                                isOtpSent && !isLoading -> verifiedColor
                                 else -> colorScheme.onPrimaryContainer
                             }
                             val displayMessage = errorMessage
                                 ?: statusMessage
-                                ?: if (isHindi) "ओटीपी सत्यापित किया जा रहा है..." else "Verifying code..."
+                                ?: context.localizedString(R.string.otp_verifying_banner, isHindi)
 
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = MaterialTheme.shapes.medium,
                                 color = bannerBg,
                                 border = BorderStroke(1.dp, bannerBorder),
                                 modifier = Modifier
@@ -241,7 +239,7 @@ fun OtpVerificationScreen(
                                 ) {
                                     if (isLoading && !isError) {
                                         CircularProgressIndicator(
-                                            color = colorScheme.primary,
+                                            color = primarySaffron,
                                             strokeWidth = 2.dp,
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -255,11 +253,10 @@ fun OtpVerificationScreen(
                                     }
                                     Text(
                                         text = displayMessage,
-                                        fontFamily = ManropeHindFontFamily,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.Medium
+                                        ),
                                         color = bannerTextColor,
-                                        lineHeight = 18.sp,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -268,32 +265,31 @@ fun OtpVerificationScreen(
 
                         // Phone Number Summary Pill + Edit Action
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                            shape = MaterialTheme.shapes.medium,
+                            color = insetBg,
+                            border = BorderStroke(1.dp, cardBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (isHindi) "मोबाइल नंबर" else "Mobile number",
-                                        fontFamily = ManropeHindFontFamily,
-                                        fontSize = 12.sp,
-                                        color = colorScheme.onSurfaceVariant
+                                        text = context.localizedString(R.string.otp_mobile_label, isHindi),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = mutedInk
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = formattedPhone,
-                                        fontFamily = ManropeHindFontFamily,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colorScheme.onSurface
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = titleInk
                                     )
                                 }
                                 TextButton(
@@ -303,7 +299,7 @@ fun OtpVerificationScreen(
                                     },
                                     enabled = !isLoading,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = MaterialTheme.shapes.medium,
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("edit_phone_number_button")
@@ -314,23 +310,21 @@ fun OtpVerificationScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Edit,
-                                            contentDescription = if (isHindi) "मोबाइल नंबर बदलें" else "Edit phone number",
-                                            tint = colorScheme.primary,
+                                            contentDescription = context.localizedString(R.string.otp_edit_cd, isHindi),
+                                            tint = primarySaffron,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
-                                            text = if (isHindi) "बदलें" else "Change",
-                                            fontFamily = ManropeHindFontFamily,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = colorScheme.primary
+                                            text = context.localizedString(R.string.otp_change_cta, isHindi),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = primarySaffron
                                         )
                                     }
                                 }
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(24.dp))
+                        Spacer(modifier = Modifier.height(22.dp))
 
                         // Label + Digit Progress
                         Row(
@@ -341,11 +335,9 @@ fun OtpVerificationScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (isHindi) "6-अंकों का कोड" else "6-Digit Code",
-                                fontFamily = ManropeHindFontFamily,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colorScheme.onSurface
+                                text = context.localizedString(R.string.otp_code_label, isHindi),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = titleInk
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -355,20 +347,18 @@ fun OtpVerificationScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.CheckCircle,
                                         contentDescription = null,
-                                        tint = VerifiedGreen,
+                                        tint = verifiedColor,
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
                                 Text(
                                     text = if (isOtpComplete) {
-                                        if (isHindi) "पूर्ण" else "Complete"
+                                        context.localizedString(R.string.otp_complete, isHindi)
                                     } else {
                                         "${otpCode.length}/6"
                                     },
-                                    fontFamily = ManropeHindFontFamily,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isOtpComplete) VerifiedGreen else colorScheme.onSurfaceVariant
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isOtpComplete) verifiedColor else mutedInk
                                 )
                             }
                         }
@@ -390,10 +380,10 @@ fun OtpVerificationScreen(
                                     val cellBorderColor by animateColorAsState(
                                         targetValue = when {
                                             errorMessage != null -> colorScheme.error
-                                            isOtpComplete -> VerifiedGreen
-                                            isFocused -> colorScheme.primary
-                                            isFilled -> colorScheme.primary
-                                            else -> colorScheme.outlineVariant
+                                            isOtpComplete -> verifiedColor
+                                            isFocused -> primarySaffron
+                                            isFilled -> primarySaffron
+                                            else -> inputBorder
                                         },
                                         animationSpec = tween(durationMillis = 180),
                                         label = "otp_cell_border_$i"
@@ -402,9 +392,9 @@ fun OtpVerificationScreen(
                                     val cellBgColor by animateColorAsState(
                                         targetValue = when {
                                             errorMessage != null -> colorScheme.errorContainer.copy(alpha = 0.25f)
-                                            isFocused -> colorScheme.primaryContainer.copy(alpha = 0.35f)
-                                            isFilled -> colorScheme.surface
-                                            else -> colorScheme.surfaceContainerLow
+                                            isFocused -> colorScheme.primaryContainer.copy(alpha = if (isDark) 0.35f else 0.55f)
+                                            isFilled -> inputBg
+                                            else -> insetBg
                                         },
                                         animationSpec = tween(durationMillis = 180),
                                         label = "otp_cell_bg_$i"
@@ -424,10 +414,8 @@ fun OtpVerificationScreen(
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(
                                                 text = charAtPos,
-                                                fontFamily = ManropeHindFontFamily,
-                                                fontSize = 20.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = colorScheme.onSurface
+                                                style = MaterialTheme.typography.headlineMedium,
+                                                color = titleInk
                                             )
                                         }
                                     }
@@ -465,17 +453,13 @@ fun OtpVerificationScreen(
                                     .matchParentSize()
                                     .focusRequester(focusRequester)
                                     .semantics {
-                                        contentDescription = if (isHindi) {
-                                            "6-अंकों का ओटीपी कोड दर्ज करें"
-                                        } else {
-                                            "Enter 6-digit OTP code"
-                                        }
+                                        contentDescription = context.localizedString(R.string.otp_input_cd, isHindi)
                                     }
                                     .testTag("otp_input_field")
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
 
                         // Resend Timer / Action
                         Row(
@@ -487,31 +471,30 @@ fun OtpVerificationScreen(
                         ) {
                             if (isTimerRunning && otpTimer > 0) {
                                 Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, colorScheme.outlineVariant)
+                                    shape = MaterialTheme.shapes.small,
+                                    color = insetBg,
+                                    border = BorderStroke(1.dp, cardBorder)
                                 ) {
                                     Text(
-                                        text = if (isHindi) "पुनः OTP भेजें: ${otpTimer}s" else "Resend code in ${otpTimer}s",
-                                        fontFamily = ManropeHindFontFamily,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = colorScheme.onSurfaceVariant,
+                                        text = context.localizedString(R.string.otp_resend_timer, isHindi, otpTimer),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = mutedInk,
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                                     )
                                 }
                             } else {
                                 Text(
-                                    text = if (isHindi) "ओटीपी नहीं मिला? " else "Didn't receive the code? ",
-                                    fontFamily = ManropeHindFontFamily,
-                                    fontSize = 13.5.sp,
-                                    color = colorScheme.onSurfaceVariant
+                                    text = context.localizedString(R.string.otp_didnt_receive, isHindi),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = mutedInk
                                 )
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(MaterialTheme.shapes.medium)
                                         .clickable(enabled = !isLoading) {
                                             HapticFeedbackHelper.playClick(haptic)
                                             onResendOtpClick()
@@ -520,17 +503,17 @@ fun OtpVerificationScreen(
                                         .testTag("resend_otp_button")
                                 ) {
                                     Text(
-                                        text = if (isHindi) "पुनः भेजें" else "Resend OTP",
-                                        fontFamily = ManropeHindFontFamily,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colorScheme.primary
+                                        text = context.localizedString(R.string.otp_resend_cta, isHindi),
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = primarySaffron
                                     )
                                 }
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
 
                         // Primary Brand CTA Button: "Verify & Continue"
                         Button(
@@ -540,12 +523,12 @@ fun OtpVerificationScreen(
                                 onVerifyOtpClick()
                             },
                             enabled = !isLoading && isOtpComplete,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(15.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = colorScheme.primary,
+                                containerColor = primarySaffron,
                                 contentColor = colorScheme.onPrimary,
-                                disabledContainerColor = colorScheme.primary.copy(alpha = 0.35f),
-                                disabledContentColor = colorScheme.onPrimary.copy(alpha = 0.8f)
+                                disabledContainerColor = primarySaffron.copy(alpha = 0.45f),
+                                disabledContentColor = colorScheme.onPrimary.copy(alpha = 0.85f)
                             ),
                             elevation = ButtonDefaults.buttonElevation(
                                 defaultElevation = 0.dp,
@@ -553,7 +536,7 @@ fun OtpVerificationScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
+                                .heightIn(min = 52.dp)
                                 .testTag("verify_otp_button")
                         ) {
                             if (isLoading) {
@@ -567,19 +550,17 @@ fun OtpVerificationScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = if (isHindi) "सत्यापित किया जा रहा है..." else "Verifying...",
-                                        fontFamily = ManropeHindFontFamily,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        text = context.localizedString(R.string.otp_verifying_cta, isHindi),
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = colorScheme.onPrimary
                                     )
                                 }
                             } else {
                                 Text(
-                                    text = if (isHindi) "सत्यापित करें और आगे बढ़ें" else "Verify & Continue",
-                                    fontFamily = ManropeHindFontFamily,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    text = context.localizedString(R.string.otp_verify_continue, isHindi),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
                                     color = colorScheme.onPrimary
                                 )
                             }

@@ -19,16 +19,30 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function isActiveUser() {
+      return isSignedIn()
+        && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('suspended', false) != true)
+        && (!exists(/databases/$(database)/documents/providers/$(request.auth.uid))
+            || (get(/databases/$(database)/documents/providers/$(request.auth.uid)).data.get('status', '') != 'suspended'
+                && get(/databases/$(database)/documents/providers/$(request.auth.uid)).data.get('suspended', false) != true));
+    }
+
+    function notRateLimited() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        || !('lastCreateAt' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+        || request.time >= get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastCreateAt + duration.value(60, 's');
+    }
+
     function isRawAdmin() {
       return isSignedIn() && request.auth.token.admin == true;
     }
 
-    // Explicit role claim when present; legacy bootstrap admins ({ admin: true } with no role)
-    // created by setAdmin.js default to 'super_admin' so existing admins are not locked out.
+    // Fail closed: require explicit string role claim alongside admin == true.
     function adminRole() {
       return isRawAdmin() && ('role' in request.auth.token) && request.auth.token.role is string
         ? request.auth.token.role
-        : (isRawAdmin() ? 'super_admin' : '');
+        : '';
     }
 
     function hasAdminRole(roles) {
@@ -47,11 +61,11 @@ service cloud.firestore {
 
     // Seeker profile fields the client may never set.
     function userProtectedKeys() {
-      return ['walletBalance', 'balance', 'referralCode', 'referredBy',
+      return ['walletBalance', 'balance', 'bonusBalance', 'bonusReservedBalance', 'referralCode', 'referredBy',
               'referralBonusClaimed', 'totalReferralEarnings', 'freeTrialUsed',
               'firstRechargeBonusClaimed', 'firstRechargeCompleted',
               'role', 'admin', 'isAdmin', 'roles', 'verified', 'blocked', 'status', 'accountStatus', 'reservedBalance', 'deletionPending',
-              'disabled', 'suspended', 'isSuspended'];
+              'disabled', 'suspended', 'isSuspended', 'lastCreateAt'];
     }
 
     // Provider/sadhak fields the client may never set.
@@ -74,7 +88,11 @@ service cloud.firestore {
     function validRates() {
       return (!changedKeys().hasAny(['chatPricePerMin']) || (request.resource.data.chatPricePerMin is int && request.resource.data.chatPricePerMin >= 5 && request.resource.data.chatPricePerMin <= 100))
         && (!changedKeys().hasAny(['callPricePerMin']) || (request.resource.data.callPricePerMin is int && request.resource.data.callPricePerMin >= 5 && request.resource.data.callPricePerMin <= 100))
-        && (!changedKeys().hasAny(['sessionPrice30Min']) || (request.resource.data.sessionPrice30Min is int && request.resource.data.sessionPrice30Min >= 199 && request.resource.data.sessionPrice30Min <= 2999));
+        && (!changedKeys().hasAny(['sessionPrice30Min']) || (request.resource.data.sessionPrice30Min is int && request.resource.data.sessionPrice30Min >= 199 && request.resource.data.sessionPrice30Min <= 2999))
+        && (!changedKeys().hasAny(['rate']) || (request.resource.data.rate is number && request.resource.data.rate >= 5 && request.resource.data.rate <= 100))
+        && (!changedKeys().hasAny(['pricePerCallMinute']) || (request.resource.data.pricePerCallMinute is number && request.resource.data.pricePerCallMinute >= 5 && request.resource.data.pricePerCallMinute <= 100))
+        && (!changedKeys().hasAny(['consultationFee']) || (request.resource.data.consultationFee is number && request.resource.data.consultationFee >= 5 && request.resource.data.consultationFee <= 2999))
+        && (!changedKeys().hasAny(['pricePerQuestion']) || (request.resource.data.pricePerQuestion is number && request.resource.data.pricePerQuestion >= 10 && request.resource.data.pricePerQuestion <= 500));
     }
 
     // Fields that stay backend-owned even for an admin: approval/verification state,
@@ -127,18 +145,23 @@ service cloud.firestore {
 
     function validProviderProfileFields() {
       return request.resource.data.size() <= 80
-        && validOptionalChangedString('name', 120)
-        && validOptionalChangedString('displayName', 120)
-        && validOptionalChangedString('nameEn', 120)
-        && validOptionalChangedString('nameHi', 120)
+        && validOptionalChangedString('name', 60)
+        && validOptionalChangedString('displayName', 60)
+        && validOptionalChangedString('nameEn', 60)
+        && validOptionalChangedString('nameHi', 60)
         && validOptionalChangedString('title', 120)
         && validOptionalChangedString('titleEn', 120)
         && validOptionalChangedString('titleHi', 120)
-        && validOptionalChangedString('bio', 2000)
-        && validOptionalChangedString('about', 2000)
+        && validOptionalChangedString('bio', 1000)
+        && validOptionalChangedString('about', 1000)
         && validOptionalChangedString('photo', 2048)
         && validOptionalChangedString('photoUrl', 2048)
-        && validOptionalChangedString('photoPath', 512);
+        && validOptionalChangedString('photoPath', 512)
+        && (!changedKeys().hasAny(['pendingProfile'])
+            || (request.resource.data.pendingProfile is map
+                && request.resource.data.pendingProfile.keys().hasOnly(['name', 'bio', 'submittedAt'])
+                && validOptionalString(request.resource.data.pendingProfile, 'name', 60)
+                && validOptionalString(request.resource.data.pendingProfile, 'bio', 1000)));
     }
 
     // ----------------------------------------------------------- seekers
@@ -231,7 +254,7 @@ service cloud.firestore {
 
       allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
       allow create, delete: if false;
-      allow update: if isSignedIn() && request.auth.uid in resource.data.participants
+      allow update: if isActiveUser() && request.auth.uid in resource.data.participants
                     && (!exists(/databases/$(database)/documents/sessions/$(chatId))
                         || (get(/databases/$(database)/documents/sessions/$(chatId)).data.status == 'active'
                             && request.time < get(/databases/$(database)/documents/sessions/$(chatId)).data.endsAt)
@@ -246,9 +269,17 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if isParticipant();
         allow create: if isParticipant()
+                      && isActiveUser()
                       && exists(/databases/$(database)/documents/sessions/$(chatId))
                       && sessionIsLive()
                       && request.resource.data.senderId == request.auth.uid
+                      && (!('fromUser' in request.resource.data)
+                          || request.resource.data.fromUser == (request.auth.uid == get(/databases/$(database)/documents/chats/$(chatId)).data.seekerId))
+                      && (!('imageUrl' in request.resource.data)
+                          || (request.resource.data.imageUrl is string
+                              && (request.resource.data.imageUrl == ''
+                                  || request.resource.data.imageUrl.matches('^https://firebasestorage\\.googleapis\\.com/.*'))))
+                      && request.resource.data.timestamp == request.time
                       && request.resource.data.text is string
                       && request.resource.data.text.size() > 0
                       && request.resource.data.text.size() <= 4000
@@ -256,8 +287,8 @@ service cloud.firestore {
                            ['id', 'senderId', 'senderName', 'text', 'timestamp', 'type', 'imageUrl',
                             'fromUser', 'isFromUser', 'formattedTime', 'expireAt'])
                       && request.resource.data.expireAt is timestamp
-                      && request.resource.data.expireAt >= request.time + duration.value(365, 'd') - duration.value(10, 'm')
-                      && request.resource.data.expireAt <= request.time + duration.value(365, 'd') + duration.value(10, 'm');
+                      && request.resource.data.expireAt >= request.time + duration.value(365, 'd') - duration.value(24, 'h')
+                      && request.resource.data.expireAt <= request.time + duration.value(365, 'd') + duration.value(24, 'h');
         allow update, delete: if false;
       }
     }
@@ -269,26 +300,16 @@ service cloud.firestore {
         resource.data.userId == request.auth.uid ||
         resource.data.providerId == request.auth.uid
       );
-      allow create: if isSignedIn()
-                    && request.resource.data.userId == request.auth.uid
-                    && request.resource.data.status == 'pending'
-                    && ('providerId' in request.resource.data)
-                    && request.resource.data.providerId is string
-                    && request.resource.data.providerId.size() > 0
-                    && request.resource.data.providerId != request.auth.uid
-                    && validOptionalString(request.resource.data, 'questionText', 4000)
-                    && validOptionalString(request.resource.data, 'question', 4000)
-                    && validOptionalString(request.resource.data, 'text', 4000)
-                    && !request.resource.data.keys().hasAny(
-                         ['sessionId', 'type', 'kind', 'earningAmount', 'amountPaise', 'chargedPaise', 'settled',
-                          'settledAt', 'settlementStatus', 'answer', 'answeredAt']);
-      allow update: if isSignedIn()
+      allow create: if false;
+      allow update: if isActiveUser()
                     && resource.data.providerId == request.auth.uid
                     && resource.data.userId != request.auth.uid
                     && !('sessionId' in resource.data)
                     && resource.data.status in ['pending', 'assigned']
                     && changedKeys().hasOnly(['answer', 'status', 'answeredAt', 'rejectedAt', 'rejectReason'])
                     && request.resource.data.status in ['assigned', 'answered', 'rejected']
+                    && (request.resource.data.status != 'answered'
+                        || ('answer' in request.resource.data && request.resource.data.answer is string && request.resource.data.answer.size() > 0))
                     && validOptionalString(request.resource.data, 'answer', 4000)
                     && validOptionalString(request.resource.data, 'rejectReason', 500);
       allow delete: if false;
@@ -305,12 +326,20 @@ service cloud.firestore {
         resource.data.callerId == request.auth.uid ||
         resource.data.providerId == request.auth.uid
       );
+      function callRank(st) {
+        return st in ['ringing', 'CALLING', 'WAITING'] ? 0
+          : (st in ['accepted', 'ACCEPTED'] ? 1
+            : (st in ['active', 'CONNECTED'] ? 2
+              : (st in ['ended', 'ENDED', 'REJECTED', 'FAILED', 'MISSED'] ? 3 : -1)));
+      }
       allow create: if false;
-      allow update: if isSignedIn() && (
+      allow update: if isActiveUser() && (
         resource.data.callerId == request.auth.uid ||
         resource.data.providerId == request.auth.uid
       ) && changedKeys().hasOnly(['status', 'durationSeconds', 'connectedAt', 'rejectedAt', 'endedAt', 'updatedAt'])
-      && request.resource.data.status in ['ringing', 'CALLING', 'CONNECTED', 'REJECTED', 'ENDED', 'FAILED', 'MISSED', 'WAITING', 'ACCEPTED']
+      && request.resource.data.status in ['ringing', 'accepted', 'active', 'ended', 'CALLING', 'CONNECTED', 'REJECTED', 'ENDED', 'FAILED', 'MISSED', 'WAITING', 'ACCEPTED']
+      && callRank(request.resource.data.status) >= callRank(resource.data.status)
+      && (!('durationSeconds' in request.resource.data) || (request.resource.data.durationSeconds is int && request.resource.data.durationSeconds >= 0 && request.resource.data.durationSeconds <= 86400))
       && !changedKeys().hasAny(['earnedAmount', 'settled', 'settledAt', 'agoraToken']);
       allow delete: if false;
     }
@@ -335,6 +364,9 @@ service cloud.firestore {
            ])
         && (!('isAvailable' in request.resource.data) || request.resource.data.isAvailable is bool)
         && (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool)
+        && (resource.data.get('status', '') != 'APPROVED' || !changedKeys().hasAny(['name', 'bio']))
+        && validOptionalChangedString('name', 60)
+        && validOptionalChangedString('bio', 1000)
         && validRates()
         && !changedKeys().hasAny(providerProtectedKeys())
       );
@@ -362,6 +394,7 @@ service cloud.firestore {
         && !changedKeys().hasAny(providerProtectedKeys())
         && request.resource.data.get('isVerified', false) == resource.data.get('isVerified', false)
         && request.resource.data.get('status', '') == resource.data.get('status', '')
+        && (resource.data.get('status', '') != 'APPROVED' || !changedKeys().hasAny(['name', 'bio']))
         && validRates()
         && validProviderProfileFields();
       // Admin panel profile edits. Provider approval is still backend-only.
@@ -425,10 +458,7 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // CollectionGroup rule for admin payout requests overview
-      match /{path=**}/payout_requests/{requestId} {
-        allow read: if hasAdminRole(['super_admin', 'admin']);
-      }
+      // CollectionGroup rule for payout_requests moved to top level.
 
       match /wallet/{docId} {
         allow read: if isSelf(providerId) || hasAdminRole(['super_admin', 'admin']);
@@ -456,7 +486,8 @@ service cloud.firestore {
     match /dataRequests/{id} { allow read, write: if isAdmin(); }
     match /websiteEnquiries/{id} {
       allow read, update, delete: if isAdmin();
-      allow create: if request.resource.data.keys().hasOnly(['name', 'email', 'phone', 'message', 'createdAt'])
+      allow create: if (!isSignedIn() || (isActiveUser() && notRateLimited()))
+                    && request.resource.data.keys().hasOnly(['name', 'email', 'phone', 'message', 'createdAt'])
                     && validOptionalString(request.resource.data, 'name', 120)
                     && validOptionalString(request.resource.data, 'email', 200)
                     && validOptionalString(request.resource.data, 'phone', 30)
@@ -465,13 +496,30 @@ service cloud.firestore {
                     && request.resource.data.createdAt == request.time;
     }
 
-    // DevSadhak: reviews are written by the backend only
+    // DevSadhak: full reviews contain seekerId/sessionId — restricted to participants and admin.
     match /reviews/{reviewId} {
-      allow read: if isSignedIn();
+      allow read: if isAdmin() || (
+        isSignedIn()
+        && resource.data.get('hidden', false) != true
+        && (resource.data.get('seekerId', '') == request.auth.uid
+            || resource.data.get('userId', '') == request.auth.uid
+            || resource.data.get('providerId', '') == request.auth.uid)
+      );
       allow write: if false;
       // Admin panel moderation: hide/unhide only.
       allow update: if isAdmin()
                     && changedKeys().hasOnly(['hidden', 'hiddenReason', 'hiddenAt', 'hiddenBy']);
+    }
+
+    // Public anonymised copy of reviews (no seekerId, no sessionId).
+    match /public_reviews/{reviewId} {
+      allow read: if resource.data.get('hidden', false) != true || isAdmin();
+      allow write: if false;
+    }
+
+    // Top-level collectionGroup rule for admin payout requests overview.
+    match /{path=**}/payout_requests/{requestId} {
+      allow read: if hasAdminRole(['super_admin', 'admin']);
     }
 
     // ------------------------------------------------- content & comments
@@ -494,26 +542,8 @@ service cloud.firestore {
         resource.data.providerId == request.auth.uid ||
         isAdmin()
       );
-      allow create: if isSignedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.keys().hasOnly([
-             'requestId', 'userId', 'providerId', 'type', 'status', 'createdAt', 'updatedAt',
-             'question', 'questionText', 'category', 'dreamSymbol', 'userName', 'providerName',
-             'rating', 'feedback', 'tags', 'reviewedAt', 'hasReviewed'
-           ])
-        && (!('providerId' in request.resource.data) || (request.resource.data.providerId is string && request.resource.data.providerId.size() <= 128))
-        && (!('status' in request.resource.data) || request.resource.data.status in ['pending', 'PENDING', 'REQUESTED'])
-        && (!('question' in request.resource.data) || (request.resource.data.question is string && request.resource.data.question.size() <= 4000))
-        && (!('questionText' in request.resource.data) || (request.resource.data.questionText is string && request.resource.data.questionText.size() <= 4000))
-        && (!('userName' in request.resource.data) || (request.resource.data.userName is string && request.resource.data.userName.size() <= 120))
-        && (!('providerName' in request.resource.data) || (request.resource.data.providerName is string && request.resource.data.providerName.size() <= 120))
-        && (!('type' in request.resource.data) || (request.resource.data.type is string && request.resource.data.type.size() <= 60))
-        && (!('category' in request.resource.data) || (request.resource.data.category is string && request.resource.data.category.size() <= 100))
-        && (!('dreamSymbol' in request.resource.data) || (request.resource.data.dreamSymbol is string && request.resource.data.dreamSymbol.size() <= 100))
-        && (!('feedback' in request.resource.data) || (request.resource.data.feedback is string && request.resource.data.feedback.size() <= 2000))
-        && (!('rating' in request.resource.data) || (request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5))
-        && (!('tags' in request.resource.data) || (request.resource.data.tags is list && request.resource.data.tags.size() <= 10));
-      allow update: if isSignedIn() && (
+      allow create: if false;
+      allow update: if isActiveUser() && (
         isAdmin() || (
           request.resource.data.get('userId', '') == resource.data.get('userId', '')
           && request.resource.data.get('providerId', '') == resource.data.get('providerId', '')
@@ -523,8 +553,12 @@ service cloud.firestore {
           && (!('tags' in request.resource.data) || (request.resource.data.tags is list && request.resource.data.tags.size() <= 10))
           && (
             (resource.data.providerId == request.auth.uid
+              && resource.data.status in ['pending', 'PENDING', 'REQUESTED', 'accepted']
+              && request.resource.data.status in ['pending', 'accepted', 'answered', 'rejected', 'completed', 'cancelled']
               && changedKeys().hasOnly(['status', 'updatedAt', 'answer', 'answeredAt']))
             || (resource.data.userId == request.auth.uid
+              && !('hasReviewed' in resource.data && resource.data.hasReviewed == true)
+              && !('rating' in resource.data)
               && changedKeys().hasOnly(['updatedAt', 'feedback', 'rating', 'tags', 'reviewedAt', 'hasReviewed']))
           )
         )
@@ -613,7 +647,8 @@ service cloud.firestore {
     // ------------------------------------------------ support & waitlist
     match /support_tickets/{ticketId} {
       allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || hasAdminRole(['super_admin', 'admin']));
-      allow create: if isSignedIn()
+      allow create: if isActiveUser()
+        && notRateLimited()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.keys().hasOnly([
              'userId', 'userName', 'recipient', 'subject', 'message', 'status',
@@ -645,7 +680,8 @@ service cloud.firestore {
         resource.data.userId == request.auth.uid ||
         isAdmin()
       );
-      allow create: if isSignedIn()
+      allow create: if isActiveUser()
+        && notRateLimited()
         && request.resource.data.keys().hasOnly(['userId', 'sadhakId', 'providerId', 'sadhakName', 'requestedAt', 'createdAt', 'updatedAt', 'status'])
         && request.resource.data.userId is string
         && request.resource.data.userId.size() <= 128
@@ -687,26 +723,39 @@ service cloud.firestore {
     // ------------------------------------------------ community dream feed
     // Sirf admin-approved, verified saadhak (status/isVerified client set nahi kar sakta)
     function approvedSadhak() {
-      return isSignedIn()
+      return isActiveUser()
         && exists(/databases/$(database)/documents/providers/$(request.auth.uid))
         && get(/databases/$(database)/documents/providers/$(request.auth.uid)).data.get('status', '') == 'APPROVED'
-        && get(/databases/$(database)/documents/providers/$(request.auth.uid)).data.get('isVerified', false) == true;
+        && get(/databases/$(database)/documents/providers/$(request.auth.uid)).data.get('isVerified', false) == true
+        && get(/databases/$(database)/documents/providers/$(request.auth.uid)).data.get('suspended', false) != true;
     }
     match /public_dreams/{dreamId} {
       allow read: if true;
-      allow create: if isSignedIn()
+      allow create: if isActiveUser()
+        && request.resource.data.keys().hasOnly([
+             'dreamId', 'userId', 'authorName', 'authorCity', 'dreamText', 'tags',
+             'timestamp', 'createdAt', 'likeCount', 'commentCount', 'isAnonymous',
+             'authorAvatarId', 'authorPhotoUrl'
+           ])
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.dreamText is string
         && request.resource.data.dreamText.size() > 0 && request.resource.data.dreamText.size() <= 5000
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.timestamp == request.time
         && request.resource.data.get('likeCount', 0) == 0
         && request.resource.data.get('commentCount', 0) == 0
+        && (!('authorAvatarId' in request.resource.data) || (request.resource.data.authorAvatarId is string && request.resource.data.authorAvatarId.size() <= 32))
+        && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://.*'))))
         && !('topSadhakComment' in request.resource.data);
       allow update: if isSignedIn()
         && resource.data.userId == request.auth.uid
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'likeCount', 'commentCount', 'topSadhakComment'])
+        && changedKeys().hasOnly(['dreamText', 'tags', 'authorName', 'authorCity', 'authorAvatarId', 'authorPhotoUrl', 'updatedAt'])
         && request.resource.data.dreamText is string
         && request.resource.data.dreamText.size() > 0
-        && request.resource.data.dreamText.size() <= 5000;
+        && request.resource.data.dreamText.size() <= 5000
+        && (!('authorAvatarId' in request.resource.data) || (request.resource.data.authorAvatarId is string && request.resource.data.authorAvatarId.size() <= 32))
+        && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://.*'))));
       allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
 
       match /likes/{likerId} {
@@ -720,25 +769,27 @@ service cloud.firestore {
 
       match /comments/{commentId} {
         allow read: if true;
-        allow create: if isSignedIn()
+        allow create: if isActiveUser()
+          && !exists(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/public_dreams/$(dreamId)).data.userId)/blocked/$(request.auth.uid))
           && request.resource.data.keys().hasOnly(['userId', 'authorName', 'authorRole', 'text', 'createdAt', 'timestamp', 'providerId', 'authorAvatarId', 'authorPhotoUrl'])
           && !request.resource.data.keys().hasAny(['isSadhak', 'authorId'])
           && request.resource.data.userId == request.auth.uid
+          && request.resource.data.timestamp == request.time
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 10000
+          && request.resource.data.text.size() <= 2000
           && request.resource.data.get('authorRole', 'user') in ['user', 'sadhak']
           // "sadhak" ke naam se sirf approved saadhak hi likh sakta hai
           && (request.resource.data.get('authorRole', 'user') != 'sadhak' || approvedSadhak())
           && (!('providerId' in request.resource.data) || request.resource.data.providerId == request.auth.uid)
           && (!('authorAvatarId' in request.resource.data) || (request.resource.data.authorAvatarId is string && request.resource.data.authorAvatarId.size() <= 32))
           && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://.*'))));
-        allow update: if isSignedIn() && resource.data.userId == request.auth.uid
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'authorRole', 'providerId', 'isSadhak', 'authorId'])
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'authorName', 'createdAt', 'timestamp', 'authorAvatarId', 'authorPhotoUrl'])
+        allow update: if isActiveUser() && resource.data.userId == request.auth.uid
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'authorRole', 'providerId', 'isSadhak', 'authorId', 'timestamp'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'authorName', 'createdAt', 'authorAvatarId', 'authorPhotoUrl'])
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 10000
+          && request.resource.data.text.size() <= 2000
           && (!('authorAvatarId' in request.resource.data) || (request.resource.data.authorAvatarId is string && request.resource.data.authorAvatarId.size() <= 32))
           && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://.*'))));
         allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
@@ -797,7 +848,8 @@ service cloud.firestore {
     }
 
     match /content_reports/{reportId} {
-      allow create: if isSignedIn()
+      allow create: if isActiveUser()
+        && notRateLimited()
         && request.resource.data.keys().hasOnly(['reporterId', 'targetType', 'targetId', 'ownerId', 'reason', 'createdAt'])
         && request.resource.data.reporterId == request.auth.uid
         && request.resource.data.reason is string

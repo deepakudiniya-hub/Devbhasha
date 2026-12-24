@@ -78,8 +78,8 @@ class ProviderViewModel(application: Application) : AndroidViewModel(application
 
             val matchesFilter = when (filter) {
                 "online" -> sadhak.isOnline
-                "4+" -> (sadhak.rating.toDoubleOrNull() ?: 4.0) >= 4.0
-                "4.9+" -> (sadhak.rating.toDoubleOrNull() ?: 4.0) >= 4.9
+                "4+" -> (sadhak.rating.toDoubleOrNull() ?: 0.0) >= 4.0
+                "4.9+" -> (sadhak.rating.toDoubleOrNull() ?: 0.0) >= 4.9
                 "top" -> (sadhak.rating.toDoubleOrNull() ?: 0.0) >= 4.8
                 "vedic" -> sadhak.titleHi.contains("वैदिक", true) || sadhak.titleEn.contains("Vedic", true)
                 "vastu" -> sadhak.titleHi.contains("वास्तु", true) || sadhak.titleEn.contains("Vastu", true)

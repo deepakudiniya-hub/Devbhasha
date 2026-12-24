@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,30 +13,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.models.SadhakItem
-import com.example.ui.theme.*
+import com.example.ui.theme.online
 import com.example.utils.FaqQuestionRepository
 import com.example.utils.FaqSubmitResult
-import com.example.utils.PriceLabels
 import com.example.utils.PublicFaqQuestion
-import com.example.utils.SadhakRepository
 import com.example.utils.TopicFaqContent
+import com.example.utils.localizedString
 import kotlinx.coroutines.launch
 
 /**
@@ -60,6 +53,9 @@ fun TopicFaqScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isHindi = remember(context) {
+        runCatching { com.example.utils.UserSession(context).isHindi() }.getOrDefault(false)
+    }
     val coroutineScope = rememberCoroutineScope()
     val faq = remember(topicId) { TopicFaqContent.get(topicId) }
     val topicTitle = faq?.titleHi ?: TopicFaqContent.titleHi(topicId)
@@ -109,8 +105,7 @@ fun TopicFaqScreen(
                     val isHindi = runCatching { com.example.utils.UserSession(context).isHindi() }.getOrDefault(false)
                     Toast.makeText(
                         context,
-                        if (isHindi) "सवाल नहीं भेजा जा सका। कृपया दोबारा कोशिश करें।"
-                        else "Could not submit your question. Please try again.",
+                        context.localizedString(R.string.topic_faq_submit_failed, isHindi),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -120,22 +115,30 @@ fun TopicFaqScreen(
     }
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("topic_faq_screen"),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
                         text = topicTitle,
-                        fontFamily = AppFontFamily,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = MaterialTheme.colorScheme.onBackground)
+                    IconButton(
+                        onClick = onBackClick,
+                        modifier = Modifier.testTag("topic_faq_back_button")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = context.localizedString(R.string.faq_back_cd, isHindi),
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -151,27 +154,47 @@ fun TopicFaqScreen(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Health disclaimer at top
+            if (topicId == "health") {
+                item(key = "health_medical_disclaimer") {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = context.localizedString(R.string.faq_health_disclaimer, isHindi),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+            }
+
             // Section header
             item {
                 Column {
                     if (faq != null && faq.subtitleHi.isNotBlank()) {
                         Text(
                             text = faq.subtitleHi,
-                            fontSize = 12.5.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                     }
                     Text(
-                        text = "अक्सर पूछे जाने वाले सवाल",
-                        fontFamily = AppFontFamily,
+                        text = context.localizedString(R.string.faq_section_title, isHindi),
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "${faq?.items?.size ?: 0} सवाल · किसी पर टैप करें",
-                        fontSize = 11.5.sp,
+                        text = context.localizedString(R.string.faq_section_count, isHindi, faq?.items?.size ?: 0),
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -187,7 +210,8 @@ fun TopicFaqScreen(
                     question = item.question,
                     answer = item.answer,
                     expanded = expandedKey == key,
-                    onToggle = { expandedKey = if (expandedKey == key) null else key }
+                    onToggle = { expandedKey = if (expandedKey == key) null else key },
+                    modifier = Modifier.testTag("topic_faq_item_$index")
                 )
             }
 
@@ -196,16 +220,15 @@ fun TopicFaqScreen(
                 item {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "लोगों के पूछे सवाल",
-                        fontFamily = AppFontFamily,
+                        text = context.localizedString(R.string.faq_community_title, isHindi),
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = Ink
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "जाँच के बाद जोड़े गए · पूछने वाले की पहचान नहीं दिखाई जाती",
-                        fontSize = 11.5.sp,
-                        color = InkSoft
+                        text = context.localizedString(R.string.faq_community_subtitle, isHindi),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 items(publicQuestions, key = { it.id }) { pq ->
@@ -214,7 +237,8 @@ fun TopicFaqScreen(
                         question = pq.question,
                         answer = pq.answer,
                         expanded = expandedKey == key,
-                        onToggle = { expandedKey = if (expandedKey == key) null else key }
+                        onToggle = { expandedKey = if (expandedKey == key) null else key },
+                        modifier = Modifier.testTag("topic_faq_public_item_${pq.id}")
                     )
                 }
             }
@@ -230,15 +254,14 @@ fun TopicFaqScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "आपका सवाल यहाँ नहीं है?",
-                            fontFamily = AppFontFamily,
+                            text = context.localizedString(R.string.faq_ask_title, isHindi),
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "$topicTitle से जुड़ा अपना सवाल लिखें या पेस्ट करें",
-                            fontSize = 12.sp,
+                            text = context.localizedString(R.string.faq_ask_subtitle, isHindi, topicTitle),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -247,15 +270,15 @@ fun TopicFaqScreen(
                             onValueChange = { questionText = it.take(FaqQuestionRepository.MAX_LENGTH) },
                             placeholder = {
                                 Text(
-                                    text = "नाम या फ़ोन नंबर न लिखें",
-                                    fontSize = 13.sp,
+                                    text = context.localizedString(R.string.faq_ask_hint, isHindi),
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                                 )
                             },
                             supportingText = {
                                 Text(
                                     text = "${questionText.length}/${FaqQuestionRepository.MAX_LENGTH}",
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.End,
                                     modifier = Modifier.fillMaxWidth()
@@ -270,28 +293,34 @@ fun TopicFaqScreen(
                                 focusedContainerColor = MaterialTheme.colorScheme.surface,
                                 unfocusedContainerColor = MaterialTheme.colorScheme.surface
                             ),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("topic_faq_question_input")
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(
                             onClick = { submit() },
                             enabled = questionText.isNotBlank() && !isSubmitting,
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(15.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
+                                .testTag("topic_faq_submit_button")
                         ) {
                             if (isSubmitting) {
                                 CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             } else {
-                                Text(text = "सवाल भेजें", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = context.localizedString(R.string.faq_submit_cta, isHindi),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "नाम या फ़ोन नंबर न लिखें · आपका सवाल बिना पहचान के दिखेगा",
-                            fontSize = 11.sp,
+                            text = context.localizedString(R.string.faq_privacy_note, isHindi),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
@@ -303,9 +332,9 @@ fun TopicFaqScreen(
             // Short disclaimer
             item {
                 Text(
-                    text = "यह जानकारी केवल समझ के लिए है, निदान नहीं।",
-                    fontSize = 11.sp,
-                    color = InkSoft,
+                    text = context.localizedString(R.string.faq_footer_disclaimer, isHindi),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -323,19 +352,17 @@ fun TopicFaqScreen(
             shape = RoundedCornerShape(22.dp),
             title = {
                 Text(
-                    text = "लॉगिन ज़रूरी है",
-                    fontFamily = AppFontFamily,
+                    text = context.localizedString(R.string.faq_login_title, isHindi),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
                 Text(
-                    text = "सवाल भेजने के लिए कृपया लॉगिन करें। आपका नाम या नंबर सवाल के साथ कहीं नहीं दिखेगा।",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 19.sp
+                    text = context.localizedString(R.string.faq_login_body, isHindi),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
             confirmButton = {
@@ -345,14 +372,22 @@ fun TopicFaqScreen(
                         onRequestLogin()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("topic_faq_login_cta")
                 ) {
-                    Text("लॉगिन करें", fontWeight = FontWeight.Bold)
+                    Text(context.localizedString(R.string.faq_login_cta, isHindi), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showLoginDialog = false }) {
-                    Text("अभी नहीं", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(
+                    onClick = { showLoginDialog = false },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("topic_faq_login_dismiss")
+                ) {
+                    Text(context.localizedString(R.string.faq_not_now, isHindi), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -364,11 +399,18 @@ fun TopicFaqScreen(
         ModalBottomSheet(
             onDismissRequest = { showSubmittedSheet = false },
             sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+            },
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(horizontal = 24.dp)
                     .padding(bottom = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -384,17 +426,16 @@ fun TopicFaqScreen(
                 }
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = "आपका सवाल मिल गया",
-                    fontFamily = AppFontFamily,
+                    text = context.localizedString(R.string.faq_submitted_title, isHindi),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "जाँच के बाद इसका जवाब $topicTitle FAQ में जोड़ा जाएगा।",
-                    fontSize = 13.sp,
+                    text = context.localizedString(R.string.faq_submitted_body, isHindi, topicTitle),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
@@ -402,9 +443,9 @@ fun TopicFaqScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(modifier = Modifier.height(18.dp))
                 Text(
-                    text = "क्या आप इस बारे में साधक से पूछना चाहते हैं?",
+                    text = context.localizedString(R.string.faq_ask_sadhak_prompt, isHindi),
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.5.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
@@ -415,350 +456,33 @@ fun TopicFaqScreen(
                         showSadhakPicker = true
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(15.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
+                        .testTag("topic_faq_ask_sadhak_button")
                 ) {
-                    Text("हाँ, साधक चुनें", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        context.localizedString(R.string.faq_choose_sadhak_yes, isHindi),
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = { showSubmittedSheet = false },
                     border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(15.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
+                        .testTag("topic_faq_submitted_dismiss_button")
                 ) {
-                    Text("नहीं, बस सवाल भेजना था", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TopicFaqAccordionItem(
-    question: String,
-    answer: String,
-    expanded: Boolean,
-    onToggle: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable { onToggle() }
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("?", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-                Text(
-                    text = question,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    lineHeight = 19.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                Icon(
-                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = stringResource(if (expanded) R.string.cd_collapse else R.string.cd_expand),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-            if (expanded) {
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = answer,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 19.sp
-                )
-            }
-        }
-    }
-}
-
-/**
- * "साधक चुनें": approved + verified sadhaks from the sadhaks directory.
- * Offline sadhaks are shown with a disabled "अभी उपलब्ध नहीं" button.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TopicFaqSadhakPicker(
-    questionText: String,
-    onBack: () -> Unit,
-    onChat: (SadhakItem) -> Unit
-) {
-    val context = LocalContext.current
-    BackHandler { onBack() }
-
-    var sadhaks by remember { mutableStateOf<List<SadhakItem>?>(null) }
-    var refreshTrigger by remember { mutableStateOf(0) }
-    DisposableEffect(refreshTrigger) {
-        sadhaks = null
-        val reg = SadhakRepository.observeApprovedSadhaks(
-            context = context,
-            onUpdate = { sadhaks = it },
-            onError = { sadhaks = sadhaks ?: emptyList() }
-        )
-        onDispose { reg.remove() }
-    }
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
                     Text(
-                        text = "साधक चुनें",
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "वापस", tint = MaterialTheme.colorScheme.onBackground)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (questionText.isNotBlank()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = stringResource(R.string.topic_faq_prefill_label),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "“$questionText”",
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 19.sp,
-                                maxLines = 4,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-
-            val list = sadhaks
-            when {
-                list == null -> item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                list.isEmpty() -> item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = stringResource(R.string.topic_faq_no_verified_sadhaks),
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = { refreshTrigger++ },
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                        ) {
-                            Text("दोबारा कोशिश करें", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                else -> items(list, key = { it.id }) { sadhak ->
-                    TopicFaqSadhakCard(sadhak = sadhak, onChat = { onChat(sadhak) })
-                }
-            }
-
-            item {
-                Text(
-                    text = stringResource(R.string.topic_faq_only_verified_note),
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TopicFaqSadhakCard(
-    sadhak: SadhakItem,
-    onChat: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Box {
-                    com.example.ui.components.SadhakAvatar(
-                        sadhak = sadhak,
-                        isHindi = true,
-                        size = 48.dp,
-                        borderColor = null,
-                        borderWidth = 0.dp,
-                        backgroundColor = MaterialTheme.colorScheme.primaryContainer,
-                        initialTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        initialFontSize = 17.sp,
-                        showOnlineBadge = false
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .align(Alignment.BottomEnd)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(2.dp)
-                            .clip(CircleShape)
-                            .background(if (sadhak.isOnline) MaterialTheme.colorScheme.online else MaterialTheme.colorScheme.outline)
+                        context.localizedString(R.string.faq_choose_sadhak_no, isHindi),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = sadhak.nameHi.ifBlank { sadhak.nameEn },
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                    val expertise = sadhak.titleHi.ifBlank { sadhak.titleEn }
-                    if (expertise.isNotBlank()) {
-                        Text(
-                            text = expertise,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        if (sadhak.rating.isNotBlank()) {
-                            Icon(
-                                imageVector = Icons.Outlined.StarOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
-                        Text(
-                            text = if (sadhak.rating.isBlank()) "नए" else "${sadhak.rating} रेटिंग",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    val sadhakRate = when {
-                        sadhak.chatPricePerMin > 0 -> stringResource(R.string.topic_faq_rate_per_min, sadhak.chatPricePerMin)
-                        sadhak.callPricePerMin > 0 -> stringResource(R.string.topic_faq_rate_per_min, sadhak.callPricePerMin)
-                        sadhak.sessionPrice30Min > 0 -> "₹${sadhak.sessionPrice30Min}"
-                        else -> ""
-                    }
-                    if (sadhakRate.isNotEmpty()) {
-                        Text(
-                            text = sadhakRate,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    Text(
-                        text = if (sadhak.isOnline) "ऑनलाइन" else "ऑफ़लाइन",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (sadhak.isOnline) MaterialTheme.colorScheme.online else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(
-                onClick = onChat,
-                enabled = sadhak.isOnline,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Text(
-                    text = stringResource(if (sadhak.isOnline) R.string.topic_faq_chat_cta else R.string.topic_faq_unavailable_cta),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
             }
         }
     }
