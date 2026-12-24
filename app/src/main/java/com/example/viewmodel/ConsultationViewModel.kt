@@ -27,6 +27,7 @@ class ConsultationViewModel : ViewModel() {
     var showPreConsultationWarningSheet by mutableStateOf(false)
     var pendingConsultationSadhak by mutableStateOf<SadhakItem?>(null)
     var pendingConsultationType by mutableStateOf("chat")
+    var isBiometricUnlocked by mutableStateOf(false)
 
     private val controllers = mutableMapOf<String, SessionController>()
 
@@ -47,6 +48,23 @@ class ConsultationViewModel : ViewModel() {
     fun removeSessionController(type: SessionType, providerId: String) {
         val key = "${type.name}:$providerId"
         controllers.remove(key)
+    }
+
+    fun clearOnLogout() {
+        currentView = "today"
+        selectedCategoryId = null
+        selectedCardId = null
+        showHelpSupportScreen = false
+        activeChatSadhak = null
+        chatPrefill = ""
+        activeCallingSadhak = null
+        activeCallingSessionType = SessionType.CALL_PER_MIN
+        showPreConsultationWarningSheet = false
+        pendingConsultationSadhak = null
+        pendingConsultationType = "chat"
+        isBiometricUnlocked = false
+        controllers.values.forEach { it.end() }
+        controllers.clear()
     }
 
     override fun onCleared() {

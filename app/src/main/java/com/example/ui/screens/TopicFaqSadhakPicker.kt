@@ -303,12 +303,16 @@ internal fun TopicFaqSadhakCard(
             .fillMaxWidth()
             .testTag("topic_faq_sadhak_card_${sadhak.id}")
     ) {
+        val pickerContext = LocalContext.current
+        val isHindiPicker = remember(pickerContext) {
+            runCatching { UserSession(pickerContext).isHindi() }.getOrDefault(false)
+        }
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Box {
                     com.example.ui.components.SadhakAvatar(
                         sadhak = sadhak,
-                        isHindi = true,
+                        isHindi = isHindiPicker,
                         size = 48.dp,
                         borderColor = null,
                         borderWidth = 0.dp,
@@ -329,10 +333,6 @@ internal fun TopicFaqSadhakCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                val pickerContext = LocalContext.current
-                val isHindiPicker = remember(pickerContext) {
-                    runCatching { UserSession(pickerContext).isHindi() }.getOrDefault(false)
-                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (isHindiPicker) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi },

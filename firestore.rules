@@ -747,7 +747,7 @@ service cloud.firestore {
         && (!('authorAvatarId' in request.resource.data) || (request.resource.data.authorAvatarId is string && request.resource.data.authorAvatarId.size() <= 32))
         && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://.*'))))
         && !('topSadhakComment' in request.resource.data);
-      allow update: if isSignedIn()
+      allow update: if isActiveUser()
         && resource.data.userId == request.auth.uid
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'likeCount', 'commentCount', 'topSadhakComment'])
         && changedKeys().hasOnly(['dreamText', 'tags', 'authorName', 'authorCity', 'authorAvatarId', 'authorPhotoUrl', 'updatedAt'])

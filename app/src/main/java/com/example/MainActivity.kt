@@ -152,9 +152,10 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         // to avoid spawning a WebView renderer process on cold start.
 
         // Preserve persisted user language preference across app restarts without blocking on KeyStore
+        val consultationGateVm = androidx.lifecycle.ViewModelProvider(this)[com.example.viewmodel.ConsultationViewModel::class.java]
         var isResolvingStartupSession by mutableStateOf(true)
         var isAwaitingBiometric by mutableStateOf(false)
-        var isBiometricUnlocked by mutableStateOf(false)
+        var isBiometricUnlocked by mutableStateOf(consultationGateVm.isBiometricUnlocked)
         var biometricGateError by mutableStateOf<String?>(null)
         var currentUserNameState by mutableStateOf("Devotee")
         var currentUserIdState by mutableStateOf("")
@@ -163,6 +164,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
 
         val lockGate: (String?) -> Unit = { errorMessage ->
             biometricUnlockedForIntents = false
+            consultationGateVm.isBiometricUnlocked = false
             isBiometricUnlocked = false
             isAwaitingBiometric = false
             biometricGateError = errorMessage
@@ -170,6 +172,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
 
         val launchBiometricGate: () -> Unit = {
             biometricUnlockedForIntents = false
+            consultationGateVm.isBiometricUnlocked = false
             isBiometricUnlocked = false
             biometricGateError = null
             isAwaitingBiometric = true
@@ -190,12 +193,14 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                             is BiometricSecurityManager.AuthResult.Success,
                             is BiometricSecurityManager.AuthResult.AuthenticatedWithToken -> {
                                 biometricUnlockedForIntents = true
+                                consultationGateVm.isBiometricUnlocked = true
                                 isBiometricUnlocked = true
                                 biometricGateError = null
                                 isAwaitingBiometric = false
                             }
                             is BiometricSecurityManager.AuthResult.Failure -> {
                                 biometricUnlockedForIntents = false
+                                consultationGateVm.isBiometricUnlocked = false
                                 isBiometricUnlocked = false
                                 biometricGateError = result.message
                             }
@@ -296,11 +301,12 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 needsBiometricGate = false
             }
 
-            biometricUnlockedForIntents = !needsBiometricGate
-            isBiometricUnlocked = !needsBiometricGate
-            isAwaitingBiometric = needsBiometricGate
+            val effectiveGateNeeded = needsBiometricGate && !consultationGateVm.isBiometricUnlocked
+            biometricUnlockedForIntents = !effectiveGateNeeded
+            isBiometricUnlocked = !effectiveGateNeeded
+            isAwaitingBiometric = effectiveGateNeeded
             isResolvingStartupSession = false
-            if (needsBiometricGate) {
+            if (effectiveGateNeeded) {
                 launchBiometricGate()
             }
         }
@@ -693,9 +699,13 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                                     }
                                                     com.example.utils.WalletRepository.clearOnLogout()
                                                     RazorpayPaymentManager.clearOnLogout()
+                                                    com.example.utils.FavoriteSadhaksStore.clearOnLogout(this@MainActivity)
+                                                    consultationGateVm.clearOnLogout()
                                                     FirebaseAuth.getInstance().signOut()
                                                     userSession.clearSession()
                                                     CrashlyticsUtils.clearUserContext()
+                                                } else {
+                                                    consultationGateVm.clearOnLogout()
                                                 }
                                                 currentUserIdState = ""
                                                 currentUserNameState = "Seeker"

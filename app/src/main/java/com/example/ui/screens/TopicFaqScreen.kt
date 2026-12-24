@@ -58,7 +58,18 @@ fun TopicFaqScreen(
     }
     val coroutineScope = rememberCoroutineScope()
     val faq = remember(topicId) { TopicFaqContent.get(topicId) }
-    val topicTitle = faq?.titleHi ?: TopicFaqContent.titleHi(topicId)
+    val topicTitle = if (isHindi) {
+        faq?.titleHi ?: TopicFaqContent.titleHi(topicId)
+    } else {
+        when (topicId) {
+            "family" -> "Family & Relationships"
+            "wealth" -> "Wealth & Career"
+            "negativity" -> "Negativity & Peace"
+            "pitrdosh" -> "Ancestors & Pitr"
+            "health" -> "Health & Wellbeing"
+            else -> faq?.titleHi ?: TopicFaqContent.titleHi(topicId)
+        }
+    }
 
     var expandedKey by remember(topicId) { mutableStateOf<String?>("faq_0") }
     var publicQuestions by remember(topicId) { mutableStateOf<List<PublicFaqQuestion>>(emptyList()) }

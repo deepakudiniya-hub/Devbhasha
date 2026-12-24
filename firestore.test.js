@@ -136,11 +136,11 @@ test("chats & messages: allow participant access with valid expireAt", async () 
 });
 
 // 9. questions
-test("questions: allow participant read/create, deny unauthorized updates", async () => {
+test("questions: deny client create, allow participant read", async () => {
   const u1 = testEnv.authenticatedContext("user1").firestore();
   const u2 = testEnv.authenticatedContext("user2").firestore();
 
-  await assertSucceeds(
+  await assertFails(
     u1.collection("questions").doc("q1").set({
       userId: "user1",
       providerId: "sadhak1",
@@ -148,6 +148,14 @@ test("questions: allow participant read/create, deny unauthorized updates", asyn
       questionText: "Future?"
     })
   );
+  await testEnv.withSecurityRulesDisabled(async ctx => {
+    await ctx.firestore().doc("questions/q1").set({
+      userId: "user1",
+      providerId: "sadhak1",
+      status: "pending",
+      questionText: "Future?"
+    });
+  });
   await assertSucceeds(u1.collection("questions").doc("q1").get());
   await assertFails(u2.collection("questions").doc("q1").get());
 });
@@ -505,14 +513,14 @@ test("P0 allowlists: history/requests/tickets enforce keys, status, and owner me
   await assertFails(u1.collection("consultation_history").doc("bad").set({
     userId: "user1", providerId: "sadhak1", consultationId: "s1", amountPaise: 99999, settled: true
   }));
-  // consultation_requests enforces initial status & blocks sessionId on create
+  // consultation_requests is server-created only (allow create: if false)
   await assertFails(u1.collection("consultation_requests").doc("bad_cr").set({
     userId: "user1", providerId: "sadhak1", status: "answered"
   }));
   await assertFails(u1.collection("consultation_requests").doc("bad_cr2").set({
     userId: "user1", providerId: "sadhak1", status: "pending", sessionId: "forged"
   }));
-  await assertSucceeds(u1.collection("consultation_requests").doc("ok_cr").set({
+  await assertFails(u1.collection("consultation_requests").doc("ok_cr").set({
     requestId: "ok_cr", userId: "user1", providerId: "sadhak1", type: "chat", status: "REQUESTED"
   }));
   // support_tickets enforces allowlist + initial status + owner message read

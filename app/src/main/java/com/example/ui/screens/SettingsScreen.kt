@@ -302,8 +302,9 @@ fun SettingsScreen(
                             savedMantraIds = newSet
                             val displayTitle = context.localizedString(mantra.titleRes, isHindiSettings)
                             showSnack(
-                                context.getString(
+                                context.localizedString(
                                     if (shouldSave) R.string.settings_mantra_added else R.string.settings_mantra_removed,
+                                    isHindiSettings,
                                     displayTitle
                                 )
                             )
@@ -321,8 +322,9 @@ fun SettingsScreen(
                         onThemeToggle = { enabled ->
                             onThemeToggle(enabled)
                             showSnack(
-                                context.getString(
-                                    if (enabled) R.string.settings_theme_dark_enabled else R.string.settings_theme_light_enabled
+                                context.localizedString(
+                                    if (enabled) R.string.settings_theme_dark_enabled else R.string.settings_theme_light_enabled,
+                                    isHindiSettings
                                 )
                             )
                         },
@@ -350,8 +352,9 @@ fun SettingsScreen(
                                 }
                             }
                             showSnack(
-                                context.getString(
-                                    if (enabled) R.string.settings_notifications_enabled else R.string.settings_notifications_disabled
+                                context.localizedString(
+                                    if (enabled) R.string.settings_notifications_enabled else R.string.settings_notifications_disabled,
+                                    isHindiSettings
                                 )
                             )
                         },
