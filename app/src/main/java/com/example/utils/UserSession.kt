@@ -55,7 +55,8 @@ class UserSession(context: Context) {
             "birth_time",
             "birth_place",
             "gotra",
-            "fcm_token"
+            "fcm_token",
+            "biometric_enabled"
         )
     }
 

@@ -124,7 +124,7 @@ internal fun HomeSecondaryDestination(
             SettingsScreen(
                 userId = targetUserDocId,
                 userNameInitial = userDisplayName,
-                onBackClick = { onNavigateView("profile") },
+                onBackClick = { onNavigateView("today") },
                 onLogoutClick = onLogoutClick,
                 onOpenHelpSupport = onShowHelpSupport,
                 isDarkTheme = LocalDarkTheme.current,

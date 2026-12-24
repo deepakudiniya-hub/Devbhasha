@@ -159,9 +159,27 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
         bucket.deleteFiles({prefix:`verification/${uid}/`}),
         bucket.deleteFiles({prefix:`payout_slips/${uid}/`}),
       ]);
-      await db.recursiveDelete(provider);
+      const pendingPayoutSnap = await provider.collection('payout_requests').where('status', '==', 'pending').limit(1).get();
+      if (pendingPayoutSnap.empty) {
+        await db.recursiveDelete(provider);
+        await db.recursiveDelete(db.doc(`payout_destinations/${uid}`));
+      } else {
+        await provider.set({
+          deletionPending: true,
+          deleted: true,
+          isOnline: false,
+          isAvailable: false,
+          name: DELETED_LABEL,
+          displayName: DELETED_LABEL,
+          phone: F.delete(),
+          phoneNumber: F.delete(),
+          email: F.delete(),
+          photo: F.delete(),
+          photoUrl: F.delete(),
+          avatarUrl: F.delete(),
+        }, { merge: true });
+      }
       await db.recursiveDelete(db.doc(`sadhaks/${uid}`));
-      await db.recursiveDelete(db.doc(`payout_destinations/${uid}`));
     }
     // Delete chats & messages owned by seeker
     {

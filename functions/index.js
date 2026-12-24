@@ -1374,6 +1374,7 @@ exports.requestPayout = onCall(async (request) => {
     });
 
     tx.set(requestRef, {
+      providerId: uid,
       amountPaise,
       method: "BANK",
       destination: maskedDestination,
@@ -3574,7 +3575,7 @@ exports.submitSadhakKyc = onCall(async (request) => {
 
 exports.getKycSignedUrl = onCall(async (request) => {
   const callerUid = requireUid(request);
-  const isAdminCaller = request.auth.token.admin === true;
+  const isAdminCaller = isPrivilegedAdmin(request);
   const rawPath = typeof request.data?.filePath === 'string' ? request.data.filePath.trim().replace(/^\/+/, '') : '';
   const match = rawPath.match(/^(?:verification\/([A-Za-z0-9_-]{1,128})\/|sadhaks\/([A-Za-z0-9_-]{1,128})\/verification\/|providers\/([A-Za-z0-9_-]{1,128})\/private\/)[A-Za-z0-9_./-]+$/);
   if (!match || rawPath.includes('..') || rawPath.length > 512) {

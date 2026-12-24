@@ -20,6 +20,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -144,6 +145,7 @@ class CallForegroundService : Service() {
 
     override fun onDestroy() {
         stopHeartbeat()
+        serviceScope.cancel()
         activeSessionId = null
         stopForegroundCompat()
         super.onDestroy()

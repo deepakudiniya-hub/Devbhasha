@@ -44,4 +44,16 @@ object FavoriteSadhaksStore {
             .apply()
         return sadhakId in updated
     }
+
+    fun clearOnLogout(context: Context) {
+        synchronized(this) {
+            _favoriteIds.value = emptySet()
+            loaded = false
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_IDS)
+                .apply()
+        }
+    }
 }

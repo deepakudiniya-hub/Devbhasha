@@ -52,11 +52,11 @@ test('seeker deletion blocks nonzero walletBalance, recursively deletes subcolle
  assert.equal((await db.doc('public_dreams/pd1/likes/u2').get()).exists,false);
  assert.equal((await db.doc('support_tickets/st1').get()).exists,false);
  assert.equal((await db.doc('support_tickets/st1/messages/m1').get()).exists,false);
- assert.equal((await db.doc('reviews/rev1').get()).get('userName'),'Deleted account');
- assert.equal((await db.doc('reviews/rev1').get()).get('seekerName'),'Deleted account');
+ assert.equal((await db.doc('reviews/rev1').get()).get('userName'),'हटाया गया उपयोगकर्ता');
+ assert.equal((await db.doc('reviews/rev1').get()).get('seekerName'),'हटाया गया उपयोगकर्ता');
  assert.equal((await db.doc('reviews/rev1').get()).get('phone'),undefined);
- assert.equal((await db.doc('remedies/rem1').get()).get('devoteeName'),'Deleted account');
+ assert.equal((await db.doc('remedies/rem1').get()).get('devoteeName'),'हटाया गया उपयोगकर्ता');
  assert.equal((await db.doc('remedies/rem1').get()).get('email'),undefined);
- assert.equal((await db.doc('sessions/s1').get()).get('userName'),'Deleted account');
+ assert.equal((await db.doc('sessions/s1').get()).get('userName'),'हटाया गया उपयोगकर्ता');
  assert.equal((await db.doc('sessions/s1').get()).get('phone'),undefined);
 });

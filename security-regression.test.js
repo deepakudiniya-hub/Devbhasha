@@ -72,16 +72,16 @@ test('cross-user provider scraping, waitlist hijacking and consultation reassign
 
  test('public_dreams and comments allow guest and cross-user reads while writes stay authenticated and owner-bound',async()=>{
  const anon=env.unauthenticatedContext().firestore(),u1=auth('u1'),u2=auth('u2');
- await assertSucceeds(u1.doc('public_dreams/dr1').set({dreamId:'dr1',userId:'u1',authorName:'Aarav',dreamText:'Sacred temple water dream',createdAt:serverTimestamp(),likeCount:0,commentCount:0}));
- await assertFails(u1.doc('public_dreams/dr_bad_field').set({dreamId:'dr_bad_field',userId:'u1',authorName:'Aarav',dreamText:'Extra field',createdAt:serverTimestamp(),verifiedBySadhak:true}));
- await assertFails(u1.doc('public_dreams/dr_bad_time').set({dreamId:'dr_bad_time',userId:'u1',authorName:'Aarav',dreamText:'No server time',createdAt:new Date()}));
+ await assertSucceeds(u1.doc('public_dreams/dr1').set({dreamId:'dr1',userId:'u1',authorName:'Aarav',dreamText:'Sacred temple water dream',createdAt:serverTimestamp(),timestamp:serverTimestamp(),likeCount:0,commentCount:0}));
+ await assertFails(u1.doc('public_dreams/dr_bad_field').set({dreamId:'dr_bad_field',userId:'u1',authorName:'Aarav',dreamText:'Extra field',createdAt:serverTimestamp(),timestamp:serverTimestamp(),verifiedBySadhak:true}));
+ await assertFails(u1.doc('public_dreams/dr_bad_time').set({dreamId:'dr_bad_time',userId:'u1',authorName:'Aarav',dreamText:'No server time',createdAt:new Date(),timestamp:new Date()}));
  await assertSucceeds(u2.collection('public_dreams').get());
  await assertSucceeds(anon.collection('public_dreams').get());
  await assertSucceeds(anon.collection('public_dreams/dr1/comments').get());
- await assertFails(anon.doc('public_dreams/dr2').set({dreamId:'dr2',userId:'anon',dreamText:'Blocked',createdAt:serverTimestamp()}));
- await assertFails(u2.doc('public_dreams/dr3').set({dreamId:'dr3',userId:'u1',dreamText:'Spoofed owner',createdAt:serverTimestamp()}));
- await assertFails(anon.doc('public_dreams/dr1/comments/c1').set({userId:'anon',text:'Blocked'}));
- await assertSucceeds(u1.doc('public_dreams/dr1/comments/c_ok').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Peaceful',authorAvatarId:'avatar_03',authorPhotoUrl:'https://example.com/a.jpg'}));
+ await assertFails(anon.doc('public_dreams/dr2').set({dreamId:'dr2',userId:'anon',dreamText:'Blocked',createdAt:serverTimestamp(),timestamp:serverTimestamp()}));
+ await assertFails(u2.doc('public_dreams/dr3').set({dreamId:'dr3',userId:'u1',dreamText:'Spoofed owner',createdAt:serverTimestamp(),timestamp:serverTimestamp()}));
+ await assertFails(anon.doc('public_dreams/dr1/comments/c1').set({userId:'anon',text:'Blocked',timestamp:serverTimestamp()}));
+ await assertSucceeds(u1.doc('public_dreams/dr1/comments/c_ok').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Peaceful',authorAvatarId:'avatar_03',authorPhotoUrl:'https://example.com/a.jpg',timestamp:serverTimestamp()}));
  await assertFails(u1.doc('public_dreams/dr1/comments/c_long').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'x'.repeat(2001)}));
  await assertSucceeds(u1.doc('public_dreams/dr1/comments/c_ok').update({text:'Peaceful reply',authorAvatarId:'avatar_05',authorPhotoUrl:''}));
  await assertFails(u1.doc('public_dreams/dr1/comments/c_bad_url').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Bad',authorAvatarId:'',authorPhotoUrl:'http://example.com/a.jpg'}));
