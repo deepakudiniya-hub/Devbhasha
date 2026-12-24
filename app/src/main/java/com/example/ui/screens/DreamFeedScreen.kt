@@ -186,7 +186,7 @@ fun DreamFeedScreen(
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(bottom = if (showTopAppBar) 16.dp else 156.dp)
+                modifier = Modifier.padding(bottom = if (showTopAppBar) 16.dp else 172.dp)
             )
         },
         floatingActionButton = {
@@ -210,7 +210,7 @@ fun DreamFeedScreen(
                 elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
                 shape = CircleShape,
                 modifier = Modifier
-                    .padding(bottom = if (showTopAppBar) 0.dp else 104.dp)
+                    .padding(bottom = if (showTopAppBar) 0.dp else 120.dp)
                     .testTag("dreams_share_fab")
             )
         },

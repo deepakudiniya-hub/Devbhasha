@@ -396,7 +396,7 @@ fun DreamConsultationCard(
             .clickable(onClick = onCardClick)
             .testTag("dream_card_${dream.dreamId}")
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -426,6 +426,23 @@ fun DreamConsultationCard(
                         color = colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                val hasDrishti = dream.topSadhakComment != null
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (hasDrishti) colorScheme.secondaryContainer else colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        text = if (hasDrishti) {
+                            if (isHindi) "दृष्टि प्राप्त" else "Drishti Added"
+                        } else {
+                            if (isHindi) "दृष्टि प्रतीक्षित" else "Awaiting Drishti"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (hasDrishti) colorScheme.onSecondaryContainer else colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     )
                 }
 
