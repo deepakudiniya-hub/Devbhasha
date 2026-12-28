@@ -137,6 +137,7 @@ internal fun HomeMainTabContent(
                     val targetSadhak = saadhakList.firstOrNull {
                         it.id == remedy.providerId
                     } ?: saadhakList.firstOrNull { it.isOnline }
+                        ?: saadhakList.firstOrNull()
                     if (targetSadhak != null) {
                         val title = remedy.remedyTitle.ifBlank {
                             context.localizedString(R.string.remedy_default_title, isHindi)
@@ -145,6 +146,7 @@ internal fun HomeMainTabContent(
                         onStartConsultation(targetSadhak, "chat", prefill)
                     } else {
                         onNavigateView("sadhak")
+                        showToast(context.localizedString(R.string.topic_faq_no_verified_sadhaks, isHindi))
                     }
                 },
                 onShowMessage = showToast,

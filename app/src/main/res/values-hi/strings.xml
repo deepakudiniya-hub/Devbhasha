@@ -746,8 +746,7 @@
     <string name="recharge_got_it">ठीक है</string>
     <!-- Poochho Consult Sheet Strings -->
     <string name="poochho_title">पूछा</string>
-    <string name="poochho_badge">01 · पूछा</string>
-    <string name="poochho_subtitle">अपनी किसी भी समस्या का समाधान पाएं — साधक से चैट अथवा वॉइस कॉल द्वारा</string>
+    <string name="poochho_subtitle">चैट या वॉइस कॉल द्वारा कोई भी प्रश्न पूछें</string>
     <string name="poochho_close_cd">बंद करें</string>
     <string name="poochho_cat_career">करियर / व्यापार</string>
     <string name="poochho_cat_marriage">विवाह / संबंध</string>
@@ -766,6 +765,9 @@
     <string name="poochho_chat_rate">चैट · ₹%1$d/मि</string>
     <string name="poochho_call_label">कॉल</string>
     <string name="poochho_call_rate">कॉल · ₹%1$d/मि</string>
+    <string name="poochho_step_of">चरण %1$d / 2</string>
+    <string name="poochho_continue_to_sadhak">साधक चुनें</string>
+    <string name="poochho_edit_question">प्रश्न बदलें</string>
     <!-- Post Consultation Review Dialog Strings -->
     <string name="review_dialog_title">परामर्श की समीक्षा दें</string>
     <string name="review_dialog_subtitle">आपका अनुभव हमारे लिए मूल्यवान है</string>
@@ -1215,5 +1217,60 @@
     <string name="dream_reminder_picker_title">स्मरण समय चुनें</string>
     <string name="dream_reminder_picker_confirm">सहेजें</string>
     <string name="dream_reminder_picker_cancel">रद्द करें</string>
+    <!-- Dream Feed & Share Dream Polish Strings -->
+    <string name="dream_share_cta_empty">सपना साझा करें</string>
+    <string name="dream_read_more">और पढ़ें</string>
+    <string name="dream_show_less">कम दिखाएं</string>
+    <string name="dream_share_anonymous_label">गुमनाम रूप से पोस्ट करें</string>
+    <string name="dream_share_anonymous_hint">आपका नाम और शहर छिपा रहेगा</string>
+    <string name="dream_share_post_anonymous_cta">गुमनाम रूप से पोस्ट करें</string>
+    <string name="dream_share_subtitle_anonymous">सार्वजनिक गुमनाम पोस्ट · सत्यापित साधक उत्तर सामान्यतः 24 घंटे में।</string>
+    <string name="dream_share_min_hint">कम से कम 10 अक्षर और 2 शब्द लिखें</string>
+    <string name="dream_share_clear_cd">ड्राफ्ट साफ़ करें</string>
+    <string name="dream_share_char_count">%1$d/%2$d</string>
+    <string name="dream_share_starters_label">त्वरित शुरुआत</string>
+    <string name="dream_share_close_cd">सपना साझा करने की शीट बंद करें</string>
+    <string name="dream_starter_temple">मंदिर</string>
+    <string name="dream_starter_temple_text">मैंने सपने में मंदिर का दीप जलते देखा और मन शांत लगा।</string>
+    <string name="dream_starter_ancestors">पूर्वज</string>
+    <string name="dream_starter_ancestors_text">मैंने सपने में अपने पूर्वजों को शांत भाव से बात करते देखा।</string>
+    <string name="dream_starter_water">नदी</string>
+    <string name="dream_starter_water_text">मैंने भोर के पास सपने में एक स्वच्छ बहती नदी देखी।</string>
+    <string name="dream_starter_nature">सर्प / प्रकृति</string>
+    <string name="dream_starter_nature_text">मैंने सपने में एक सर्प या पावन जीव को शांत होकर रास्ता पार करते देखा।</string>
+    <string name="dream_replies_empty_cta">शांत और आदरपूर्ण विचार साझा करने वाले पहले व्यक्ति बनें।</string>
+    <string name="dream_state_liked">प्रणाम किया</string>
+    <string name="dream_state_not_liked">प्रणाम नहीं किया</string>
+    <string name="dream_state_saved">सहेजा गया</string>
+    <string name="dream_state_not_saved">सहेजा नहीं गया</string>
+    <!-- Dreams Tab Compact Dream Card Banner -->
+    <string name="dream_card_banner_eyebrow">स्वप्न कार्ड</string>
+    <string name="dream_card_banner_title">साधक दृष्टि कार्ड पाएं</string>
+    <string name="dream_card_banner_subtitle">सत्यापित मार्गदर्शन हेतु सपना साझा करें</string>
+    <string name="dream_card_banner_cta">बनाएं</string>
+    <string name="dream_card_banner_cd">स्वप्न कार्ड। साधक दृष्टि कार्ड पाएं। सत्यापित मार्गदर्शन हेतु सपना साझा करें। बनाएं।</string>
+    <!-- Swapna Shastra Offline Quick Search Strings -->
+    <string name="swapna_quick_search_eyebrow">स्वप्न शास्त्र</string>
+    <string name="swapna_offline_badge">ऑफ़लाइन</string>
+    <string name="swapna_search_placeholder">स्वप्न प्रतीक खोजें... जैसे जल, मंदिर, सर्प</string>
+    <string name="swapna_search_cd">स्वप्न शास्त्र प्रतीक खोजें</string>
+    <string name="swapna_clear_cd">प्रतीक खोज साफ़ करें</string>
+    <string name="swapna_matches_count">%1$d प्रतीक मिले</string>
+    <string name="swapna_matches_count_single">1 प्रतीक मिला</string>
+    <string name="swapna_clear_results">साफ़ करें</string>
+    <string name="swapna_no_match_title">यह प्रतीक ऑफ़लाइन सूची में नहीं मिला</string>
+    <string name="swapna_no_match_subtitle">नदी, मंदिर, गाय जैसे सरल शब्द खोजें या सीधे सत्यापित साधक से पूछें।</string>
+    <string name="swapna_sheet_traditional_label">पारंपरिक स्वप्न शास्त्र दृष्टिकोण</string>
+    <string name="swapna_sheet_reflection_label">शांत व्यक्तिगत चिंतन</string>
+    <string name="swapna_sheet_disclaimer">यह केवल आध्यात्मिक मार्गदर्शन है, चिकित्सकीय या कानूनी सलाह नहीं।</string>
+    <string name="swapna_sheet_ask_sadhak_cta">व्यक्तिगत अर्थ हेतु सत्यापित साधक से पूछें</string>
+    <string name="swapna_sheet_ask_prefill">नमस्ते, मैंने सपने में %1$s देखा। इसका व्यक्तिगत अर्थ क्या हो सकता है?</string>
+    <string name="swapna_sheet_close_cd">प्रतीक अर्थ शीट बंद करें</string>
+    <string name="swapna_cat_nature">प्रकृति</string>
+    <string name="swapna_cat_sacred">पावन</string>
+    <string name="swapna_cat_animals">जीव</string>
+    <string name="swapna_cat_experience">अनुभव</string>
+    <string name="swapna_cat_ancestors">पूर्वज</string>
+    <string name="swapna_cat_daily_life">दैनिक जीवन</string>
 </resources>
 

@@ -746,8 +746,7 @@
     <string name="recharge_got_it">Got it</string>
     <!-- Poochho Consult Sheet Strings -->
     <string name="poochho_title">Poocha</string>
-    <string name="poochho_badge">01 · Poocha</string>
-    <string name="poochho_subtitle">Get guidance on any question — via chat or voice call with a Sadhak</string>
+    <string name="poochho_subtitle">Ask any question via chat or voice call</string>
     <string name="poochho_close_cd">Close</string>
     <string name="poochho_cat_career">Career / Business</string>
     <string name="poochho_cat_marriage">Marriage / Relations</string>
@@ -766,6 +765,9 @@
     <string name="poochho_chat_rate">Chat · ₹%1$d/min</string>
     <string name="poochho_call_label">Call</string>
     <string name="poochho_call_rate">Call · ₹%1$d/min</string>
+    <string name="poochho_step_of">Step %1$d of 2</string>
+    <string name="poochho_continue_to_sadhak">Continue to Sadhak</string>
+    <string name="poochho_edit_question">Edit question</string>
     <!-- Post Consultation Review Dialog Strings -->
     <string name="review_dialog_title">Rate Consultation</string>
     <string name="review_dialog_subtitle">Your feedback helps the spiritual community</string>
@@ -1215,4 +1217,59 @@
     <string name="dream_reminder_picker_title">Select Reminder Time</string>
     <string name="dream_reminder_picker_confirm">Save</string>
     <string name="dream_reminder_picker_cancel">Cancel</string>
+    <!-- Dream Feed & Share Dream Polish Strings -->
+    <string name="dream_share_cta_empty">Share a Dream</string>
+    <string name="dream_read_more">Read more</string>
+    <string name="dream_show_less">Show less</string>
+    <string name="dream_share_anonymous_label">Post anonymously</string>
+    <string name="dream_share_anonymous_hint">Your name and city stay hidden</string>
+    <string name="dream_share_post_anonymous_cta">Post Anonymously</string>
+    <string name="dream_share_subtitle_anonymous">Public anonymous post · Verified Sadhak reply usually within 24 hours.</string>
+    <string name="dream_share_min_hint">Add at least 10 characters &amp; 2 words</string>
+    <string name="dream_share_clear_cd">Clear draft</string>
+    <string name="dream_share_char_count">%1$d/%2$d</string>
+    <string name="dream_share_starters_label">Quick prompts</string>
+    <string name="dream_share_close_cd">Close share dream sheet</string>
+    <string name="dream_starter_temple">Temple</string>
+    <string name="dream_starter_temple_text">I saw a temple lamp glowing in my dream and felt calm.</string>
+    <string name="dream_starter_ancestors">Ancestors</string>
+    <string name="dream_starter_ancestors_text">I saw my ancestors speaking gently to me in a dream.</string>
+    <string name="dream_starter_water">River</string>
+    <string name="dream_starter_water_text">I saw a clear flowing river in my dream near dawn.</string>
+    <string name="dream_starter_nature">Snake / Nature</string>
+    <string name="dream_starter_nature_text">I saw a snake or sacred animal peacefully crossing my path.</string>
+    <string name="dream_replies_empty_cta">Be the first to offer a calm, respectful reflection.</string>
+    <string name="dream_state_liked">Acknowledged</string>
+    <string name="dream_state_not_liked">Not acknowledged</string>
+    <string name="dream_state_saved">Saved</string>
+    <string name="dream_state_not_saved">Not saved</string>
+    <!-- Dreams Tab Compact Dream Card Banner -->
+    <string name="dream_card_banner_eyebrow">DREAM CARD</string>
+    <string name="dream_card_banner_title">Get a Sadhak Drishti card</string>
+    <string name="dream_card_banner_subtitle">Share your dream for verified insight</string>
+    <string name="dream_card_banner_cta">Create</string>
+    <string name="dream_card_banner_cd">Dream Card. Get a Sadhak Drishti card. Share your dream for verified insight. Create.</string>
+    <!-- Swapna Shastra Offline Quick Search Strings -->
+    <string name="swapna_quick_search_eyebrow">SWAPNA SHASTRA</string>
+    <string name="swapna_offline_badge">OFFLINE</string>
+    <string name="swapna_search_placeholder">Search dream symbol... e.g. water, mandir, snake</string>
+    <string name="swapna_search_cd">Search Swapna Shastra dream symbols</string>
+    <string name="swapna_clear_cd">Clear symbol search</string>
+    <string name="swapna_matches_count">%1$d symbol matches</string>
+    <string name="swapna_matches_count_single">1 symbol match</string>
+    <string name="swapna_clear_results">Clear</string>
+    <string name="swapna_no_match_title">No symbol found offline</string>
+    <string name="swapna_no_match_subtitle">Try a simpler word like river, temple, cow, or ask a Verified Sadhak directly.</string>
+    <string name="swapna_sheet_traditional_label">Traditional Swapna Shastra Perspective</string>
+    <string name="swapna_sheet_reflection_label">Calm Personal Reflection</string>
+    <string name="swapna_sheet_disclaimer">Spiritual guidance only, not medical or legal advice.</string>
+    <string name="swapna_sheet_ask_sadhak_cta">Ask a Verified Sadhak for Personal Meaning</string>
+    <string name="swapna_sheet_ask_prefill">Namaste, I saw %1$s in my dream. What personal meaning might this hold?</string>
+    <string name="swapna_sheet_close_cd">Close symbol meaning sheet</string>
+    <string name="swapna_cat_nature">Nature</string>
+    <string name="swapna_cat_sacred">Sacred</string>
+    <string name="swapna_cat_animals">Animals</string>
+    <string name="swapna_cat_experience">Experience</string>
+    <string name="swapna_cat_ancestors">Ancestors</string>
+    <string name="swapna_cat_daily_life">Daily Life</string>
 </resources>

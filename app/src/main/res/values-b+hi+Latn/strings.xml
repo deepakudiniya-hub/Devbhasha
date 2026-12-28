@@ -746,8 +746,7 @@
     <string name="recharge_got_it">Samajh gaya</string>
     <!-- Poochho Consult Sheet Strings -->
     <string name="poochho_title">Poocha</string>
-    <string name="poochho_badge">01 · Poocha</string>
-    <string name="poochho_subtitle">Kisi bhi sawaal par guidance paayein — Sadhak se chat ya voice call par</string>
+    <string name="poochho_subtitle">Chat ya voice call par koi bhi sawaal poochein</string>
     <string name="poochho_close_cd">Band karein</string>
     <string name="poochho_cat_career">Career / Business</string>
     <string name="poochho_cat_marriage">Shaadi / Rishte</string>
@@ -766,6 +765,9 @@
     <string name="poochho_chat_rate">Chat · ₹%1$d/min</string>
     <string name="poochho_call_label">Call</string>
     <string name="poochho_call_rate">Call · ₹%1$d/min</string>
+    <string name="poochho_step_of">Step %1$d / 2</string>
+    <string name="poochho_continue_to_sadhak">Sadhak chunein</string>
+    <string name="poochho_edit_question">Sawaal badlein</string>
     <!-- Post Consultation Review Dialog Strings -->
     <string name="review_dialog_title">Consultation ko Rate Karein</string>
     <string name="review_dialog_subtitle">Aapka feedback community ki madad karta hai</string>
@@ -1215,4 +1217,59 @@
     <string name="dream_reminder_picker_title">Reminder Time Chunein</string>
     <string name="dream_reminder_picker_confirm">Save karein</string>
     <string name="dream_reminder_picker_cancel">Cancel</string>
+    <!-- Dream Feed & Share Dream Polish Strings -->
+    <string name="dream_share_cta_empty">Sapna Share Karein</string>
+    <string name="dream_read_more">Aur padhein</string>
+    <string name="dream_show_less">Kam dikhayein</string>
+    <string name="dream_share_anonymous_label">Anonymous post karein</string>
+    <string name="dream_share_anonymous_hint">Aapka naam aur shehar chhupa rahega</string>
+    <string name="dream_share_post_anonymous_cta">Anonymous Post Karein</string>
+    <string name="dream_share_subtitle_anonymous">Public anonymous post · Verified Sadhak jawab aam taur par 24 ghante mein.</string>
+    <string name="dream_share_min_hint">Kam se kam 10 akshar aur 2 shabd likhein</string>
+    <string name="dream_share_clear_cd">Draft saaf karein</string>
+    <string name="dream_share_char_count">%1$d/%2$d</string>
+    <string name="dream_share_starters_label">Quick prompts</string>
+    <string name="dream_share_close_cd">Sapna share karne ki sheet band karein</string>
+    <string name="dream_starter_temple">Mandir</string>
+    <string name="dream_starter_temple_text">Maine sapne mein mandir ka diya jalte dekha aur mann shant laga.</string>
+    <string name="dream_starter_ancestors">Purvaj</string>
+    <string name="dream_starter_ancestors_text">Maine sapne mein apne purvajon ko shant bhav se baat karte dekha.</string>
+    <string name="dream_starter_water">Nadi</string>
+    <string name="dream_starter_water_text">Maine bhor ke paas sapne mein ek saaf behti nadi dekhi.</string>
+    <string name="dream_starter_nature">Sarp / Prakriti</string>
+    <string name="dream_starter_nature_text">Maine sapne mein ek sarp ya pawan jeev ko shant hokar rasta paar karte dekha.</string>
+    <string name="dream_replies_empty_cta">Shant aur aadar bhara vichar share karne wale pehle vyakti banein.</string>
+    <string name="dream_state_liked">Pranam kiya</string>
+    <string name="dream_state_not_liked">Pranam nahi kiya</string>
+    <string name="dream_state_saved">Save kiya gaya</string>
+    <string name="dream_state_not_saved">Save nahi kiya gaya</string>
+    <!-- Dreams Tab Compact Dream Card Banner -->
+    <string name="dream_card_banner_eyebrow">DREAM CARD</string>
+    <string name="dream_card_banner_title">Sadhak Drishti card payein</string>
+    <string name="dream_card_banner_subtitle">Verified insight ke liye sapna share karein</string>
+    <string name="dream_card_banner_cta">Banayein</string>
+    <string name="dream_card_banner_cd">Dream Card. Sadhak Drishti card payein. Verified insight ke liye sapna share karein. Banayein.</string>
+    <!-- Swapna Shastra Offline Quick Search Strings -->
+    <string name="swapna_quick_search_eyebrow">SWAPNA SHASTRA</string>
+    <string name="swapna_offline_badge">OFFLINE</string>
+    <string name="swapna_search_placeholder">Sapne ka prateek khojein... jaise paani, mandir, saanp</string>
+    <string name="swapna_search_cd">Swapna Shastra prateek khojein</string>
+    <string name="swapna_clear_cd">Prateek khoj saaf karein</string>
+    <string name="swapna_matches_count">%1$d prateek mile</string>
+    <string name="swapna_matches_count_single">1 prateek mila</string>
+    <string name="swapna_clear_results">Saaf karein</string>
+    <string name="swapna_no_match_title">Yeh prateek offline list mein nahi mila</string>
+    <string name="swapna_no_match_subtitle">Nadi, mandir, gaay jaise saral shabd khojein ya seedhe Verified Sadhak se poochein.</string>
+    <string name="swapna_sheet_traditional_label">Paramparik Swapna Shastra Nazariya</string>
+    <string name="swapna_sheet_reflection_label">Shant Vyaktigat Chintan</string>
+    <string name="swapna_sheet_disclaimer">Yeh kewal aadhyatmik margdarshan hai, medical ya legal salah nahi.</string>
+    <string name="swapna_sheet_ask_sadhak_cta">Vyaktigat arth ke liye Verified Sadhak se poochein</string>
+    <string name="swapna_sheet_ask_prefill">Namaste, maine sapne mein %1$s dekha. Iska vyaktigat arth kya ho sakta hai?</string>
+    <string name="swapna_sheet_close_cd">Prateek arth sheet band karein</string>
+    <string name="swapna_cat_nature">Prakriti</string>
+    <string name="swapna_cat_sacred">Pawan</string>
+    <string name="swapna_cat_animals">Jeev</string>
+    <string name="swapna_cat_experience">Anubhav</string>
+    <string name="swapna_cat_ancestors">Purvaj</string>
+    <string name="swapna_cat_daily_life">Dainik Jeevan</string>
 </resources>

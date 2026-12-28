@@ -1,12 +1,16 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,6 +44,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,8 +109,11 @@ internal fun shareSadhakRemedy(context: Context, remedy: SadhakRemedyItem, isHi:
         putExtra(Intent.EXTRA_TEXT, shareText)
     }
     val chooserTitle = context.localizedString(R.string.remedy_share_chooser_title, isHi)
+    val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
+        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
     runCatching {
-        context.startActivity(Intent.createChooser(sendIntent, chooserTitle))
+        context.startActivity(chooser)
     }
 }
 
@@ -135,13 +146,13 @@ internal fun RemedyStateCard(
         shadowElevation = if (isDark) 0.dp else 2.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .testTag(testTag)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = verticalPadding.dp),
+                .padding(horizontal = 20.dp, vertical = verticalPadding.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -150,6 +161,7 @@ internal fun RemedyStateCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SadhakRemedyCard(
     remedy: SadhakRemedyItem,
@@ -187,22 +199,29 @@ internal fun SadhakRemedyCard(
     }
     val isExpandable = remedy.instruction.length > 110
 
+    val pillBorderColor = if (isActive) pillFg.copy(alpha = 0.4f) else colorScheme.outline.copy(alpha = 0.55f)
     Surface(
-        onClick = { expanded = !expanded },
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, colorScheme.outline),
-        shadowElevation = if (isDark) 0.dp else 2.dp,
+        shadowElevation = if (isDark) 0.dp else 1.5.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
             .testTag("remedy_card_${remedy.id}")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .then(
+                    if (isExpandable) {
+                        Modifier.clickable { expanded = !expanded }
+                    } else {
+                        Modifier
+                    }
+                )
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -219,7 +238,11 @@ internal fun SadhakRemedyCard(
                         .weight(1f)
                         .padding(end = 8.dp)
                 )
-                Surface(shape = CircleShape, color = pillBg) {
+                Surface(
+                    shape = CircleShape,
+                    color = pillBg,
+                    border = BorderStroke(1.dp, pillBorderColor)
+                ) {
                     Text(
                         text = context.localizedString(
                             if (isActive) R.string.remedy_status_active else R.string.remedy_status_completed,
@@ -227,43 +250,62 @@ internal fun SadhakRemedyCard(
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = pillFg,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (remedy.category.isNotBlank()) {
-                    Surface(shape = CircleShape, color = colorScheme.primaryContainer) {
+            if (remedy.category.isNotBlank() || remedy.duration.isNotBlank() || dateStr.isNotBlank()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (remedy.category.isNotBlank()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.28f)),
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        ) {
+                            Text(
+                                text = remedy.category,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    if (remedy.duration.isNotBlank()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.secondaryContainer,
+                            border = BorderStroke(1.dp, colorScheme.outline.copy(alpha = 0.4f)),
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        ) {
+                            Text(
+                                text = remedy.duration,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    if (dateStr.isNotBlank()) {
                         Text(
-                            text = remedy.category,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            text = context.localizedString(R.string.remedy_updated_label, isHi, dateStr),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
                     }
-                }
-                if (remedy.duration.isNotBlank()) {
-                    Surface(shape = CircleShape, color = colorScheme.secondaryContainer) {
-                        Text(
-                            text = remedy.duration,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-                if (dateStr.isNotBlank()) {
-                    Text(
-                        text = context.localizedString(R.string.remedy_updated_label, isHi, dateStr),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
 
@@ -290,6 +332,10 @@ internal fun SadhakRemedyCard(
             if (isActive && onToggleCheckIn != null) {
                 val sageFg = if (isDark) SageGreenDark else SageGreenLight
                 val sageBg = if (isDark) SageGreenContainerDark else SageGreenContainerLight
+                val checkInLabel = context.localizedString(
+                    if (isDoneToday) R.string.remedy_checkin_done_today else R.string.remedy_checkin_mark_done,
+                    isHi
+                )
                 Surface(
                     onClick = {
                         HapticFeedbackHelper.playLightTap(haptic)
@@ -299,11 +345,15 @@ internal fun SadhakRemedyCard(
                     color = if (isDoneToday) sageBg else colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.7f),
                     border = BorderStroke(
                         1.dp,
-                        if (isDoneToday) sageFg.copy(alpha = 0.45f) else colorScheme.outline
+                        if (isDoneToday) sageFg.copy(alpha = 0.5f) else colorScheme.outline
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
+                        .semantics {
+                            role = Role.Checkbox
+                            stateDescription = checkInLabel
+                        }
                         .testTag("remedy_checkin_${remedy.id}")
                 ) {
                     Row(
@@ -349,60 +399,71 @@ internal fun SadhakRemedyCard(
                 }
             }
 
-            HorizontalDivider(thickness = 1.dp, color = colorScheme.outline)
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = colorScheme.outline.copy(alpha = if (isDark) 0.55f else 0.7f)
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
-                    onClick = onCopyClick,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("remedy_copy_${remedy.id}")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = context.localizedString(R.string.remedy_copy_cta, isHi),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-                TextButton(
-                    onClick = onShareClick,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("remedy_share_${remedy.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Share,
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = context.localizedString(R.string.remedy_card_share_cta, isHi),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
+                    TextButton(
+                        onClick = onCopyClick,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("remedy_copy_${remedy.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = context.localizedString(R.string.remedy_copy_cta, isHi),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TextButton(
+                        onClick = onShareClick,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("remedy_share_${remedy.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = context.localizedString(R.string.remedy_card_share_cta, isHi),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 if (onFollowUpClick != null) {
-                    Spacer(modifier = Modifier.weight(1f))
                     TextButton(
                         onClick = onFollowUpClick,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("remedy_follow_up_${remedy.id}")
@@ -413,12 +474,14 @@ internal fun SadhakRemedyCard(
                             tint = colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = context.localizedString(R.string.remedy_follow_up_cta, isHi),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = colorScheme.primary,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

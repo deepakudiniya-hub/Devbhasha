@@ -116,11 +116,12 @@ fun DevShimmerBox(
 @Composable
 fun DevDreamCardSkeleton(modifier: Modifier = Modifier) {
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = LocalDarkTheme.current
     Surface(
         shape = RoundedCornerShape(DevRadius.cardLarge),
-        color = colorScheme.surface,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
-        shadowElevation = 1.dp,
+        color = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surface,
+        border = BorderStroke(1.dp, colorScheme.outline),
+        shadowElevation = if (isDark) 0.dp else 1.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(DevSpacing.comfortable)) {
@@ -307,17 +308,17 @@ fun DevRemedyCardSkeleton(modifier: Modifier = Modifier) {
     val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, colorScheme.outline),
-        shadowElevation = if (isDark) 0.dp else 2.dp,
+        shadowElevation = if (isDark) 0.dp else 1.5.dp,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
