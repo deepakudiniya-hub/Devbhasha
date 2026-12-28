@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FilterListOff
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -36,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +51,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -93,8 +100,20 @@ fun BentoEditorialRemedyScreen(
 
     var localRetryKey by remember { mutableIntStateOf(0) }
     var checkInRevision by remember { mutableIntStateOf(0) }
-    val currentUid = remember {
-        runCatching { FirebaseAuth.getInstance().currentUser?.takeIf { !it.isAnonymous }?.uid }.getOrNull()
+    var currentUid by remember {
+        mutableStateOf(
+            runCatching { FirebaseAuth.getInstance().currentUser?.takeIf { !it.isAnonymous }?.uid }.getOrNull()
+        )
+    }
+    DisposableEffect(Unit) {
+        val auth = runCatching { FirebaseAuth.getInstance() }.getOrNull()
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            currentUid = firebaseAuth.currentUser?.takeIf { !it.isAnonymous }?.uid
+        }
+        auth?.addAuthStateListener(listener)
+        onDispose {
+            auth?.removeAuthStateListener(listener)
+        }
     }
     val checkInUserKey = currentUid ?: "guest"
     val effectiveState = remedyState ?: rememberLiveSadhakRemedies(
@@ -110,6 +129,9 @@ fun BentoEditorialRemedyScreen(
         effectiveState.items.filter { it.status.trim().equals("Active", ignoreCase = true) }
     }
     val activeCount = activeRemedies.size
+    val completedCount = remember(effectiveState.items) {
+        countCompletedRemedies(effectiveState.items)
+    }
     val doneTodayCount = remember(activeRemedies, checkInUserKey, checkInRevision) {
         activeRemedies.count { RemedyCheckInStore.isDoneToday(context, checkInUserKey, it.id) }
     }
@@ -141,15 +163,15 @@ fun BentoEditorialRemedyScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 148.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(top = 4.dp, bottom = 140.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "remedy_summary_strip") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -167,7 +189,7 @@ fun BentoEditorialRemedyScreen(
                         Surface(
                             shape = CircleShape,
                             color = if (isDark) SageGreenContainerDark else SageGreenContainerLight,
-                            border = BorderStroke(1.dp, onlineColor.copy(alpha = 0.32f)),
+                            border = BorderStroke(1.dp, onlineColor.copy(alpha = 0.45f)),
                             modifier = Modifier.testTag("remedy_active_count_pill")
                         ) {
                             Text(
@@ -243,6 +265,16 @@ fun BentoEditorialRemedyScreen(
                                         }
                                     )
                                 }
+                                val progressLabel = if (allDoneToday) {
+                                    context.localizedString(R.string.remedy_today_all_done, isHi)
+                                } else {
+                                    context.localizedString(
+                                        R.string.remedy_today_progress_label,
+                                        isHi,
+                                        doneTodayCount,
+                                        activeCount
+                                    )
+                                }
                                 LinearProgressIndicator(
                                     progress = { progress },
                                     color = if (allDoneToday) {
@@ -256,6 +288,9 @@ fun BentoEditorialRemedyScreen(
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(CircleShape)
+                                        .semantics {
+                                            contentDescription = "$progressLabel, ${(progress * 100).toInt()}%"
+                                        }
                                 )
                             }
                         }
@@ -264,18 +299,20 @@ fun BentoEditorialRemedyScreen(
             }
 
             item(key = "remedy_filters") {
+                val totalCount = effectiveState.items.size
                 val filters = listOf(
-                    "all" to context.localizedString(R.string.remedy_cat_all, isHi),
-                    "active" to context.localizedString(R.string.remedy_filter_active, isHi),
-                    "completed" to context.localizedString(R.string.remedy_filter_completed, isHi)
+                    Triple("all", context.localizedString(R.string.remedy_cat_all, isHi), totalCount),
+                    Triple("active", context.localizedString(R.string.remedy_filter_active, isHi), activeCount),
+                    Triple("completed", context.localizedString(R.string.remedy_filter_completed, isHi), completedCount)
                 )
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(vertical = 2.dp)
                 ) {
-                    items(filters, key = { it.first }) { (key, label) ->
+                    items(filters, key = { it.first }) { (key, label, count) ->
                         val isSelected = selectedFilter == key
+                        val displayLabel = if (totalCount > 0) "$label ($count)" else label
                         Surface(
                             onClick = {
                                 HapticFeedbackHelper.playLightTap(haptic)
@@ -289,20 +326,24 @@ fun BentoEditorialRemedyScreen(
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .heightIn(min = 40.dp)
+                                .semantics {
+                                    selected = isSelected
+                                    role = Role.Tab
+                                }
                                 .testTag("remedy_filter_$key")
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                             ) {
                                 Text(
-                                    text = label,
+                                    text = displayLabel,
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     ),
                                     color = if (isSelected) colorScheme.onPrimary else colorScheme.onSurface,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -312,11 +353,20 @@ fun BentoEditorialRemedyScreen(
 
             when {
                 effectiveState.isLoading && effectiveState.items.isEmpty() -> {
+                    val loadingDesc = context.localizedString(R.string.remedy_loading_text, isHi)
                     items(3, key = { "remedy_skeleton_$it" }) { idx ->
                         DevRemedyCardSkeleton(
-                            modifier = Modifier.testTag(
-                                if (idx == 0) "remedy_loading_state" else "remedy_loading_skeleton_$idx"
-                            )
+                            modifier = Modifier
+                                .then(
+                                    if (idx == 0) {
+                                        Modifier.semantics { contentDescription = loadingDesc }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .testTag(
+                                    if (idx == 0) "remedy_loading_state" else "remedy_loading_skeleton_$idx"
+                                )
                         )
                     }
                 }
@@ -347,7 +397,10 @@ fun BentoEditorialRemedyScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             OutlinedButton(
-                                onClick = handleRetry,
+                                onClick = {
+                                    HapticFeedbackHelper.playLightTap(haptic)
+                                    handleRetry()
+                                },
                                 shape = RoundedCornerShape(15.dp),
                                 border = BorderStroke(1.dp, colorScheme.primary),
                                 modifier = Modifier
@@ -437,7 +490,21 @@ fun BentoEditorialRemedyScreen(
 
                 filteredRemedies.isEmpty() -> {
                     item(key = "remedy_empty_filtered_state") {
-                        RemedyStateCard(testTag = "remedy_empty_filtered_state", verticalPadding = 28) {
+                        RemedyStateCard(testTag = "remedy_empty_filtered_state", verticalPadding = 24) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(colorScheme.surfaceVariant)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.FilterListOff,
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
                             Text(
                                 text = context.localizedString(R.string.remedy_empty_filtered_title, isHi),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -452,7 +519,10 @@ fun BentoEditorialRemedyScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             OutlinedButton(
-                                onClick = { selectedFilter = "all" },
+                                onClick = {
+                                    HapticFeedbackHelper.playLightTap(haptic)
+                                    selectedFilter = "all"
+                                },
                                 shape = RoundedCornerShape(15.dp),
                                 border = BorderStroke(1.dp, colorScheme.outline),
                                 modifier = Modifier
@@ -506,7 +576,7 @@ fun BentoEditorialRemedyScreen(
                     shadowElevation = if (isDark) 0.dp else 1.5.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                         .testTag("remedy_disclaimer_footer")
                 ) {
                     Text(
@@ -516,7 +586,7 @@ fun BentoEditorialRemedyScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                     )
                 }
             }

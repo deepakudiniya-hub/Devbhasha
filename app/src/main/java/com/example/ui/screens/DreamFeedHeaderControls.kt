@@ -39,6 +39,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -55,7 +59,9 @@ internal fun DreamFeedSearchBar(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
+    val fieldBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -90,12 +96,12 @@ internal fun DreamFeedSearchBar(
                 }
             }
         },
-        shape = MaterialTheme.shapes.medium,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = colorScheme.surfaceContainerLow,
-            unfocusedContainerColor = colorScheme.surfaceContainerLow,
+            focusedContainerColor = fieldBg,
+            unfocusedContainerColor = fieldBg,
             focusedBorderColor = colorScheme.primary,
-            unfocusedBorderColor = colorScheme.outlineVariant,
+            unfocusedBorderColor = colorScheme.outline,
             focusedTextColor = colorScheme.onSurface,
             unfocusedTextColor = colorScheme.onSurface
         ),
@@ -150,12 +156,16 @@ internal fun DreamFeedTopicFiltersRow(
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(CircleShape)
                         .clickable { onSelectFilter(filter) }
+                        .semantics {
+                            role = Role.Tab
+                            selected = isSelected
+                        }
                         .testTag("dream_filter_chip_${filter.name.lowercase(Locale.ROOT)}")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                     ) {
                         if (isSavedChip) {
                             Icon(
@@ -171,7 +181,8 @@ internal fun DreamFeedTopicFiltersRow(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = if (isSelected) colorScheme.onPrimary else colorScheme.onSurface,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }

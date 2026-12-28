@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,17 +52,27 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.models.DreamCommentItem
 import com.example.ui.models.PublicDreamItem
 import com.example.ui.theme.LocalDarkTheme
 import com.example.ui.theme.online
+import com.example.utils.HapticFeedbackHelper
 import com.example.utils.localizedString
 import java.util.Locale
+
+private const val MAX_DREAM_COMMENT_CHARS = 1000
 
 internal enum class DreamTopicFilter(val labelRes: Int) {
     ALL(R.string.dream_filter_all),
@@ -142,10 +154,13 @@ fun DreamCommentsSheetContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val isDark = LocalDarkTheme.current
     var newCommentText by remember { mutableStateOf("") }
     var selectedRole by remember(isVerifiedSadhak) { mutableStateOf("user") }
     val focusManager = LocalFocusManager.current
     val colorScheme = MaterialTheme.colorScheme
+    val fieldBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
 
     val seekerName = if (dream.isAnonymous) {
         context.localizedString(R.string.dream_anonymous_author, isHindi)
@@ -160,20 +175,21 @@ fun DreamCommentsSheetContent(
             .fillMaxWidth()
             .imePadding()
             .navigationBarsPadding()
-            .padding(bottom = 14.dp)
+            .padding(bottom = 12.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp),
+                .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = context.localizedString(R.string.dream_owner_title, isHindi, seekerName),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colorScheme.onSurface
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() }
                 )
                 Text(
                     text = formatDreamRelativeTime(context, dream.timestamp, isHindi = isHindi),
@@ -182,8 +198,13 @@ fun DreamCommentsSheetContent(
                 )
             }
             IconButton(
-                onClick = onClose,
-                modifier = Modifier.testTag("close_comments_sheet_button")
+                onClick = {
+                    HapticFeedbackHelper.playLightTap(haptic)
+                    onClose()
+                },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("close_comments_sheet_button")
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
@@ -193,14 +214,14 @@ fun DreamCommentsSheetContent(
             }
         }
 
-        HorizontalDivider(color = colorScheme.outlineVariant)
+        HorizontalDivider(thickness = 1.dp, color = colorScheme.outline)
 
         LazyColumn(
             modifier = Modifier
                 .weight(1f, fill = false)
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 16.dp),
             contentPadding = PaddingValues(vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item(key = "detail_full_dream") {
                 Text(
@@ -242,11 +263,47 @@ fun DreamCommentsSheetContent(
                 }
             } else if (comments.isEmpty()) {
                 item(key = "detail_no_comments") {
-                    Text(
-                        text = context.localizedString(R.string.dream_no_replies, isHindi),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colorScheme.onSurfaceVariant
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = fieldBg,
+                        border = BorderStroke(1.dp, colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.75f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Forum,
+                                    contentDescription = null,
+                                    tint = colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Text(
+                                text = context.localizedString(R.string.dream_no_replies, isHindi),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = context.localizedString(R.string.dream_replies_empty_cta, isHindi),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
                 }
             } else {
                 items(items = comments, key = { it.commentId }) { comment ->
@@ -262,13 +319,13 @@ fun DreamCommentsSheetContent(
             }
         }
 
-        HorizontalDivider(color = colorScheme.outlineVariant)
+        HorizontalDivider(thickness = 1.dp, color = colorScheme.outline)
 
         if (isVerifiedSadhak) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -286,19 +343,28 @@ fun DreamCommentsSheetContent(
                     val activeBorder = if (role == "sadhak") colorScheme.online else colorScheme.primary
                     val activeText = if (role == "sadhak") colorScheme.onSecondaryContainer else colorScheme.onPrimaryContainer
                     Surface(
-                        shape = MaterialTheme.shapes.small,
+                        shape = RoundedCornerShape(10.dp),
                         color = if (active) activeBg else Color.Transparent,
-                        border = BorderStroke(1.dp, if (active) activeBorder else colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, if (active) activeBorder else colorScheme.outline),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(MaterialTheme.shapes.small)
-                            .clickable { selectedRole = role }
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                HapticFeedbackHelper.playLightTap(haptic)
+                                selectedRole = role
+                            }
+                            .semantics {
+                                this.role = Role.RadioButton
+                                selected = active
+                            }
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (active) activeText else colorScheme.onSurfaceVariant
+                                color = if (active) activeText else colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -309,12 +375,12 @@ fun DreamCommentsSheetContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
                 value = newCommentText,
-                onValueChange = { newCommentText = it },
+                onValueChange = { newCommentText = it.take(MAX_DREAM_COMMENT_CHARS) },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("comment_input_field"),
@@ -329,12 +395,12 @@ fun DreamCommentsSheetContent(
                     )
                 },
                 maxLines = 3,
-                shape = MaterialTheme.shapes.large,
+                shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = colorScheme.primary,
-                    unfocusedBorderColor = colorScheme.outlineVariant,
-                    focusedContainerColor = colorScheme.surfaceVariant,
-                    unfocusedContainerColor = colorScheme.surfaceVariant,
+                    unfocusedBorderColor = colorScheme.outline,
+                    focusedContainerColor = fieldBg,
+                    unfocusedContainerColor = fieldBg,
                     focusedTextColor = colorScheme.onSurface,
                     unfocusedTextColor = colorScheme.onSurface
                 ),
@@ -342,6 +408,7 @@ fun DreamCommentsSheetContent(
                 keyboardActions = KeyboardActions(
                     onSend = {
                         if (newCommentText.isNotBlank() && !isPosting) {
+                            HapticFeedbackHelper.playLightTap(haptic)
                             focusManager.clearFocus()
                             onPostComment(newCommentText, selectedRole) {
                                 newCommentText = ""
@@ -353,6 +420,7 @@ fun DreamCommentsSheetContent(
             Spacer(modifier = Modifier.width(8.dp))
             Button(
                 onClick = {
+                    HapticFeedbackHelper.playLightTap(haptic)
                     focusManager.clearFocus()
                     onPostComment(newCommentText, selectedRole) {
                         newCommentText = ""
@@ -463,13 +531,15 @@ fun CommentItemCard(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onDeleteClick)
+                            .padding(horizontal = 8.dp)
                             .testTag("comment_delete_button_${comment.commentId}"),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = context.localizedString(R.string.dream_action_delete, isHindi),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = colorScheme.error
                         )
                     }
@@ -478,12 +548,14 @@ fun CommentItemCard(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clickable(onClick = onReportClick),
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onReportClick)
+                            .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = context.localizedString(R.string.dream_action_report, isHindi),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = colorScheme.error
                         )
                     }
@@ -491,7 +563,9 @@ fun CommentItemCard(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clickable(onClick = onBlockClick),
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onBlockClick)
+                            .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(

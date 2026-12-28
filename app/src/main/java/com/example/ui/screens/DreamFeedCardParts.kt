@@ -1,15 +1,24 @@
 package com.example.ui.screens
 
 import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,21 +37,44 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.models.SadhakCommentSnippet
 import com.example.ui.theme.LocalDarkTheme
+import com.example.ui.theme.OfferAntiqueGold
+import com.example.ui.theme.OfferCharcoalStart
+import com.example.ui.theme.OfferSaffronStart
+import com.example.ui.theme.OfferTerracottaEnd
+import com.example.ui.theme.OfferWarmGoldMuted
+import com.example.ui.theme.OfferWarmIvory
 import com.example.ui.theme.online
 import com.example.utils.HapticFeedbackHelper
 import com.example.utils.localizedString
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -152,6 +184,244 @@ fun VerifiedSadhakDrishtiInset(
 }
 
 @Composable
+fun DreamCardBanner(
+    isHindi: Boolean,
+    onCreateClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val isDark = LocalDarkTheme.current
+    val bannerCd = context.localizedString(R.string.dream_card_banner_cd, isHindi)
+    val cardShape = RoundedCornerShape(16.dp)
+
+    // Smooth entrance animation whenever entering the Dreams tab
+    val entranceProgress = remember { Animatable(0f) }
+    val entranceOffset = remember { Animatable(14f) }
+    LaunchedEffect(Unit) {
+        launch {
+            entranceProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+            )
+        }
+        launch {
+            entranceOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
+    // Subtle, calm breathing pulse for the antique-gold border, crescent watermark, and CTA pill
+    val infiniteTransition = rememberInfiniteTransition(label = "dream_card_pulse")
+    val pulseFraction by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dream_card_pulse_fraction"
+    )
+    val borderAlphaBase = if (isDark) 0.48f else 0.38f
+    val borderAlpha = borderAlphaBase + (0.28f * pulseFraction)
+    val crescentAlpha = 0.16f + (0.14f * pulseFraction)
+    val ctaScale = 1f + (0.035f * pulseFraction)
+
+    Surface(
+        shape = cardShape,
+        color = OfferCharcoalStart,
+        border = BorderStroke(
+            width = 1.dp,
+            color = OfferAntiqueGold.copy(alpha = borderAlpha)
+        ),
+        shadowElevation = if (isDark) 0.dp else 2.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                val p = entranceProgress.value
+                alpha = p
+                translationY = entranceOffset.value.dp.toPx()
+                val scale = 0.97f + (0.03f * p)
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(cardShape)
+            .clickable {
+                HapticFeedbackHelper.playLightTap(haptic)
+                onCreateClick()
+            }
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = bannerCd
+            }
+            .testTag("dreams_card_banner")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(OfferCharcoalStart, OfferTerracottaEnd)
+                    )
+                )
+        ) {
+            // Faint sacred crescent & mandala watermark anchored on the right edge
+            Canvas(
+                modifier = Modifier
+                    .matchParentSize()
+            ) {
+                val center = Offset(x = size.width - 18.dp.toPx(), y = size.height * 0.5f)
+                val outerRadius = size.height * 0.72f
+                val innerRadius = outerRadius * 0.62f
+                val stroke = Stroke(width = 1.dp.toPx())
+                val softGold = OfferAntiqueGold.copy(alpha = 0.13f)
+                val softerGold = OfferAntiqueGold.copy(alpha = 0.08f)
+
+                drawCircle(color = softGold, radius = outerRadius, center = center, style = stroke)
+                drawCircle(color = softerGold, radius = innerRadius, center = center, style = stroke)
+
+                val petalCount = 8
+                val petalPath = Path()
+                for (i in 0 until petalCount) {
+                    rotate(degrees = i * (360f / petalCount), pivot = center) {
+                        petalPath.reset()
+                        petalPath.moveTo(center.x, center.y - innerRadius * 0.45f)
+                        petalPath.quadraticTo(
+                            center.x + outerRadius * 0.20f,
+                            center.y - outerRadius * 0.68f,
+                            center.x,
+                            center.y - outerRadius
+                        )
+                        petalPath.quadraticTo(
+                            center.x - outerRadius * 0.20f,
+                            center.y - outerRadius * 0.68f,
+                            center.x,
+                            center.y - innerRadius * 0.45f
+                        )
+                        drawPath(path = petalPath, color = softGold, style = stroke)
+                    }
+                }
+
+                // Subtle crescent moon silhouette nested inside the mandala
+                val moonCenter = Offset(x = center.x - innerRadius * 0.08f, y = center.y)
+                val moonRadius = innerRadius * 0.36f
+                val fullCircle = Path().apply {
+                    addOval(
+                        androidx.compose.ui.geometry.Rect(
+                            left = moonCenter.x - moonRadius,
+                            top = moonCenter.y - moonRadius,
+                            right = moonCenter.x + moonRadius,
+                            bottom = moonCenter.y + moonRadius
+                        )
+                    )
+                }
+                val cutoutOffset = moonRadius * 0.48f
+                val cutoutCircle = Path().apply {
+                    addOval(
+                        androidx.compose.ui.geometry.Rect(
+                            left = moonCenter.x - moonRadius + cutoutOffset,
+                            top = moonCenter.y - moonRadius - moonRadius * 0.16f,
+                            right = moonCenter.x + moonRadius + cutoutOffset,
+                            bottom = moonCenter.y + moonRadius - moonRadius * 0.16f
+                        )
+                    )
+                }
+                val crescent = Path().apply {
+                    op(fullCircle, cutoutCircle, PathOperation.Difference)
+                }
+                drawPath(path = crescent, color = OfferAntiqueGold.copy(alpha = crescentAlpha))
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = context.localizedString(R.string.dream_card_banner_eyebrow, isHindi),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.9.sp
+                        ),
+                        color = OfferAntiqueGold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = context.localizedString(R.string.dream_card_banner_title, isHindi),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = OfferWarmIvory,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = context.localizedString(R.string.dream_card_banner_subtitle, isHindi),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OfferWarmGoldMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            HapticFeedbackHelper.playLightTap(haptic)
+                            onCreateClick()
+                        }
+                        .testTag("dreams_card_banner_cta")
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = OfferSaffronStart,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = ctaScale
+                            scaleY = ctaScale
+                        }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = context.localizedString(R.string.dream_card_banner_cta, isHindi),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = OfferWarmIvory,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = OfferWarmIvory,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun DreamInlineSharePromptCard(
     isHindi: Boolean,
     onShareClick: () -> Unit,
@@ -233,7 +503,7 @@ fun DreamDisclaimerFooter(
     Text(
         text = context.localizedString(R.string.dream_disclaimer, isHindi),
         style = MaterialTheme.typography.bodySmall,
-        color = colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+        color = colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
         modifier = modifier
             .fillMaxWidth()

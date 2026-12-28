@@ -45,8 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -58,6 +62,7 @@ import com.example.ui.models.ALL_AVATAR_OPTIONS
 import com.example.ui.models.PublicDreamItem
 import com.example.ui.models.getAvatarById
 import com.example.ui.theme.LocalDarkTheme
+import com.example.utils.HapticFeedbackHelper
 import com.example.utils.localizedString
 import java.util.Locale
 
@@ -173,9 +178,12 @@ fun DreamConsultationCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
+    var isTextExpanded by remember(dream.dreamId) { mutableStateOf(false) }
     val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
+    val isLongDream = dream.dreamText.length > 220
 
     val displayAuthor = if (dream.isAnonymous) {
         context.localizedString(R.string.dream_anonymous_author, isHindi)
@@ -189,15 +197,15 @@ fun DreamConsultationCard(
 
     Surface(
         onClick = onCardClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, colorScheme.outline),
-        shadowElevation = if (isDark) 0.dp else 2.dp,
+        shadowElevation = if (isDark) 0.dp else 1.5.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("dream_card_${dream.dreamId}")
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -234,11 +242,14 @@ fun DreamConsultationCard(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = if (hasDrishti) colorScheme.secondaryContainer else colorScheme.primaryContainer,
-                    border = if (hasDrishti) {
-                        null
-                    } else {
-                        BorderStroke(1.dp, colorScheme.primary.copy(alpha = if (isDark) 0.4f else 0.25f))
-                    }
+                    border = BorderStroke(
+                        1.dp,
+                        if (hasDrishti) {
+                            colorScheme.onSecondaryContainer.copy(alpha = if (isDark) 0.30f else 0.18f)
+                        } else {
+                            colorScheme.primary.copy(alpha = if (isDark) 0.42f else 0.28f)
+                        }
+                    )
                 ) {
                     Text(
                         text = context.localizedString(
@@ -320,16 +331,37 @@ fun DreamConsultationCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = dream.dreamText,
                 style = MaterialTheme.typography.bodyLarge,
-                color = colorScheme.onSurface
+                color = colorScheme.onSurface,
+                maxLines = if (isLongDream && !isTextExpanded) 5 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis
             )
+            if (isLongDream) {
+                Text(
+                    text = context.localizedString(
+                        if (isTextExpanded) R.string.dream_show_less else R.string.dream_read_more,
+                        isHindi
+                    ),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = colorScheme.primary,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            HapticFeedbackHelper.playLightTap(haptic)
+                            isTextExpanded = !isTextExpanded
+                        }
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                        .testTag("dream_expand_toggle_${dream.dreamId}")
+                )
+            }
 
             if (dream.topSadhakComment != null) {
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 VerifiedSadhakDrishtiInset(
                     sadhakComment = dream.topSadhakComment,
                     showDeepLink = true,
@@ -338,12 +370,21 @@ fun DreamConsultationCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(
                 thickness = 1.dp,
                 color = colorScheme.outline
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
+
+            val pranamStateLabel = context.localizedString(
+                if (dream.isLikedByMe) R.string.dream_state_liked else R.string.dream_state_not_liked,
+                isHindi
+            )
+            val savedStateLabel = context.localizedString(
+                if (isSaved) R.string.dream_state_saved else R.string.dream_state_not_saved,
+                isHindi
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -351,7 +392,7 @@ fun DreamConsultationCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -359,8 +400,15 @@ fun DreamConsultationCard(
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.medium)
-                            .clickable(onClick = onPranamClick)
-                            .padding(horizontal = 10.dp)
+                            .clickable {
+                                HapticFeedbackHelper.playLightTap(haptic)
+                                onPranamClick()
+                            }
+                            .semantics {
+                                selected = dream.isLikedByMe
+                                stateDescription = pranamStateLabel
+                            }
+                            .padding(horizontal = 8.dp)
                             .testTag("pranam_button_${dream.dreamId}"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -377,7 +425,9 @@ fun DreamConsultationCard(
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = if (dream.isLikedByMe) FontWeight.Bold else FontWeight.Medium
                                 ),
-                                color = if (dream.isLikedByMe) colorScheme.primary else colorScheme.onSurfaceVariant
+                                color = if (dream.isLikedByMe) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -387,8 +437,11 @@ fun DreamConsultationCard(
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.medium)
-                            .clickable(onClick = onDiscussClick)
-                            .padding(horizontal = 10.dp)
+                            .clickable {
+                                HapticFeedbackHelper.playLightTap(haptic)
+                                onDiscussClick()
+                            }
+                            .padding(horizontal = 8.dp)
                             .testTag("discuss_button_${dream.dreamId}"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -403,7 +456,9 @@ fun DreamConsultationCard(
                             Text(
                                 text = "${dream.commentCount}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = colorScheme.onSurfaceVariant
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -413,7 +468,10 @@ fun DreamConsultationCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = onShareClick,
+                        onClick = {
+                            HapticFeedbackHelper.playLightTap(haptic)
+                            onShareClick()
+                        },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("share_dream_button_${dream.dreamId}")
@@ -426,9 +484,16 @@ fun DreamConsultationCard(
                         )
                     }
                     IconButton(
-                        onClick = onSaveClick,
+                        onClick = {
+                            HapticFeedbackHelper.playLightTap(haptic)
+                            onSaveClick()
+                        },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .semantics {
+                                selected = isSaved
+                                stateDescription = savedStateLabel
+                            }
                             .testTag("save_dream_button_${dream.dreamId}")
                     ) {
                         Icon(

@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +66,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.data.SwapnaShastraRepository
 import com.example.ui.components.DevDreamCardSkeleton
+import com.example.ui.models.DreamSymbol
+import com.example.utils.AppLocaleManager
 import com.example.utils.CommunityModerationManager
 import com.example.utils.FirestoreProvider
 import com.example.utils.SavedDreamsStore
@@ -102,12 +106,26 @@ fun DreamFeedScreen(
     BackHandler(enabled = showTopAppBar) { onBackClick() }
 
     val context = LocalContext.current
-    val isHindi = isHindiOverride ?: remember { UserSession(context).isHindi() }
+    val persistedLang by AppLocaleManager.currentLocaleFlow.collectAsStateWithLifecycle()
+    val effectiveLanguageTag = when {
+        isHindiOverride == true -> AppLocaleManager.LANG_HI
+        isHindiOverride == false -> AppLocaleManager.LANG_EN
+        else -> AppLocaleManager.normalize(persistedLang)
+    }
+    val isHindi = isHindiOverride ?: (effectiveLanguageTag == AppLocaleManager.LANG_HI || remember { UserSession(context).isHindi() })
     val colorScheme = MaterialTheme.colorScheme
 
-    val currentAuthUser = FirebaseAuth.getInstance().currentUser
+    val firebaseAuth = remember { FirebaseAuth.getInstance() }
+    var currentAuthUser by remember { mutableStateOf(firebaseAuth.currentUser) }
+    DisposableEffect(firebaseAuth) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentAuthUser = auth.currentUser
+        }
+        firebaseAuth.addAuthStateListener(listener)
+        onDispose { firebaseAuth.removeAuthStateListener(listener) }
+    }
     val isGuest = userId == "guest_explorer" || userId.isBlank() ||
-        currentAuthUser == null || currentAuthUser.isAnonymous
+        currentAuthUser == null || currentAuthUser?.isAnonymous == true
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -117,6 +135,11 @@ fun DreamFeedScreen(
     var savedOnly by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedTopic by rememberSaveable { mutableStateOf(DreamTopicFilter.ALL) }
+    var symbolSearchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedDreamSymbol by remember { mutableStateOf<DreamSymbol?>(null) }
+    val matchedSymbols = remember(symbolSearchQuery) {
+        SwapnaShastraRepository.search(symbolSearchQuery)
+    }
     val savedDreamIds by remember(userId) {
         SavedDreamsStore.observe(context, userId)
     }.collectAsStateWithLifecycle()
@@ -143,8 +166,8 @@ fun DreamFeedScreen(
         }
     }
 
-    LaunchedEffect(userId, isGuest) {
-        val authUid = FirebaseAuth.getInstance().currentUser?.uid
+    LaunchedEffect(userId, isGuest, currentAuthUser?.uid) {
+        val authUid = currentAuthUser?.uid
         if (!isGuest && !authUid.isNullOrBlank()) {
             FirestoreProvider.get(context)
                 .collection("providers")
@@ -241,13 +264,63 @@ fun DreamFeedScreen(
                     .fillMaxSize()
                     .testTag("dream_feed_lazy_column"),
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = if (showTopAppBar) 14.dp else 4.dp,
-                bottom = if (showTopAppBar) 32.dp else 148.dp
+                start = 16.dp,
+                end = 16.dp,
+                top = if (showTopAppBar) 12.dp else 4.dp,
+                bottom = if (showTopAppBar) 24.dp else 140.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+
+            item(key = "swapna_quick_search") {
+                SwapnaShastraQuickSearchSection(
+                    query = symbolSearchQuery,
+                    languageTag = effectiveLanguageTag,
+                    isHindi = isHindi,
+                    onQueryChange = { symbolSearchQuery = it }
+                )
+            }
+
+            if (symbolSearchQuery.isNotBlank()) {
+                item(key = "swapna_results_header") {
+                    SwapnaShastraResultsHeader(
+                        matchCount = matchedSymbols.size,
+                        onClear = { symbolSearchQuery = "" }
+                    )
+                }
+
+                if (matchedSymbols.isEmpty()) {
+                    item(key = "swapna_no_match") {
+                        SwapnaNoMatchCard(
+                            query = symbolSearchQuery,
+                            onAskSadhak = { rawQuery ->
+                                val prefill = context.localizedString(
+                                    R.string.swapna_sheet_ask_prefill,
+                                    isHindi,
+                                    rawQuery.trim()
+                                )
+                                onAskSadhakPrivate(prefill)
+                            }
+                        )
+                    }
+                } else {
+                    items(items = matchedSymbols, key = { "symbol_${it.id}" }) { symbol ->
+                        SwapnaSymbolResultCard(
+                            symbol = symbol,
+                            languageTag = effectiveLanguageTag,
+                            onClick = { selectedDreamSymbol = symbol }
+                        )
+                    }
+                }
+
+                item(key = "swapna_feed_divider") {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = colorScheme.outline,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
+            }
 
             item(key = "dreams_search_bar") {
                 DreamFeedSearchBar(
@@ -266,6 +339,24 @@ fun DreamFeedScreen(
                     onSelectFilter = { filter ->
                         selectedTopic = filter
                         savedOnly = (filter == DreamTopicFilter.SAVED)
+                    }
+                )
+            }
+
+            item(key = "dreams_card_banner") {
+                DreamCardBanner(
+                    isHindi = isHindi,
+                    onCreateClick = {
+                        if (isGuest) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.localizedString(R.string.dream_signin_share_msg, isHindi)
+                                )
+                            }
+                            onRequestLogin()
+                        } else {
+                            showShareSheet = true
+                        }
                     }
                 )
             }
@@ -336,7 +427,8 @@ fun DreamFeedScreen(
                                 } else {
                                     viewModel.retryLoadDreams()
                                 }
-                            }
+                            },
+                            onShareClick = { showShareSheet = true }
                         )
                     }
                 }
@@ -404,12 +496,15 @@ fun DreamFeedScreen(
                                     putExtra(Intent.EXTRA_TEXT, shareText)
                                 }
                                 runCatching {
-                                    context.startActivity(
-                                        Intent.createChooser(
-                                            shareIntent,
-                                            context.localizedString(R.string.dream_share_chooser, isHindi)
-                                        )
-                                    )
+                                    val chooser = Intent.createChooser(
+                                        shareIntent,
+                                        context.localizedString(R.string.dream_share_chooser, isHindi)
+                                    ).apply {
+                                        if (context !is android.app.Activity) {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                    }
+                                    context.startActivity(chooser)
                                 }
                             },
                             onConsultClick = { onAskSadhakPrivate(dream.dreamText) },
@@ -516,6 +611,18 @@ fun DreamFeedScreen(
             viewModel.deleteComment(targetDreamId, targetCommentId)
         }
     )
+
+    selectedDreamSymbol?.let { symbol ->
+        SwapnaSymbolDetailBottomSheet(
+            symbol = symbol,
+            languageTag = effectiveLanguageTag,
+            isHindi = isHindi,
+            onDismiss = { selectedDreamSymbol = null },
+            onAskVerifiedSadhak = { prefillQuestion ->
+                onAskSadhakPrivate(prefillQuestion)
+            }
+        )
+    }
 }
 
 
