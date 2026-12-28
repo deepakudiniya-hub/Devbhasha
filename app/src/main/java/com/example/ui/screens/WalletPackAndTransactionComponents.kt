@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import com.example.ui.theme.LocalDarkTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -55,13 +56,34 @@ internal data class WalletTransactionTotals(
     val debitCount: Int
 )
 
+internal const val WALLET_BASE_CHAT_RATE_RUPEES: Int = 15
+
+internal fun estimateTalkMinutes(
+    amountRupees: Double?,
+    ratePerMin: Int = WALLET_BASE_CHAT_RATE_RUPEES
+): Int {
+    if (amountRupees == null || amountRupees <= 0.0 || ratePerMin <= 0) return 0
+    return (amountRupees / ratePerMin).toInt().coerceAtLeast(0)
+}
+
 internal fun filterWalletTransactions(
     transactions: List<WalletTransaction>,
-    filterKey: String
-): List<WalletTransaction> = when (filterKey) {
-    "credits" -> transactions.filter { it.isCredit }
-    "debits" -> transactions.filter { !it.isCredit }
-    else -> transactions
+    filterKey: String,
+    searchQuery: String = ""
+): List<WalletTransaction> {
+    val byType = when (filterKey) {
+        "credits" -> transactions.filter { it.isCredit }
+        "debits" -> transactions.filter { !it.isCredit }
+        else -> transactions
+    }
+    val q = searchQuery.trim().lowercase(Locale.ROOT)
+    if (q.isEmpty()) return byType
+    return byType.filter { tx ->
+        tx.title.lowercase(Locale.ROOT).contains(q) ||
+            tx.subtitle.lowercase(Locale.ROOT).contains(q) ||
+            tx.purpose.lowercase(Locale.ROOT).contains(q) ||
+            tx.id.lowercase(Locale.ROOT).contains(q)
+    }
 }
 
 internal fun computeWalletTotals(
@@ -131,12 +153,12 @@ internal fun WalletRechargePackGrid(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         packs.chunked(3).forEach { rowPacks ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rowPacks.forEach { pack ->
                     val isSelected = selectedPack.amount == pack.amount
@@ -168,11 +190,11 @@ internal fun WalletRechargePackGrid(
                     )
 
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = if (isSelected) colorScheme.primaryContainer.copy(alpha = 0.55f) else colorScheme.surfaceContainerLow,
                         border = BorderStroke(
                             width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) colorScheme.primary else colorScheme.outlineVariant
+                            color = if (isSelected) colorScheme.primary else colorScheme.outline
                         ),
                         shadowElevation = packElevation,
                         modifier = Modifier
@@ -181,7 +203,7 @@ internal fun WalletRechargePackGrid(
                                 scaleX = packScale
                                 scaleY = packScale
                             }
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable(
                                 interactionSource = packInteraction,
                                 indication = null
@@ -191,7 +213,7 @@ internal fun WalletRechargePackGrid(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 12.dp, horizontal = 8.dp),
+                                .padding(vertical = 10.dp, horizontal = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             if (pack.isBestValue) {
@@ -261,9 +283,10 @@ internal fun WalletRechargePackGrid(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
+        val packEstMins = estimateTalkMinutes(selectedPack.totalCoins.toDouble())
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = colorScheme.primaryContainer.copy(alpha = 0.45f),
@@ -271,7 +294,7 @@ internal fun WalletRechargePackGrid(
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -297,11 +320,20 @@ internal fun WalletRechargePackGrid(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Text(
-                    text = context.localizedString(R.string.wallet_total_coins, isHi, selectedPack.totalCoins),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = colorScheme.primary
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = context.localizedString(R.string.wallet_total_coins, isHi, selectedPack.totalCoins),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = colorScheme.primary,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = context.localizedString(R.string.wallet_est_talk_time, isHi, packEstMins),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -310,26 +342,30 @@ internal fun WalletRechargePackGrid(
 @Composable
 internal fun WalletTransactionRow(
     tx: WalletTransaction,
-    isHi: Boolean
+    isHi: Boolean,
+    onClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
     val statusLower = tx.status.lowercase(Locale.ROOT)
     val isPendingOrHold = statusLower == "pending" || statusLower == "hold" || statusLower == "on_hold"
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
-        shadowElevation = 1.dp,
+        color = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, colorScheme.outline),
+        shadowElevation = if (isDark) 0.dp else 1.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .testTag("wallet_transaction_item_${tx.id}")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
                 shape = CircleShape,
@@ -366,7 +402,7 @@ internal fun WalletTransactionRow(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = formatWalletTimestamp(tx.timestamp, isHi),
+                    text = formatWalletTimestamp(context, tx.timestamp, isHi),
                     style = MaterialTheme.typography.labelSmall,
                     color = colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                 )

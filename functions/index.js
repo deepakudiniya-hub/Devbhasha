@@ -86,7 +86,7 @@ async function getServerConfig() {
   const priv = privSnap.exists ? privSnap.data() : {};
   const settings = settingsSnap.exists ? settingsSnap.data() : {};
   _serverConfigCache = {
-    sadhakSharePercent: 60,
+    sadhakSharePercent: 50,
     videoCallEnabled: false,
     agreementVersion: "2.0",
     ...settings,
@@ -123,17 +123,18 @@ const FREE_TRIAL = Object.freeze({
   freeMinutes: 5,
   sadhakPayoutPaise: 5000, // ₹50 fixed subsidy to the sadhak for the first 5 free minutes
 });
-const SADHAK_SHARE_PERCENT = 60; // Devbhasha keeps the remaining 40%
+const SADHAK_SHARE_PERCENT = 50; // Devbhasha keeps the remaining 50%
 // Answered text questions (legacy flow): fixed server price, same as the
 // previous default in this file (₹51). The client can no longer set it.
 const QUESTION_PRICE_PAISE = 5100;
 
 const SESSION_TYPES = ["DREAM_CHAT", "DREAM_CALL", "CHAT_PER_MIN", "CALL_PER_MIN", "SESSION_30"];
 const CALL_TYPES = ["DREAM_CALL", "CALL_PER_MIN", "SESSION_30"]; // types that may get an Agora token
+const GST_RATE_PERCENT = 18; // Exclusive 18% GST charged on wallet recharges
 const MIN_RECHARGE_PAISE = 10000; // ₹100 minimum recharge
 const MAX_RECHARGE_PAISE = 500000; // ₹5,000 cap per recharge
-const FIRST_RECHARGE_MIN_PAISE = 19900; // ₹199 minimum recharge for first-recharge cashback
-const FIRST_RECHARGE_BONUS_PAISE = 10000; // ₹100 cashback on first eligible recharge >= ₹199
+const FIRST_RECHARGE_MIN_PAISE = 10000; // ₹100 minimum recharge for first-recharge cashback
+const FIRST_RECHARGE_BONUS_PAISE = 10000; // ₹100 cashback on first eligible recharge >= ₹100
 const MIN_REFERRAL_QUALIFYING_PAISE = 10000; // ₹100 minimum recharge to trigger referral bonus
 const REFERRAL_BONUS_PAISE = 10000; // ₹100 referral bonus for referee and referrer (on first paid recharge)
 
@@ -280,6 +281,8 @@ function channelFor(sessionId) {
 exports.createRazorpayOrder = onCall({ secrets: RAZORPAY_SECRETS }, async (request) => {
   const uid = requireUid(request);
   const amountPaise = requireRechargePaise(request.data && request.data.amountPaise);
+  const gstPaise = Math.round(amountPaise * GST_RATE_PERCENT / 100);
+  const payablePaise = amountPaise + gstPaise;
 
   const userSnap = await db.collection("users").doc(uid).get();
   if (userSnap.exists && isUserBlocked(userSnap.data())) {
@@ -287,20 +290,28 @@ exports.createRazorpayOrder = onCall({ secrets: RAZORPAY_SECRETS }, async (reque
   }
 
   const order = await razorpayClient().orders.create({
-    amount: amountPaise,
+    amount: payablePaise,
     currency: "INR",
     receipt: `rcpt_${uid.slice(0, 20)}_${Date.now()}`,
-    notes: { uid },
+    notes: {
+      uid,
+      baseAmountPaise: String(amountPaise),
+      gstPaise: String(gstPaise),
+      gstRatePercent: String(GST_RATE_PERCENT),
+    },
   });
 
   await db.collection("paymentOrders").doc(order.id).set({
     uid,
     amountPaise,
+    gstPaise,
+    gstRatePercent: GST_RATE_PERCENT,
+    payablePaise,
     status: "created",
     createdAt: FieldValue.serverTimestamp(),
   });
 
-  return { orderId: order.id, amountPaise, keyId: RAZORPAY_KEY_ID.value() };
+  return { orderId: order.id, amountPaise, gstPaise, payablePaise, keyId: RAZORPAY_KEY_ID.value() };
 });
 
 /**
@@ -350,6 +361,14 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
   if (!Number.isInteger(order.amountPaise) || order.amountPaise <= 0 || order.amountPaise > MAX_RECHARGE_PAISE) {
     throw new HttpsError("failed-precondition", "Corrupt order amount.");
   }
+  const expectedPayablePaise = Number(order.payablePaise ?? order.amountPaise);
+  const recordedGstPaise = Number.isInteger(order.gstPaise) ? order.gstPaise : 0;
+  const recordedGstRatePercent = Number.isFinite(order.gstRatePercent)
+    ? order.gstRatePercent
+    : (recordedGstPaise > 0 ? GST_RATE_PERCENT : 0);
+  if (!Number.isInteger(expectedPayablePaise) || expectedPayablePaise < order.amountPaise) {
+    throw new HttpsError("failed-precondition", "Corrupt payable order amount.");
+  }
   if (order.status === "paid") {
     if (order.paymentId && order.paymentId !== paymentId) {
       throw new HttpsError("already-exists", "Order already credited.");
@@ -362,6 +381,8 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
       balancePaise: balancePaiseOf(userSnap),
       creditedPaise: order.amountPaise + storedBonus + storedReferral,
       rechargePaise: order.amountPaise,
+      gstPaise: recordedGstPaise,
+      payablePaise: expectedPayablePaise,
       bonusPaise: storedBonus,
       referralBonusPaise: storedReferral,
     };
@@ -376,7 +397,7 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
   if (payment.status !== "captured") {
     throw new HttpsError("failed-precondition", `Payment not captured (${payment.status}).`);
   }
-  if (Number(payment.amount) !== Number(order.amountPaise) || payment.currency !== "INR") {
+  if (Number(payment.amount) !== expectedPayablePaise || payment.currency !== "INR") {
     throw new HttpsError("failed-precondition", "Amount mismatch.");
   }
 
@@ -405,6 +426,8 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
         balancePaise: balancePaiseOf(userSnap),
         creditedPaise: order.amountPaise + prevBonus + prevReferral,
         rechargePaise: order.amountPaise,
+        gstPaise: recordedGstPaise,
+        payablePaise: expectedPayablePaise,
         bonusPaise: prevBonus,
         referralBonusPaise: prevReferral,
       };
@@ -418,6 +441,8 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
         balancePaise: balancePaiseOf(userSnap),
         creditedPaise: order.amountPaise + prevBonus + prevReferral,
         rechargePaise: order.amountPaise,
+        gstPaise: recordedGstPaise,
+        payablePaise: expectedPayablePaise,
         bonusPaise: prevBonus,
         referralBonusPaise: prevReferral,
       };
@@ -456,6 +481,9 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
     tx.set(db.collection("walletLedger").doc(`${uid}_recharge_${paymentId}`), {
       uid,
       amountPaise: order.amountPaise,
+      gstPaise: recordedGstPaise,
+      gstRatePercent: recordedGstRatePercent,
+      payablePaise: expectedPayablePaise,
       type: "recharge",
       purpose: "recharge",
       ref: `recharge_${paymentId}`,
@@ -482,6 +510,9 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
       orderId,
       paymentId,
       amountPaise: order.amountPaise,
+      gstPaise: recordedGstPaise,
+      gstRatePercent: recordedGstRatePercent,
+      payablePaise: expectedPayablePaise,
       firstRechargeBonusPaise: firstRechargeBonus,
       referralBonusPaise: referralBonus,
       status: "credited",
@@ -490,6 +521,9 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
     tx.set(orderRef, {
       status: "paid",
       paymentId,
+      gstPaise: recordedGstPaise,
+      gstRatePercent: recordedGstRatePercent,
+      payablePaise: expectedPayablePaise,
       firstRechargeBonusPaise: firstRechargeBonus,
       referralBonusPaise: referralBonus,
     }, { merge: true });
@@ -500,6 +534,8 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
       balancePaise: balancePaiseOf(userSnap) + totalCredited,
       creditedPaise: totalCredited,
       rechargePaise: order.amountPaise,
+      gstPaise: recordedGstPaise,
+      payablePaise: expectedPayablePaise,
       bonusPaise: firstRechargeBonus,
       referralBonusPaise: referralBonus,
     };
@@ -702,7 +738,7 @@ exports.endSession = onCall(async (request) => {
 
 /**
  * End (if still active) and settle a session, idempotently, in one transaction.
- * Sadhak payout = floor(60% of what the user actually paid) for paid sessions,
+ * Sadhak payout = floor(50% of what the user actually paid) for paid sessions,
  * fixed 5000 paise for the free trial.
  */
 async function settleSession(sessionId, endedBy) {
@@ -1449,7 +1485,7 @@ exports.adminProcessPayout = onCall(async (request) => {
     let notification = null;
 
     if (action === "paid") {
-      // Platform fee (40%) was already retained at session/question settlement time;
+      // Platform fee (50%) was already retained at session/question settlement time;
       // Sadhak wallet balance is net of platform commission, so only statutory TDS applies at payout.
       const grossPaise = amountPaise;
       const tdsPaise = Math.round((grossPaise * tdsPercent) / 100);

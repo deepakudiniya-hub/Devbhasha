@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.DevSheetDragHandle
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.widget.Toast
@@ -90,15 +92,7 @@ internal fun SadhakScreenOverlays(
             sheetState = sheetState,
             containerColor = colorScheme.surfaceContainerLow,
             shape = MaterialTheme.shapes.extraLarge,
-            dragHandle = {
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.outlineVariant,
-                    modifier = Modifier
-                        .padding(top = 12.dp, bottom = 8.dp)
-                        .size(width = 40.dp, height = 4.dp)
-                ) {}
-            },
+            dragHandle = { DevSheetDragHandle() },
             modifier = Modifier.testTag("sadhak_profile_bottom_sheet")
         ) {
             SadhakProfileSheetContent(

@@ -47,9 +47,7 @@ fun LoginRoute(
 ) {
     var selectedLanguageCode by rememberSaveable(initialLanguage) { mutableStateOf(initialLanguage.code) }
     var phoneDigits by rememberSaveable { mutableStateOf("") }
-    var isTermsAccepted by rememberSaveable { mutableStateOf(false) }
     var localPhoneErrorRes by rememberSaveable { mutableStateOf<Int?>(null) }
-    var localConsentErrorRes by rememberSaveable { mutableStateOf<Int?>(null) }
     var localSnackbarRes by rememberSaveable { mutableStateOf<Int?>(null) }
     var localErrorCount by rememberSaveable { mutableIntStateOf(0) }
     var activeLegalDialog by rememberSaveable { mutableStateOf<LegalDialogType?>(null) }
@@ -62,12 +60,10 @@ fun LoginRoute(
         selectedCountry = selectedCountry,
         countries = DefaultCountries,
         phoneDigits = phoneDigits,
-        isTermsAccepted = isTermsAccepted,
         isSubmitting = isSubmittingExternal,
         isOtpRequestSuccess = isOtpRequestSuccessExternal,
         phoneErrorRes = localPhoneErrorRes ?: externalPhoneErrorRes,
         phoneErrorMessage = if (localPhoneErrorRes != null) null else externalPhoneErrorMessage,
-        consentErrorRes = localConsentErrorRes,
         snackbarMessageRes = localSnackbarRes ?: externalSnackbarMessageRes,
         snackbarMessage = if (localSnackbarRes != null) null else externalSnackbarMessage,
         errorFeedbackCounter = localErrorCount + externalErrorCount
@@ -80,10 +76,10 @@ fun LoginRoute(
                 is LoginEvent.LanguageSelected -> {
                     selectedLanguageCode = event.language.code
                     onLanguageChanged(event.language)
-                    localSnackbarRes = if (event.language == LoginLanguage.HINDI) {
-                        R.string.login_language_switched_hi
-                    } else {
-                        R.string.login_language_switched_en
+                    localSnackbarRes = when (event.language) {
+                        LoginLanguage.HINDI -> R.string.login_language_switched_hi
+                        LoginLanguage.HINGLISH -> R.string.login_language_switched_hinglish
+                        LoginLanguage.ENGLISH -> R.string.login_language_switched_en
                     }
                 }
 
@@ -92,16 +88,13 @@ fun LoginRoute(
                 is LoginEvent.PhoneChanged -> {
                     val sanitized = event.rawInput.filter { it.isDigit() }.take(10)
                     phoneDigits = sanitized
-                    if (localPhoneErrorRes != null) localPhoneErrorRes = null
+                    localPhoneErrorRes = if (sanitized.length == 10 && sanitized.first() !in '6'..'9') {
+                        R.string.login_error_phone_invalid
+                    } else {
+                        null
+                    }
                     if (externalPhoneErrorRes != null || externalPhoneErrorMessage != null) {
                         onExternalPhoneErrorCleared()
-                    }
-                }
-
-                is LoginEvent.TermsChanged -> {
-                    isTermsAccepted = event.accepted
-                    if (event.accepted && localConsentErrorRes != null) {
-                        localConsentErrorRes = null
                     }
                 }
 
@@ -123,10 +116,8 @@ fun LoginRoute(
 
                 LoginEvent.GetOtpClicked -> {
                     val phoneErr = validatePhoneDigits(phoneDigits)
-                    val consentErr = if (!isTermsAccepted) R.string.login_error_consent_required else null
                     localPhoneErrorRes = phoneErr
-                    localConsentErrorRes = consentErr
-                    if (phoneErr == null && consentErr == null) {
+                    if (phoneErr == null) {
                         onRequestOtp(selectedCountry.dialCode, phoneDigits)
                     } else {
                         localErrorCount += 1
@@ -138,13 +129,7 @@ fun LoginRoute(
                 }
 
                 LoginEvent.GuestClicked -> {
-                    if (!isTermsAccepted) {
-                        localConsentErrorRes = R.string.login_error_consent_required
-                        localErrorCount += 1
-                    } else {
-                        localConsentErrorRes = null
-                        onGuestExplore()
-                    }
+                    onGuestExplore()
                 }
 
                 LoginEvent.SnackbarDismissed -> {

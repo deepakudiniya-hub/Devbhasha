@@ -88,7 +88,7 @@ internal fun ConsultationHistoryCard(
             .testTag("history_record_${record.id}"),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -157,7 +157,7 @@ internal fun ConsultationHistoryCard(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, colorScheme.outlineVariant)
+                            border = BorderStroke(1.dp, colorScheme.outline)
                         ) {
                             Text(
                                 text = context.localizedString(R.string.hist_duration_chip, isHindi, durationLabel),
@@ -247,7 +247,7 @@ internal fun ConsultationHistoryCard(
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, colorScheme.outline),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(

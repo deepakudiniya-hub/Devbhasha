@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 object WalletRepository {
     private const val TAG = "WalletRepository"
 
-    const val FIRST_RECHARGE_MIN_RUPEES: Int = 199
+    const val FIRST_RECHARGE_MIN_RUPEES: Int = 100
     const val FIRST_RECHARGE_BONUS_RUPEES: Int = 100
 
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -512,17 +512,36 @@ object WalletRepository {
         }
     }
 
+    data class CreateOrderResult(
+        val orderId: String,
+        val keyId: String,
+        val amountPaise: Long,
+        val gstPaise: Long,
+        val payablePaise: Long
+    )
+
     /** Create a server-side Razorpay order. Returns (orderId, publicKeyId). */
     fun createOrder(
         amountRupees: Double,
         onResult: (Result<Pair<String, String>>) -> Unit
+    ) {
+        createOrderWithDetails(amountRupees) { result ->
+            onResult(result.map { it.orderId to it.keyId })
+        }
+    }
+
+    /** Create a server-side Razorpay order and return authoritative GST and payable totals. */
+    fun createOrderWithDetails(
+        amountRupees: Double,
+        onResult: (Result<CreateOrderResult>) -> Unit
     ) {
         val currentUser = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
         if (currentUser == null) {
             onResult(Result.failure(IllegalStateException("Please sign in again to recharge your wallet.")))
             return
         }
-        val payload = mapOf("amountPaise" to rupeesToPaise(amountRupees))
+        val baseAmountPaise = rupeesToPaise(amountRupees)
+        val payload = mapOf("amountPaise" to baseAmountPaise)
         fun executeCall(isRetry: Boolean) {
             functions.getHttpsCallable("createRazorpayOrder")
                 .call(payload)
@@ -534,7 +553,20 @@ object WalletRepository {
                     if (orderId.isNullOrBlank() || keyId.isNullOrBlank()) {
                         onResult(Result.failure(IllegalStateException("Malformed order response")))
                     } else {
-                        onResult(Result.success(orderId to keyId))
+                        val serverAmountPaise = (data["amountPaise"] as? Number)?.toLong() ?: baseAmountPaise
+                        val gstPaise = (data["gstPaise"] as? Number)?.toLong() ?: 0L
+                        val payablePaise = (data["payablePaise"] as? Number)?.toLong() ?: serverAmountPaise
+                        onResult(
+                            Result.success(
+                                CreateOrderResult(
+                                    orderId = orderId,
+                                    keyId = keyId,
+                                    amountPaise = serverAmountPaise,
+                                    gstPaise = gstPaise,
+                                    payablePaise = payablePaise
+                                )
+                            )
+                        )
                     }
                 }
                 .addOnFailureListener { err ->

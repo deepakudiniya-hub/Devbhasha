@@ -23,12 +23,15 @@ enum class LoginLanguage(
     val code: String,
     @param:StringRes val labelRes: Int
 ) {
-    HINDI(code = "hi", labelRes = R.string.login_language_hi),
-    ENGLISH(code = "en", labelRes = R.string.login_language_en);
+    HINDI(code = com.example.utils.AppLocaleManager.LANG_HI, labelRes = R.string.login_language_hi),
+    ENGLISH(code = com.example.utils.AppLocaleManager.LANG_EN, labelRes = R.string.login_language_en),
+    HINGLISH(code = com.example.utils.AppLocaleManager.LANG_HINGLISH, labelRes = R.string.login_language_hinglish);
 
     companion object {
-        fun fromCode(code: String): LoginLanguage =
-            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: HINDI
+        fun fromCode(code: String): LoginLanguage {
+            val normalized = com.example.utils.AppLocaleManager.normalize(code)
+            return entries.firstOrNull { it.code.equals(normalized, ignoreCase = true) } ?: ENGLISH
+        }
     }
 }
 
@@ -38,12 +41,10 @@ data class LoginUiState(
     val selectedCountry: CountryOption = DefaultCountries.first(),
     val countries: List<CountryOption> = DefaultCountries,
     val phoneDigits: String = "",
-    val isTermsAccepted: Boolean = false,
     val isSubmitting: Boolean = false,
     val isOtpRequestSuccess: Boolean = false,
     @param:StringRes val phoneErrorRes: Int? = null,
     val phoneErrorMessage: String? = null,
-    @param:StringRes val consentErrorRes: Int? = null,
     @param:StringRes val snackbarMessageRes: Int? = null,
     val snackbarMessage: String? = null,
     val errorFeedbackCounter: Int = 0
@@ -53,7 +54,6 @@ sealed interface LoginEvent {
     data class LanguageSelected(val language: LoginLanguage) : LoginEvent
     data class CountrySelected(val country: CountryOption) : LoginEvent
     data class PhoneChanged(val rawInput: String) : LoginEvent
-    data class TermsChanged(val accepted: Boolean) : LoginEvent
     data object TermsLinkClicked : LoginEvent
     data object PrivacyLinkClicked : LoginEvent
     data object GetOtpClicked : LoginEvent
@@ -69,3 +69,6 @@ internal fun validatePhoneDigits(digits: String): Int? = when {
     digits.first() !in '6'..'9' -> R.string.login_error_phone_invalid
     else -> null
 }
+
+internal fun isPhoneValidForOtp(digits: String): Boolean =
+    digits.length == 10 && digits.all { it.isDigit() } && digits.first() in '6'..'9'

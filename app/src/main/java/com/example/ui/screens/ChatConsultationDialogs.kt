@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.DevSheetDragHandle
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -168,15 +170,7 @@ internal fun ChatSessionDetailsSheet(
         onDismissRequest = onDismiss,
         containerColor = colorScheme.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Surface(
-                shape = CircleShape,
-                color = colorScheme.outlineVariant,
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .size(width = 40.dp, height = 4.dp)
-            ) {}
-        }
+        dragHandle = { DevSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -193,7 +187,7 @@ internal fun ChatSessionDetailsSheet(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, colorScheme.outline),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -247,7 +241,7 @@ internal fun ChatSessionDetailsSheet(
                 OutlinedButton(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(15.dp),
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, colorScheme.outline),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)

@@ -5,8 +5,9 @@
     <string name="login_brand_name">Devbhasha</string>
     <string name="login_hero_subtitle">Personal guidance from verified Sadhaks</string>
     <string name="login_logo_cd">Devbhasha logo</string>
-    <string name="login_language_hi">हिंदी</string>
+    <string name="login_language_hi">हिन्दी</string>
     <string name="login_language_en">English</string>
+    <string name="login_language_hinglish">Hinglish</string>
     <string name="login_language_toggle_cd">Change language, current %1$s</string>
     <string name="login_mobile_label">Mobile Number</string>
     <string name="login_phone_placeholder">98765 43210</string>
@@ -16,7 +17,8 @@
     <string name="login_consent_terms">Terms</string>
     <string name="login_consent_and">" and "</string>
     <string name="login_consent_privacy">Privacy Policy</string>
-    <string name="login_consent_checkbox_cd">Agree to Terms and Privacy Policy</string>
+    <string name="login_legal_notice">By continuing, you agree to our %1$s &amp; %2$s</string>
+    <string name="login_legal_terms">Terms of Service</string>
     <string name="login_cta_get_otp">Get OTP</string>
     <string name="login_cta_sending_otp">Sending OTP…</string>
     <string name="login_cta_otp_sent">OTP Sent</string>
@@ -49,6 +51,7 @@
     <string name="login_guest_name">Guest</string>
     <string name="login_language_switched_hi">Language switched to Hindi</string>
     <string name="login_language_switched_en">Language switched to English</string>
+    <string name="login_language_switched_hinglish">Language switched to Hinglish</string>
 
     <!-- Profile &amp; Avatar Picker -->
     <string name="avatar_picker_title">Choose Your Avatar</string>
@@ -131,16 +134,15 @@
     <string name="history_dispute_ok">OK</string>
 
     <!-- Language Switching -->
-    <string name="language_name_hi">Hindi</string>
+    <string name="language_name_hi">हिन्दी</string>
     <string name="language_name_en">English</string>
+    <string name="language_name_hinglish">Hinglish</string>
     <string name="language_changed_toast">Language changed to %1$s</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Settings</string>
     <string name="settings_consultation_history_title">Consultation History</string>
     <string name="settings_consultation_history_subtitle">Past questions, guidance and solutions</string>
-    <string name="settings_saved_mantras_title">Saved Mantras</string>
-    <string name="settings_saved_mantras_subtitle">Sacred Vedic mantras for daily chanting</string>
     <string name="settings_support_section_title">Settings &amp; Support</string>
     <string name="settings_support_section_subtitle">App preferences, privacy and contact</string>
     <string name="settings_theme_mode_title">Theme Mode</string>
@@ -273,7 +275,6 @@
     <string name="cd_theme_mode">Theme mode</string>
     <string name="cd_logout">Logout</string>
     <string name="cd_history">History</string>
-    <string name="cd_saved_mantras">Saved mantras</string>
     <string name="cd_my_data">My personal data</string>
     <string name="cd_withdraw_consent">Withdraw consent</string>
     <string name="cd_delete_account">Delete account</string>
@@ -297,8 +298,6 @@
     <string name="card_content_unavailable">This content is not available right now. Please check back shortly.</string>
     <string name="card_remedies_header">Vedic Remedies:</string>
     <string name="settings_language_title">Language</string>
-    <string name="settings_mantra_added">%1$s added to your collection</string>
-    <string name="settings_mantra_removed">%1$s removed from your collection</string>
     <string name="dispute_reason_did_not_start">Session did not start</string>
     <string name="dispute_reason_poor_quality">Poor quality</string>
     <string name="dispute_reason_wrong_charge">Wrong charge</string>
@@ -367,9 +366,6 @@
     <string name="settings_history_status_answered">Answered</string>
     <string name="settings_history_status_pending">Pending</string>
     <string name="settings_history_response_label">Sadhak\'s response:</string>
-    <string name="settings_mantra_save_cd">Save Mantra</string>
-    <string name="settings_mantra_meaning_prefix">Meaning: %1$s</string>
-    <string name="settings_mantra_benefit_prefix">Traditional context: %1$s</string>
     <string name="settings_blocked_users_title">Blocked users</string>
     <string name="settings_blocked_users_count">Blocked users (%1$d)</string>
     <string name="settings_blocked_users_empty">You have not blocked any users.</string>
@@ -384,15 +380,13 @@
     <!-- Home Search, Dialogs & Feedback -->
     <string name="home_search_no_matches">No matches for \"%1$s\".</string>
     <string name="home_search_clear">Clear</string>
+    <string name="home_recent_searches_label">Recent</string>
+    <string name="home_recent_searches_clear">Clear</string>
     <string name="home_search_section_topics">Topics</string>
     <string name="home_search_section_cards">Guidance Cards</string>
-    <string name="home_search_section_mantras">Vedic Mantras</string>
     <string name="home_search_section_sadhaks">Verified Sadhaks</string>
     <string name="home_search_status_online">Online</string>
     <string name="home_search_status_book">Book</string>
-    <string name="home_notifications_title">Notifications</string>
-    <string name="home_notifications_empty">You are all caught up. Manage daily Panchang and session alerts from Settings.</string>
-    <string name="home_notifications_manage">Manage Alerts</string>
     <string name="home_sadhaks_load_error">Unable to load Sadhaks right now. Please try again.</string>
     <string name="home_payment_dream_sent">Payment successful! Dream sent to Sadhak \'%1$s\'.</string>
     <string name="home_payment_dream_offline">Payment successful! Funds added to wallet. No Sadhak is currently online.</string>
@@ -411,13 +405,12 @@
     <string name="home_cat_career">Career &amp; Business</string>
     <string name="home_cat_marriage">Marriage &amp; Relationships</string>
     <string name="home_cat_health">Health &amp; Peace</string>
-    <string name="sadhak_header_title">Verified Sadhaks</string>
-    <string name="sadhak_header_subtitle">Calm 1:1 chat, call &amp; guided sessions</string>
-    <string name="sadhak_online_count">%1$d Online</string>
+    <string name="sadhak_showing_count">%1$d Sadhaks</string>
     <string name="sadhak_offline_banner">You appear offline. Reconnect to refresh live availability.</string>
-    <string name="sadhak_search_cd">Search</string>
-    <string name="sadhak_search_hint">Search by name or specialty...</string>
-    <string name="sadhak_search_clear_cd">Clear search</string>
+    <string name="sadhak_offer_badge">FIRST RECHARGE OFFER</string>
+    <string name="sadhak_offer_title">Get ₹100 Instant Bonus</string>
+    <string name="sadhak_offer_subtitle">Add ₹100+ to your wallet today</string>
+    <string name="sadhak_offer_claim_cta">Claim</string>
     <string name="sadhak_filter_all">All</string>
     <string name="sadhak_filter_online">Online</string>
     <string name="sadhak_filter_favorites">Saved</string>
@@ -426,9 +419,9 @@
     <string name="sadhak_filter_remedies">Remedies</string>
     <string name="sadhak_filter_family">Family</string>
     <string name="sadhak_sort_cd">Sort Sadhaks</string>
-    <string name="sadhak_sort_chip_online">Online</string>
-    <string name="sadhak_sort_chip_rating">Rating</string>
-    <string name="sadhak_sort_chip_price">Price</string>
+    <string name="sadhak_sort_chip_online">Sort</string>
+    <string name="sadhak_sort_chip_rating">Sort: Rating</string>
+    <string name="sadhak_sort_chip_price">Sort: Price</string>
     <string name="sadhak_sort_menu_online">Online first</string>
     <string name="sadhak_sort_menu_rating">Top rated</string>
     <string name="sadhak_sort_menu_price">Lowest price</string>
@@ -464,7 +457,6 @@
     <string name="sadhak_reset_filters">Reset filters</string>
     <string name="sadhak_wallet_loading_toast">Loading wallet balance, please wait a moment.</string>
     <string name="sadhak_verified_cd">Verified</string>
-    <string name="sadhak_offline_badge">Offline</string>
     <string name="sadhak_default_specialty">Vedic Guidance</string>
     <string name="sadhak_view_reviews_cd">View reviews</string>
     <string name="sadhak_save_cd">Save Sadhak</string>
@@ -472,6 +464,7 @@
     <string name="sadhak_label_chat">Chat</string>
     <string name="sadhak_label_call">Call</string>
     <string name="sadhak_rate_per_min">₹%1$d/min</string>
+    <string name="sadhak_compact_rates">Chat ₹%1$d/m · Call ₹%2$d/m</string>
     <string name="sadhak_connect">Connect</string>
     <string name="sadhak_book_slot">Book slot</string>
     <string name="sadhak_kyc_verified_badge">KYC Verified Sadhak</string>
@@ -550,12 +543,29 @@
     <string name="wallet_status_failed">Failed</string>
     <string name="wallet_today">Today</string>
     <string name="wallet_yesterday">Yesterday</string>
-    <string name="dream_share_fab">Share Dream</string>
+    <string name="wallet_est_talk_time">~%1$d mins talk time</string>
+    <string name="wallet_est_talk_hint">@ ₹%1$d/min base</string>
+    <string name="wallet_est_talk_cd">Estimated %1$d minutes of consultation</string>
+    <string name="wallet_search_hint">Search title, note or ID…</string>
+    <string name="wallet_search_clear_cd">Clear search</string>
+    <string name="wallet_empty_search_subtitle">No transactions match “%1$s”.</string>
+    <string name="wallet_filter_all_count">All (%1$d)</string>
+    <string name="wallet_filter_credits_count">Credits (%1$d)</string>
+    <string name="wallet_filter_debits_count">Debits (%1$d)</string>
+    <string name="wallet_tx_detail_title">Transaction Details</string>
+    <string name="wallet_tx_type_credit">Credit</string>
+    <string name="wallet_tx_type_debit">Debit</string>
+    <string name="wallet_tx_status_label">Status</string>
+    <string name="wallet_tx_date_label">Date &amp; Time</string>
+    <string name="wallet_tx_purpose_label">Category</string>
+    <string name="wallet_tx_id_label">Reference ID</string>
+    <string name="wallet_tx_copy_id">Copy ID</string>
+    <string name="wallet_tx_id_copied">Copied</string>
+    <string name="wallet_tx_close">Close</string>
+    <string name="dream_inline_share_prompt">Share a dream for Sadhak Drishti...</string>
+    <string name="dream_inline_share_cta">Share</string>
     <string name="dream_back_cd">Back</string>
     <string name="dream_title">Sapna Vichar</string>
-    <string name="dream_subtitle">Calm dream reflection &amp; Verified Sadhak Drishti</string>
-    <string name="dream_saved_filter_on_cd">Showing saved dreams</string>
-    <string name="dream_saved_filter_off_cd">Filter saved dreams</string>
     <string name="dream_guest_title">Reading as Guest</string>
     <string name="dream_guest_subtitle">Sign in with your real profile to share a dream.</string>
     <string name="dream_sign_in">Sign In</string>
@@ -601,7 +611,6 @@
     <string name="dream_send_reply_cd">Send Reply</string>
     <string name="dream_share_title">Share Your Dream</string>
     <string name="dream_share_subtitle">Public post · as %1$s · Verified Sadhak reply usually within 24 hours.</string>
-    <string name="dream_post_anonymously">Post anonymously</string>
     <string name="dream_composer_hint">Describe symbols, temples, river, ancestors, or feelings from your dream...</string>
     <string name="dream_sharing_progress">Sharing...</string>
     <string name="dream_post_as_cta">Post as %1$s</string>
@@ -628,42 +637,33 @@
     <string name="home_redesign_guest">Guest</string>
     <string name="home_redesign_seeker">Seeker</string>
     <string name="home_redesign_wallet_cd">Wallet</string>
-    <string name="home_redesign_notifications_cd">Notifications</string>
     <string name="home_redesign_profile_cd">Profile</string>
     <string name="home_redesign_search_cd">Search</string>
     <string name="home_redesign_search_hint">Search Sadhaks, dreams, or topics...</string>
     <string name="home_redesign_clear_search_cd">Clear search</string>
-    <string name="home_redesign_daily_guidance_badge">DAILY GUIDANCE</string>
-    <string name="home_redesign_quote_sun">A quiet morning intention steadies the entire day. When gratitude anchors the mind, passing ups and downs feel easier to meet with clarity, calm speech, and grounded judgment.</string>
-    <string name="home_redesign_quote_mon">Steadiness does not ask for complex rituals. A few quiet breaths before responding and gentle words at home carry more real strength than rushed effort.</string>
-    <string name="home_redesign_quote_tue">In uncertain moments, patience serves better than urgency. Complete one pending responsibility with steady focus today and let go of unnecessary comparison.</string>
-    <string name="home_redesign_quote_wed">Good guidance begins with listening. Pausing for two breaths before speaking brings warmth to family conversations and clarity to difficult choices.</string>
-    <string name="home_redesign_quote_thu">Remembering elders and teachers with quiet gratitude softens the heart and strengthens belonging. Honoring one simple duty today is its own form of practice.</string>
-    <string name="home_redesign_quote_fri">Harmony begins with an unhurried tone and a calm home corner. Spend a few quiet minutes beside an evening lamp recalling what went well today.</string>
-    <string name="home_redesign_quote_sat">Rest restores discernment. Set screens aside slightly earlier tonight, soften lingering worries, and welcome sleep with calm, even breathing.</string>
-    <string name="home_redesign_quote_less">Less</string>
-    <string name="home_redesign_quote_read_full">Read full</string>
-    <string name="home_redesign_cta_share_dream">Share a Dream</string>
-    <string name="home_redesign_cta_todays_upay">Today\'s Upay</string>
     <string name="home_redesign_verified_sadhaks_title">Verified Sadhaks</string>
     <string name="home_redesign_online_count">%1$d Online</string>
     <string name="home_redesign_see_all">See all</string>
     <string name="home_redesign_no_sadhaks_online">No Sadhaks online right now</string>
     <string name="home_redesign_browse_sadhaks_hint">Browse Sadhaks or book a slot</string>
     <string name="home_redesign_browse_cta">Browse</string>
+    <string name="home_redesign_browse_sadhaks_cta">Browse Sadhaks</string>
+    <string name="home_redesign_book_slot_cta">Book a Slot</string>
     <string name="home_redesign_verified_cd">Verified</string>
     <string name="home_redesign_default_specialty">Vedic Guidance</string>
     <string name="home_redesign_rate_per_min">₹%1$d/min</string>
     <string name="home_redesign_call_cta">Call</string>
-    <string name="home_redesign_offer_badge">FIRST RECHARGE OFFER</string>
-    <string name="home_redesign_offer_title">₹100 Cashback</string>
-    <string name="home_redesign_offer_subtitle">on your first recharge of ₹199+ · valid on first session</string>
-    <string name="home_redesign_offer_claim_cta">Claim Now</string>
     <string name="home_redesign_read_all_qas">Read all %1$d Q&amp;As</string>
     <string name="home_redesign_pillar_dream_title">Sapna Vichar</string>
     <string name="home_redesign_pillar_dream_subtitle">Verified Sadhak Drishti</string>
-    <string name="home_redesign_pillar_remedy_title">Dev Remedy</string>
-    <string name="home_redesign_pillar_remedy_subtitle">Daily calm practices</string>
+    <string name="home_redesign_pillar_remedy_title">Sadhak Remedy</string>
+    <string name="home_redesign_pillar_remedy_subtitle">Guided by your Sadhak</string>
+    <string name="home_redesign_pillar_dream_badge">%1$d saved</string>
+    <string name="home_redesign_pillar_remedy_badge">%1$d active</string>
+    <string name="home_redesign_pillar_remedy_ratio">%1$d/%2$d active</string>
+    <string name="home_pillar_share_cta">Share dream</string>
+    <string name="home_pillar_checkin_cta">Daily check-in</string>
+    <string name="trust_privacy_strip">100% Private &amp; Confidential · Verified Sadhaks</string>
     <!-- Profile Sheet Components Strings -->
     <string name="profile_sheet_choose_avatar">Choose Avatar</string>
     <string name="profile_sheet_see_all">See all ›</string>
@@ -725,19 +725,21 @@
     <string name="recharge_close_cd">Close</string>
     <string name="recharge_sync_fallback">Syncing your recent payment balance.</string>
     <string name="recharge_bonus_title">First recharge bonus: +₹100 extra</string>
-    <string name="recharge_bonus_subtitle">Applied automatically on ₹199 or more</string>
+    <string name="recharge_bonus_subtitle">Applied automatically on ₹100 or more</string>
     <string name="recharge_choose_amount">Choose amount</string>
     <string name="recharge_other_chip">Other</string>
     <string name="recharge_custom_hint">Enter amount (10 - 10000)</string>
     <string name="recharge_custom_error">Enter an amount between ₹10 and ₹10,000</string>
     <string name="recharge_summary_amount">Recharge amount</string>
+    <string name="recharge_summary_gst">GST (18%)</string>
     <string name="recharge_summary_bonus">Bonus credit</string>
     <string name="recharge_summary_you_pay">You pay</string>
     <string name="recharge_summary_total_credit">Total credit: ₹%1$d</string>
     <string name="recharge_preparing">Preparing payment…</string>
-    <string name="recharge_pay_gpay">Pay ₹%1$d with Google Pay</string>
-    <string name="recharge_pay_phonepe">Pay ₹%1$d with PhonePe</string>
+    <string name="recharge_pay_gpay">Pay ₹%1$s with Google Pay</string>
+    <string name="recharge_pay_phonepe">Pay ₹%1$s with PhonePe</string>
     <string name="recharge_pay_other">Other (UPI, cards, netbanking)</string>
+    <string name="recharge_pay_all_methods">Pay ₹%1$s (UPI, cards, netbanking)</string>
     <string name="recharge_trust_note">UPI, cards &amp; netbanking · Secured by Razorpay</string>
     <string name="recharge_refund_policy">Refund policy</string>
     <string name="recharge_refund_policy_body">• If money was debited from your bank account but not credited to your wallet, it is normally auto-refunded within 5–7 business days.\n\n• If a session did not start or you were wrongly charged, use \'Report a problem\' in Consultation History or email %1$s.\n\n• Minutes already used in completed consultations are non-refundable.</string>
@@ -847,9 +849,9 @@
     <!-- Floating Dock Navigation Strings -->
     <string name="dock_home">Home</string>
     <string name="dock_sadhak">Sadhak</string>
-    <string name="dock_poocha">Poocha</string>
+    <string name="dock_poocha">Ask</string>
     <string name="dock_dreams">Dreams</string>
-    <string name="dock_remedy">Upay</string>
+    <string name="dock_remedy">Remedy</string>
     <string name="dock_online_cd">%1$s, %2$d online</string>
     <!-- Profile Sheet Modal Strings -->
     <string name="profile_modal_lang_en">Language · English</string>
@@ -860,10 +862,10 @@
     <string name="profile_modal_guest_subtitle">Guest mode · Devbhasha</string>
     <string name="profile_modal_avatar_login_required">Please sign in first to set an avatar</string>
     <string name="profile_modal_stat_balance">BALANCE</string>
-    <string name="profile_modal_stat_free_mins">FREE MINS</string>
-    <string name="profile_modal_stat_verified">VERIFIED</string>
+    <string name="profile_modal_add_balance">+ Add</string>
+    <string name="profile_modal_stat_status">STATUS</string>
     <string name="profile_modal_verified_value">Verified</string>
-    <string name="profile_modal_guest_card">Sign in to save your dreams, track free minutes, and consult verified Sadhaks</string>
+    <string name="profile_modal_guest_card">Sign in to save your dreams, claim your ₹100 first recharge bonus, and consult verified Sadhaks</string>
     <string name="profile_modal_edit_details">Edit profile &amp; details</string>
     <string name="profile_modal_help">Help &amp; support</string>
     <string name="profile_modal_sign_in">Sign in</string>
@@ -946,8 +948,9 @@
     <string name="card_no_comments">No comments yet. Be the first to share your feedback!</string>
     <!-- Consent Screen Strings -->
     <string name="consent_title">Privacy &amp; Consent</string>
-    <string name="consent_lang_hi">Hindi</string>
+    <string name="consent_lang_hi">हिन्दी</string>
     <string name="consent_lang_en">English</string>
+    <string name="consent_lang_hinglish">Hinglish</string>
     <string name="consent_dpdp_summary_title">Summary under DPDP Act, 2023</string>
     <string name="consent_dpdp_summary_body">Devbhasha uses your name, phone number, optional birth details, consultation records, and payment history only to run your account and consultations. Spiritual guidance is not medical, legal, or financial advice. You must be 18 or older to use paid services.</string>
     <string name="consent_withdrawal_title">Withdrawal &amp; Privacy</string>
@@ -1130,24 +1133,68 @@
     <string name="default_card_default_remedy_2">Follow a balanced sattvic diet and practice meditation regularly.</string>
     <string name="default_card_default_remedy_3">Seek personal guidance from an experienced Vedic Acharya.</string>
 
-    <!-- Vedic Mantras Library -->
-    <string name="mantra_mahamrityunjaya_title">Mahamrityunjaya Mantra</string>
-    <string name="mantra_mahamrityunjaya_deity">Lord Shiva</string>
-    <string name="mantra_mahamrityunjaya_meaning">We bow to the three-eyed Lord Shiva, fragrant and nourishing. Just as a ripe gourd is gently released from its vine, may we be freed from fear and bondage toward inner immortality.</string>
-    <string name="mantra_mahamrityunjaya_benefit">Traditionally chanted for freedom from fear and inner peace.</string>
 
-    <string name="mantra_gayatri_title">Gayatri Mahamantra</string>
-    <string name="mantra_gayatri_deity">Savita Dev (Sun)</string>
-    <string name="mantra_gayatri_meaning">We meditate upon the radiant light of the Supreme Creator, remover of sorrow and bestower of wisdom; may that divine light illuminate our intellect toward righteous action.</string>
-    <string name="mantra_gayatri_benefit">Traditionally chanted for intellect, focus, and mental clarity.</string>
+    <!-- Live Sadhak Upay Strings -->
+    <string name="remedy_live_title">Sadhak Remedy</string>
+    <string name="remedy_live_subtitle">Remedies updated by your Sadhak after consultations appear here automatically.</string>
+    <string name="remedy_active_count_badge">%1$d Active</string>
+    <string name="remedy_filter_active">Active</string>
+    <string name="remedy_filter_completed">Completed</string>
+    <string name="remedy_empty_sadhak_title">No Sadhak Remedies Yet</string>
+    <string name="remedy_empty_sadhak_subtitle">Once a Sadhak shares or updates a remedy following your consultation or Poocha, it will appear here automatically.</string>
+    <string name="remedy_status_active">Active</string>
+    <string name="remedy_status_completed">Completed</string>
+    <string name="remedy_updated_label">Updated: %1$s</string>
+    <string name="remedy_loading_text">Loading your remedies…</string>
+    <string name="remedy_error_title">Could Not Load Remedies</string>
+    <string name="remedy_error_subtitle">Please check your connection and try again.</string>
+    <string name="remedy_retry_cta">Retry</string>
+    <string name="remedy_guest_subtitle">Sign in and consult a Sadhak to receive personalized remedies here.</string>
+    <string name="remedy_consult_sadhak_cta">Consult a Sadhak</string>
+    <string name="remedy_empty_filtered_title">No Remedies in This Filter</string>
+    <string name="remedy_empty_filtered_subtitle">Switch back to see all remedies shared by your Sadhak.</string>
+    <string name="remedy_show_all_cta">Show All</string>
+    <string name="remedy_default_title">Sadhak Remedy</string>
+    <string name="remedy_read_more">Read more</string>
+    <string name="remedy_show_less">Show less</string>
+    <string name="remedy_checkin_mark_done">Mark done today</string>
+    <string name="remedy_checkin_done_today">Done today</string>
+    <string name="remedy_checkin_streak">%1$d-day streak</string>
+    <string name="remedy_today_progress_label">Today: %1$d/%2$d done</string>
+    <string name="remedy_today_all_done">All done for today</string>
 
-    <string name="mantra_ganesh_title">Shri Ganesh Sankat Nashan Mantra</string>
-    <string name="mantra_ganesh_deity">Lord Ganesha</string>
-    <string name="mantra_ganesh_meaning">O Lord Ganesha of curved trunk and mighty form, radiant as a crore suns, please keep all my endeavors free from obstacles always.</string>
-    <string name="mantra_ganesh_benefit">Traditionally chanted for focus and auspicious beginnings before new work.</string>
+    <!-- Profile, Notifications & Biometric Strings -->
+    <string name="profile_modal_settings">Settings</string>
+    <string name="notif_rationale_title">Enable Consultation Alerts</string>
+    <string name="notif_rationale_body">Allow notifications to receive timely Sadhak replies, voice call alerts, and consultation reminders.</string>
+    <string name="notif_rationale_allow">Allow</string>
+    <string name="notif_rationale_not_now">Not Now</string>
+    <string name="notif_disabled_title">Notifications Disabled</string>
+    <string name="notif_disabled_body">To receive consultation replies and call alerts, enable notifications for Devbhasha in app settings.</string>
+    <string name="notif_disabled_open_settings">Open Settings</string>
+    <string name="notif_disabled_cancel">Cancel</string>
+    <string name="biometric_retry_cta">Retry</string>
+    <string name="biometric_exit_cta">Exit</string>
 
-    <string name="mantra_lakshmi_title">Mahalakshmi Samriddhi Mantra</string>
-    <string name="mantra_lakshmi_deity">Goddess Mahalakshmi</string>
-    <string name="mantra_lakshmi_meaning">O Goddess Mahalakshmi, presiding deity of grace, fortune, and prosperity, bless our home with righteous abundance, harmony, and peace.</string>
-    <string name="mantra_lakshmi_benefit">Traditionally chanted for household harmony and prosperity.</string>
+    <!-- Sadhak Upay Action Strings -->
+    <string name="remedy_card_share_cta">Share</string>
+    <string name="remedy_copy_cta">Copy</string>
+    <string name="remedy_copied_toast">Remedy copied to clipboard</string>
+    <string name="remedy_follow_up_cta">Follow up</string>
+    <string name="remedy_share_chooser_title">Share Sadhak Remedy</string>
+    <string name="remedy_share_category_line">Category: %1$s</string>
+    <string name="remedy_share_duration_line">Duration: %1$s</string>
+    <string name="remedy_share_footer">Shared from Devbhasha</string>
+    <string name="remedy_follow_up_prefill">Namaste, I have a question about my remedy: %1$s</string>
+
+    <!-- Dream Feed & Wallet Relative Label Strings -->
+    <string name="dream_drishti_added">Drishti Added</string>
+    <string name="dream_drishti_awaiting">Awaiting Drishti</string>
+    <string name="dream_time_recently">Recently</string>
+    <string name="dream_time_just_now">Just now</string>
+    <string name="dream_time_mins_ago">%1$dm ago</string>
+    <string name="dream_time_hours_ago">%1$dh ago</string>
+    <string name="dream_time_days_ago">%1$dd ago</string>
+    <string name="wallet_time_today">Today, %1$s</string>
+    <string name="wallet_time_yesterday">Yesterday, %1$s</string>
 </resources>

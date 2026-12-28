@@ -2,6 +2,7 @@ package com.example
 
 import com.example.ui.models.WalletTransaction
 import com.example.ui.screens.computeWalletTotals
+import com.example.ui.screens.estimateTalkMinutes
 import com.example.ui.screens.filterWalletTransactions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -81,5 +82,23 @@ class WalletFiltersTest {
         assertEquals(0.0, totals.totalDebits, 0.001)
         assertEquals(0, totals.creditCount)
         assertEquals(0, totals.debitCount)
+    }
+
+    @Test
+    fun filterWithSearchQueryMatchesTitleSubtitleAndId() {
+        assertEquals(listOf("t1"), filterWalletTransactions(sampleTransactions, "all", "razorpay").map { it.id })
+        assertEquals(listOf("t4"), filterWalletTransactions(sampleTransactions, "debits", "JOSHI").map { it.id })
+        assertEquals(listOf("t3"), filterWalletTransactions(sampleTransactions, "credits", "t3").map { it.id })
+        assertTrue(filterWalletTransactions(sampleTransactions, "credits", "joshi").isEmpty())
+    }
+
+    @Test
+    fun estimateTalkMinutesHandlesNullZeroAndPositiveBalances() {
+        assertEquals(0, estimateTalkMinutes(null))
+        assertEquals(0, estimateTalkMinutes(0.0))
+        assertEquals(0, estimateTalkMinutes(-50.0))
+        assertEquals(6, estimateTalkMinutes(100.0, ratePerMin = 15))
+        assertEquals(33, estimateTalkMinutes(500.0, ratePerMin = 15))
+        assertEquals(0, estimateTalkMinutes(100.0, ratePerMin = 0))
     }
 }

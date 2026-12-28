@@ -240,7 +240,7 @@ internal fun ChatComposerBar(
                     Surface(
                         shape = CircleShape,
                         color = colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, colorScheme.outline),
                         modifier = Modifier.size(48.dp)
                     ) {
                         IconButton(
@@ -407,7 +407,7 @@ internal fun ChatMessageBubble(
                     } else {
                         Modifier
                             .background(colorScheme.surfaceContainerLow)
-                            .border(1.dp, colorScheme.outlineVariant, bubbleShape)
+                            .border(1.dp, colorScheme.outline, bubbleShape)
                     }
                 )
         ) {
@@ -482,7 +482,7 @@ internal fun ChatTypingBubble(
     Surface(
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp),
         color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, colorScheme.outline),
         modifier = Modifier.padding(start = 2.dp)
     ) {
         Row(

@@ -253,7 +253,7 @@ internal fun CallStatusHeader(
             Surface(
                 color = colorScheme.surfaceContainerLow.copy(alpha = 0.85f),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, colorScheme.outline),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("call_question_note")

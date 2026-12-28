@@ -63,7 +63,7 @@ fun DpdpDisclaimerScreen(
     val colorScheme = MaterialTheme.colorScheme
     val canvasBg = colorScheme.background
     val cardBg = colorScheme.surfaceContainerLowest
-    val cardBorder = colorScheme.outlineVariant
+    val cardBorder = colorScheme.outline
     val insetBg = colorScheme.surfaceContainerLow
     val titleInk = colorScheme.onSurface
     val mutedInk = colorScheme.onSurfaceVariant

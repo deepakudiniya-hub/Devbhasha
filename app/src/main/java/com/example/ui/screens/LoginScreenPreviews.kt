@@ -5,7 +5,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.example.R
 import com.example.ui.theme.DevbhashaTheme
 
-@Preview(name = "1. Empty State", showSystemUi = true)
+@Preview(name = "1. Empty State (Muted CTA)", showSystemUi = true)
 @Composable
 private fun LoginScreenEmptyPreview() {
     DevbhashaTheme(darkTheme = false) {
@@ -16,14 +16,26 @@ private fun LoginScreenEmptyPreview() {
     }
 }
 
-@Preview(name = "2. Loading State", showSystemUi = true)
+@Preview(name = "2. Valid Number (Active Saffron CTA)", showSystemUi = true)
+@Composable
+private fun LoginScreenValidPhonePreview() {
+    DevbhashaTheme(darkTheme = false) {
+        LoginScreen(
+            state = LoginUiState(
+                phoneDigits = "9876543210"
+            ),
+            onEvent = {}
+        )
+    }
+}
+
+@Preview(name = "3. Loading State", showSystemUi = true)
 @Composable
 private fun LoginScreenLoadingPreview() {
     DevbhashaTheme(darkTheme = false) {
         LoginScreen(
             state = LoginUiState(
                 phoneDigits = "9876543210",
-                isTermsAccepted = true,
                 isSubmitting = true
             ),
             onEvent = {}
@@ -31,30 +43,14 @@ private fun LoginScreenLoadingPreview() {
     }
 }
 
-@Preview(name = "3. Phone Field Error", showSystemUi = true)
+@Preview(name = "4. Phone Field Error", showSystemUi = true)
 @Composable
 private fun LoginScreenPhoneErrorPreview() {
     DevbhashaTheme(darkTheme = false) {
         LoginScreen(
             state = LoginUiState(
                 phoneDigits = "1234567890",
-                isTermsAccepted = true,
                 phoneErrorRes = R.string.login_error_phone_invalid
-            ),
-            onEvent = {}
-        )
-    }
-}
-
-@Preview(name = "4. Consent Error", showSystemUi = true)
-@Composable
-private fun LoginScreenConsentErrorPreview() {
-    DevbhashaTheme(darkTheme = false) {
-        LoginScreen(
-            state = LoginUiState(
-                phoneDigits = "9876543210",
-                isTermsAccepted = false,
-                consentErrorRes = R.string.login_error_consent_required
             ),
             onEvent = {}
         )
@@ -68,7 +64,6 @@ private fun LoginScreenNetworkErrorPreview() {
         LoginScreen(
             state = LoginUiState(
                 phoneDigits = "9876543210",
-                isTermsAccepted = true,
                 snackbarMessageRes = R.string.login_error_rate_limit
             ),
             onEvent = {}
@@ -82,9 +77,7 @@ private fun LoginScreenLargeFontPreview() {
     DevbhashaTheme(darkTheme = false) {
         LoginScreen(
             state = LoginUiState(
-                phoneDigits = "9876543210",
-                isTermsAccepted = false,
-                consentErrorRes = R.string.login_error_consent_required
+                phoneDigits = "9876543210"
             ),
             onEvent = {}
         )
@@ -98,7 +91,6 @@ private fun LoginScreenOtpSuccessPreview() {
         LoginScreen(
             state = LoginUiState(
                 phoneDigits = "9876543210",
-                isTermsAccepted = true,
                 isOtpRequestSuccess = true
             ),
             onEvent = {}

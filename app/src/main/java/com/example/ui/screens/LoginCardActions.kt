@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,7 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
@@ -27,10 +28,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,13 +40,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.airbnb.lottie.LottieComposition
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieDynamicProperties
 import com.example.R
+import com.example.ui.theme.LocalDarkTheme
 
 internal enum class OtpButtonVisualState {
     IDLE,
@@ -54,6 +59,7 @@ internal enum class OtpButtonVisualState {
 
 @Composable
 internal fun LoginPrimaryOtpButton(
+    isPhoneValid: Boolean,
     isOtpRequestSuccess: Boolean,
     isSubmitting: Boolean,
     isBusy: Boolean,
@@ -71,22 +77,34 @@ internal fun LoginPrimaryOtpButton(
         isSubmitting -> OtpButtonVisualState.LOADING
         else -> OtpButtonVisualState.IDLE
     }
+    val isActiveVisual = isPhoneValid || isOtpRequestSuccess || isSubmitting
+    val animatedContainerColor by animateColorAsState(
+        targetValue = if (isActiveVisual) primarySaffron else colorScheme.surfaceContainerHigh,
+        animationSpec = tween(durationMillis = 220),
+        label = "otp_cta_container_color"
+    )
+    val animatedContentColor by animateColorAsState(
+        targetValue = if (isActiveVisual) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 220),
+        label = "otp_cta_content_color"
+    )
+
     val ctaButtonColors = ButtonDefaults.buttonColors(
-        containerColor = primarySaffron,
-        contentColor = colorScheme.onPrimary,
-        disabledContainerColor = if (isOtpRequestSuccess) {
-            primarySaffron
-        } else {
-            primarySaffron.copy(alpha = 0.65f)
-        },
-        disabledContentColor = colorScheme.onPrimary
+        containerColor = animatedContainerColor,
+        contentColor = animatedContentColor,
+        disabledContainerColor = animatedContainerColor,
+        disabledContentColor = animatedContentColor
     )
 
     Button(
         onClick = onClick,
-        enabled = !isBusy,
-        shape = CircleShape,
+        enabled = isPhoneValid && !isBusy,
+        shape = RoundedCornerShape(14.dp),
         colors = ctaButtonColors,
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = if (isActiveVisual) 1.dp else 0.dp,
+            disabledElevation = 0.dp
+        ),
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -119,7 +137,8 @@ internal fun LoginPrimaryOtpButton(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = loginText(R.string.login_cta_otp_sent, selectedLanguage),
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
@@ -132,14 +151,16 @@ internal fun LoginPrimaryOtpButton(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = loginText(R.string.login_cta_sending_otp, selectedLanguage),
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
                     OtpButtonVisualState.IDLE -> {
                         Text(
                             text = loginText(R.string.login_cta_get_otp, selectedLanguage),
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -151,7 +172,7 @@ internal fun LoginPrimaryOtpButton(
 @Composable
 internal fun LoginOrDivider(
     selectedLanguage: LoginLanguage,
-    inputBorder: Color,
+    dividerColor: Color,
     mutedInk: Color
 ) {
     Row(
@@ -161,18 +182,18 @@ internal fun LoginOrDivider(
         HorizontalDivider(
             modifier = Modifier.weight(1f),
             thickness = 1.dp,
-            color = inputBorder
+            color = dividerColor
         )
         Text(
             text = loginText(R.string.login_or_divider, selectedLanguage),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
             color = mutedInk,
-            modifier = Modifier.padding(horizontal = 12.dp)
+            modifier = Modifier.padding(horizontal = 14.dp)
         )
         HorizontalDivider(
             modifier = Modifier.weight(1f),
             thickness = 1.dp,
-            color = inputBorder
+            color = dividerColor
         )
     }
 }
@@ -181,54 +202,62 @@ internal fun LoginOrDivider(
 internal fun LoginSocialAndGuestActions(
     isBusy: Boolean,
     selectedLanguage: LoginLanguage,
-    inputBg: Color,
-    inputBorder: Color,
+    cardBg: Color,
+    outlineColor: Color,
     titleInk: Color,
     mutedInk: Color,
     onGoogleClick: () -> Unit,
     onGuestClick: () -> Unit
 ) {
-    val googleA11yLabel = loginText(R.string.login_btn_google_cd, selectedLanguage)
+    val isDark = LocalDarkTheme.current
+    val googleLabel = loginText(R.string.login_btn_google_cd, selectedLanguage)
     val guestA11yLabel = loginText(R.string.login_btn_guest_cd, selectedLanguage)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        OutlinedButton(
+        Surface(
             onClick = onGoogleClick,
             enabled = !isBusy,
-            shape = CircleShape,
-            border = BorderStroke(1.dp, inputBorder),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = inputBg,
-                contentColor = titleInk
-            ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = if (isBusy) cardBg.copy(alpha = 0.6f) else cardBg,
+            border = BorderStroke(1.dp, outlineColor),
+            shadowElevation = if (isDark || isBusy) 0.dp else 1.5.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = 52.dp)
                 .semantics(mergeDescendants = true) {
-                    contentDescription = googleA11yLabel
+                    contentDescription = googleLabel
                 }
                 .testTag("google_sign_in_button")
         ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_google_logo),
-                contentDescription = null,
-                tint = Color.Unspecified,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = loginText(R.string.login_btn_google_short, selectedLanguage),
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_google_logo),
+                    contentDescription = null,
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = googleLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = if (isBusy) titleInk.copy(alpha = 0.48f) else titleInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         TextButton(
             onClick = onGuestClick,
@@ -256,24 +285,25 @@ internal fun LoginSocialAndGuestActions(
 @Composable
 internal fun LoginSecurityFooter(
     selectedLanguage: LoginLanguage,
-    mutedInk: Color
+    mutedInk: Color,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
         Icon(
             imageVector = Icons.Outlined.Lock,
             contentDescription = null,
-            tint = mutedInk,
+            tint = mutedInk.copy(alpha = 0.85f),
             modifier = Modifier.size(14.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = loginText(R.string.login_security_note, selectedLanguage),
             style = MaterialTheme.typography.labelSmall,
-            color = mutedInk,
+            color = mutedInk.copy(alpha = 0.9f),
             textAlign = TextAlign.Center
         )
     }

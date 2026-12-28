@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.components.DevLogoIcon
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsPreferencesCard(
     isDarkTheme: Boolean,
@@ -76,7 +79,7 @@ internal fun SettingsPreferencesCard(
             .testTag("settings_support_card"),
         shape = RoundedCornerShape(20.dp),
         color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -150,18 +153,15 @@ internal fun SettingsPreferencesCard(
 
             HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-            // Language picker
-            Row(
+            // Language picker (English, हिन्दी, Hinglish)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .padding(vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(vertical = 10.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Language,
@@ -176,21 +176,34 @@ internal fun SettingsPreferencesCard(
                         color = colorScheme.onSurface
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("hi" to R.string.language_name_hi, "en" to R.string.language_name_en).forEach { (code, labelRes) ->
-                        val selected = currentLanguage == code
+                Spacer(modifier = Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 32.dp)
+                ) {
+                    listOf(
+                        Triple(com.example.utils.AppLocaleManager.LANG_EN, R.string.language_name_en, "English"),
+                        Triple(com.example.utils.AppLocaleManager.LANG_HI, R.string.language_name_hi, "हिन्दी"),
+                        Triple(com.example.utils.AppLocaleManager.LANG_HINGLISH, R.string.language_name_hinglish, "Hinglish")
+                    ).forEach { (code, labelRes, nativeLabel) ->
+                        val selected = com.example.utils.AppLocaleManager.normalize(currentLanguage) == code
                         FilterChip(
                             selected = selected,
                             onClick = { onLanguageSelect(code, labelRes) },
                             label = {
                                 Text(
-                                    text = stringResource(labelRes),
+                                    text = nativeLabel,
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                     )
                                 )
                             },
-                            modifier = Modifier.testTag("settings_language_chip_$code")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_language_chip_$code")
                         )
                     }
                 }
@@ -294,7 +307,7 @@ internal fun SettingsDpdpPrivacyCard(
             .testTag("dpdp_privacy_card"),
         shape = RoundedCornerShape(20.dp),
         color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -406,7 +419,7 @@ internal fun SettingsLegalSectionCard(
             .testTag("legal_section_card"),
         shape = RoundedCornerShape(20.dp),
         color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(

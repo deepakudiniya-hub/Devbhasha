@@ -59,7 +59,7 @@ function settlementBreakdown(s, now, overrideEndMs) {
   let bonusCharged = 0;
   let paidCharged = 0;
   let payout = 0;
-  const share = Number.isInteger(s.sharePercent) && s.sharePercent >= 0 && s.sharePercent <= 100 ? s.sharePercent : 60;
+  const share = Number.isInteger(s.sharePercent) && s.sharePercent >= 0 && s.sharePercent <= 100 ? s.sharePercent : 50;
 
   if (isFixedSession) {
     charged = used ? Math.min(held, amountPaise) : 0;

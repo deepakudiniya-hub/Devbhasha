@@ -2,12 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,7 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Help
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
@@ -29,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,64 +30,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.components.DevLogoIcon
-import com.example.ui.theme.ShlokaTextStyle
+import com.example.ui.components.DevShimmerBox
 import com.example.ui.theme.online
-import com.example.utils.localizedString
-
-data class VedicMantraItem(
-    val id: String,
-    @param:StringRes val titleRes: Int,
-    @param:StringRes val deityRes: Int,
-    val shloka: String,
-    @param:StringRes val meaningRes: Int,
-    @param:StringRes val benefitRes: Int,
-    val symbol: String = "",
-    val defaultSaved: Boolean = false
-)
-
-val DEFAULT_VEDIC_MANTRAS = listOf(
-    VedicMantraItem(
-        id = "mantra_mahamrityunjaya",
-        titleRes = R.string.mantra_mahamrityunjaya_title,
-        deityRes = R.string.mantra_mahamrityunjaya_deity,
-        shloka = "ॐ त्र्यम्बकं यजामहे सुगन्धिं पुष्टिवर्धनम्।\nउर्वारुकमिव बन्धनान्मृत्योर्मुक्षीय मामृतात्॥",
-        meaningRes = R.string.mantra_mahamrityunjaya_meaning,
-        benefitRes = R.string.mantra_mahamrityunjaya_benefit,
-        symbol = "",
-        defaultSaved = true
-    ),
-    VedicMantraItem(
-        id = "mantra_gayatri",
-        titleRes = R.string.mantra_gayatri_title,
-        deityRes = R.string.mantra_gayatri_deity,
-        shloka = "ॐ भूर्भुवः स्वः तत्सवितुर्वरेण्यं\nभर्गो देवस्य धीमहि धियो यो नः प्रचोदयात्॥",
-        meaningRes = R.string.mantra_gayatri_meaning,
-        benefitRes = R.string.mantra_gayatri_benefit,
-        symbol = "",
-        defaultSaved = true
-    ),
-    VedicMantraItem(
-        id = "mantra_ganesh",
-        titleRes = R.string.mantra_ganesh_title,
-        deityRes = R.string.mantra_ganesh_deity,
-        shloka = "ॐ गं गणपतये नमः।\nवक्रतुण्ड महाकाय सूर्यकोटि समप्रभ।\nनिर्विघ्नं कुरु मे देव सर्वकार्येषु सर्वदा॥",
-        meaningRes = R.string.mantra_ganesh_meaning,
-        benefitRes = R.string.mantra_ganesh_benefit,
-        symbol = "",
-        defaultSaved = false
-    ),
-    VedicMantraItem(
-        id = "mantra_lakshmi",
-        titleRes = R.string.mantra_lakshmi_title,
-        deityRes = R.string.mantra_lakshmi_deity,
-        shloka = "ॐ श्रीं ह्रीं क्लीं श्रीं सिद्ध लक्ष्म्यै नमः॥\nॐ हिरण्यवर्णां हरिणीं सुवर्णरजतस्रजाम्।",
-        meaningRes = R.string.mantra_lakshmi_meaning,
-        benefitRes = R.string.mantra_lakshmi_benefit,
-        symbol = "",
-        defaultSaved = false
-    )
-)
 
 @Composable
 internal fun SettingsProfileIncompleteBanner(
@@ -177,7 +114,7 @@ internal fun SettingsConsultationHistoryCard(
             .testTag("consultation_history_card"),
         shape = RoundedCornerShape(20.dp),
         color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -230,16 +167,54 @@ internal fun SettingsConsultationHistoryCard(
 
             when {
                 isLoadingQuestions -> {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 20.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_questions_loading_shimmer"),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        CircularProgressIndicator(
-                            color = colorScheme.primary,
-                            modifier = Modifier.size(26.dp)
-                        )
+                        repeat(2) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colorScheme.surface,
+                                border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        DevShimmerBox(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.72f)
+                                                .height(13.dp),
+                                            cornerRadius = 6.dp
+                                        )
+                                        DevShimmerBox(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.45f)
+                                                .height(10.dp),
+                                            cornerRadius = 5.dp
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    DevShimmerBox(
+                                        modifier = Modifier
+                                            .width(56.dp)
+                                            .height(22.dp),
+                                        cornerRadius = 11.dp
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -357,169 +332,6 @@ internal fun SettingsConsultationHistoryCard(
                                                 color = colorScheme.onSurface
                                             )
                                         }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SettingsSavedMantrasCard(
-    isHindiSettings: Boolean,
-    savedMantraIds: Set<String>,
-    onToggleSaveMantra: (VedicMantraItem, Boolean) -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val context = LocalContext.current
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("saved_mantras_card"),
-        shape = RoundedCornerShape(20.dp),
-        color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SettingsIconBadge(
-                    icon = Icons.AutoMirrored.Filled.MenuBook,
-                    contentDescription = stringResource(R.string.cd_saved_mantras),
-                    tint = colorScheme.tertiary
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = stringResource(R.string.settings_saved_mantras_title),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = colorScheme.onSurface
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_saved_mantras_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.7f))
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                DEFAULT_VEDIC_MANTRAS.forEach { mantra ->
-                    val isSaved = savedMantraIds.contains(mantra.id)
-                    var isExpanded by remember { mutableStateOf(false) }
-                    val mantraTitle = context.localizedString(mantra.titleRes, isHindiSettings)
-                    val mantraDeity = context.localizedString(mantra.deityRes, isHindiSettings)
-
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isSaved) colorScheme.surfaceContainerHigh else colorScheme.surface,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { isExpanded = !isExpanded }
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.AutoAwesome,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp),
-                                        tint = colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(
-                                            text = mantraTitle,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = if (isSaved) colorScheme.primary else colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = mantraDeity,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-
-                                IconButton(
-                                    onClick = { onToggleSaveMantra(mantra, !isSaved) }
-                                ) {
-                                    Icon(
-                                        imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                        contentDescription = context.getString(R.string.settings_mantra_save_cd),
-                                        tint = if (isSaved) colorScheme.primary else colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            AnimatedVisibility(
-                                visible = isExpanded,
-                                enter = fadeIn() + expandVertically(),
-                                exit = fadeOut() + shrinkVertically()
-                            ) {
-                                Column(modifier = Modifier.padding(top = 10.dp)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(colorScheme.surfaceContainerHigh)
-                                            .padding(12.dp)
-                                    ) {
-                                        Text(
-                                            text = mantra.shloka,
-                                            style = ShlokaTextStyle,
-                                            color = colorScheme.primary,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = context.localizedString(
-                                            R.string.settings_mantra_meaning_prefix,
-                                            isHindiSettings,
-                                            context.localizedString(mantra.meaningRes, isHindiSettings)
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colorScheme.onSurface
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = context.localizedString(
-                                                R.string.settings_mantra_benefit_prefix,
-                                                isHindiSettings,
-                                                context.localizedString(mantra.benefitRes, isHindiSettings)
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = colorScheme.tertiary,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .padding(end = 8.dp)
-                                        )
-                                        DevLogoIcon(size = 22.dp, elevation = 0.dp, showGlow = false)
                                     }
                                 }
                             }

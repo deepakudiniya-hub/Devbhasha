@@ -71,6 +71,10 @@ fun ProvideFeedbackHandler(content: @Composable () -> Unit) {
 }
 
 object HapticFeedbackHelper {
+    fun playLightTap(haptic: HapticFeedback) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+
     fun playClick(haptic: HapticFeedback) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }

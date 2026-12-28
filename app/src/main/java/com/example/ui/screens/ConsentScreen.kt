@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.ui.theme.LocalDarkTheme
+import com.example.utils.AppLocaleManager
 import com.example.utils.Constants
 import com.example.utils.CrashlyticsUtils
 import com.example.utils.UserManager
@@ -44,7 +45,9 @@ fun ConsentScreen(
 ) {
     val context = LocalContext.current
     val effectiveUserId = userId.ifBlank { userSession.getUserId() }
-    var isHindi by rememberSaveable { mutableStateOf(userSession.isHindi()) }
+    var selectedLanguage by rememberSaveable {
+        mutableStateOf(AppLocaleManager.normalize(userSession.getLanguage()))
+    }
     var isAccountConsentChecked by rememberSaveable { mutableStateOf(false) }
     var isAnalyticsOptIn by rememberSaveable { mutableStateOf(false) }
     var isNotificationsOptIn by rememberSaveable { mutableStateOf(false) }
@@ -110,63 +113,57 @@ fun ConsentScreen(
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = context.localizedString(R.string.consent_title, isHindi),
+                            text = context.localizedString(R.string.consent_title, selectedLanguage),
                             style = MaterialTheme.typography.titleLarge,
                             color = titleInk
                         )
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
+                }
 
-                    Surface(
-                        shape = CircleShape,
-                        color = cardBg,
-                        border = BorderStroke(1.dp, cardBorder)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            FilterChip(
-                                selected = isHindi,
-                                onClick = { isHindi = true },
-                                shape = CircleShape,
-                                label = {
-                                    Text(
-                                        text = "हिंदी",
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = primarySaffron,
-                                    selectedLabelColor = colorScheme.onPrimary,
-                                    containerColor = Color.Transparent,
-                                    labelColor = mutedInk
-                                ),
-                                border = null,
-                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            FilterChip(
-                                selected = !isHindi,
-                                onClick = { isHindi = false },
-                                shape = CircleShape,
-                                label = {
-                                    Text(
-                                        text = "English",
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = primarySaffron,
-                                    selectedLabelColor = colorScheme.onPrimary,
-                                    containerColor = Color.Transparent,
-                                    labelColor = mutedInk
-                                ),
-                                border = null,
-                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            )
-                        }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(
+                        AppLocaleManager.LANG_EN to "English",
+                        AppLocaleManager.LANG_HI to "हिन्दी",
+                        AppLocaleManager.LANG_HINGLISH to "Hinglish"
+                    ).forEach { (code, label) ->
+                        val isSelected = selectedLanguage == code
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedLanguage = code
+                                userSession.setLanguage(code)
+                                AppLocaleManager.applyAppLocale(context, code, recreateIfChanged = false)
+                            },
+                            shape = CircleShape,
+                            label = {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = primarySaffron,
+                                selectedLabelColor = colorScheme.onPrimary,
+                                containerColor = cardBg,
+                                labelColor = mutedInk
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = cardBorder
+                            ),
+                            modifier = Modifier
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("consent_language_chip_$code")
+                        )
                     }
                 }
 
@@ -185,13 +182,13 @@ fun ConsentScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = context.localizedString(R.string.consent_dpdp_summary_title, isHindi),
+                                text = context.localizedString(R.string.consent_dpdp_summary_title, selectedLanguage),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = primarySaffron
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = context.localizedString(R.string.consent_dpdp_summary_body, isHindi),
+                                text = context.localizedString(R.string.consent_dpdp_summary_body, selectedLanguage),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = mutedInk
                             )
@@ -214,7 +211,7 @@ fun ConsentScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = context.localizedString(R.string.consent_withdrawal_title, isHindi),
+                                    text = context.localizedString(R.string.consent_withdrawal_title, selectedLanguage),
                                     style = MaterialTheme.typography.titleSmall.copy(
                                         fontWeight = FontWeight.Bold
                                     ),
@@ -225,7 +222,7 @@ fun ConsentScreen(
                             Text(
                                 text = context.localizedString(
                                     R.string.consent_withdrawal_body,
-                                    isHindi,
+                                    selectedLanguage,
                                     Constants.GRIEVANCE_EMAIL
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
@@ -233,7 +230,7 @@ fun ConsentScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = context.localizedString(R.string.consent_read_policy, isHindi),
+                                text = context.localizedString(R.string.consent_read_policy, selectedLanguage),
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.SemiBold,
                                     textDecoration = TextDecoration.Underline
@@ -259,7 +256,7 @@ fun ConsentScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = context.localizedString(R.string.consent_prefs_title, isHindi),
+                                text = context.localizedString(R.string.consent_prefs_title, selectedLanguage),
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontWeight = FontWeight.Bold
                                 ),
@@ -272,8 +269,8 @@ fun ConsentScreen(
                             ConsentCheckboxRow(
                                 checked = isAccountConsentChecked,
                                 onCheckedChange = { isAccountConsentChecked = it },
-                                title = context.localizedString(R.string.consent_req_title, isHindi),
-                                subtitle = context.localizedString(R.string.consent_req_sub, isHindi),
+                                title = context.localizedString(R.string.consent_req_title, selectedLanguage),
+                                subtitle = context.localizedString(R.string.consent_req_sub, selectedLanguage),
                                 titleColor = titleInk,
                                 subtitleColor = mutedInk,
                                 primaryColor = primarySaffron,
@@ -287,8 +284,8 @@ fun ConsentScreen(
                             ConsentCheckboxRow(
                                 checked = isAnalyticsOptIn,
                                 onCheckedChange = { isAnalyticsOptIn = it },
-                                title = context.localizedString(R.string.consent_analytics_title, isHindi),
-                                subtitle = context.localizedString(R.string.consent_analytics_sub, isHindi),
+                                title = context.localizedString(R.string.consent_analytics_title, selectedLanguage),
+                                subtitle = context.localizedString(R.string.consent_analytics_sub, selectedLanguage),
                                 titleColor = titleInk,
                                 subtitleColor = mutedInk,
                                 primaryColor = primarySaffron,
@@ -302,8 +299,8 @@ fun ConsentScreen(
                             ConsentCheckboxRow(
                                 checked = isNotificationsOptIn,
                                 onCheckedChange = { isNotificationsOptIn = it },
-                                title = context.localizedString(R.string.consent_notif_title, isHindi),
-                                subtitle = context.localizedString(R.string.consent_notif_sub, isHindi),
+                                title = context.localizedString(R.string.consent_notif_title, selectedLanguage),
+                                subtitle = context.localizedString(R.string.consent_notif_sub, selectedLanguage),
                                 titleColor = titleInk,
                                 subtitleColor = mutedInk,
                                 primaryColor = primarySaffron,
@@ -356,7 +353,7 @@ fun ConsentScreen(
                                     )
                                     onConsentAccepted()
                                 } else {
-                                    submitError = context.localizedString(R.string.consent_save_error, isHindi)
+                                    submitError = context.localizedString(R.string.consent_save_error, selectedLanguage)
                                 }
                             }
                         }
@@ -382,7 +379,7 @@ fun ConsentScreen(
                         )
                     } else {
                         Text(
-                            text = context.localizedString(R.string.consent_continue, isHindi),
+                            text = context.localizedString(R.string.consent_continue, selectedLanguage),
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.Bold
                             ),
@@ -401,7 +398,7 @@ fun ConsentScreen(
             containerColor = cardBg,
             title = {
                 Text(
-                    text = context.localizedString(R.string.consent_policy_dialog_title, isHindi),
+                    text = context.localizedString(R.string.consent_policy_dialog_title, selectedLanguage),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = titleInk
@@ -411,7 +408,7 @@ fun ConsentScreen(
                 Text(
                     text = context.localizedString(
                         R.string.consent_policy_dialog_body,
-                        isHindi,
+                        selectedLanguage,
                         Constants.GRIEVANCE_EMAIL
                     ),
                     style = MaterialTheme.typography.bodyMedium,
@@ -424,7 +421,7 @@ fun ConsentScreen(
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text(
-                        text = context.localizedString(R.string.consent_got_it, isHindi),
+                        text = context.localizedString(R.string.consent_got_it, selectedLanguage),
                         color = primarySaffron,
                         fontWeight = FontWeight.SemiBold
                     )

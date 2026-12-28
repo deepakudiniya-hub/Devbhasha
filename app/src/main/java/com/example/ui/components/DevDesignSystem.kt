@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.LocalDarkTheme
 
 /**
  * Standardized Spacing Scale for DevBhasha
@@ -89,6 +90,7 @@ fun devShimmerBrush(): Brush {
     )
     val shimmerColors = listOf(
         colorScheme.surfaceContainer,
+        colorScheme.secondaryContainer.copy(alpha = 0.35f),
         colorScheme.surfaceContainerLowest,
         colorScheme.surfaceContainer
     )
@@ -231,6 +233,250 @@ fun DevSadhakCardSkeleton(modifier: Modifier = Modifier) {
                     cornerRadius = 14.dp
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun DevWalletTransactionSkeleton(modifier: Modifier = Modifier) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+        shadowElevation = 1.dp,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(devShimmerBrush())
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                DevShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.58f)
+                        .height(14.dp),
+                    cornerRadius = 6.dp
+                )
+                DevShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.42f)
+                        .height(11.dp),
+                    cornerRadius = 5.dp
+                )
+                DevShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.30f)
+                        .height(9.dp),
+                    cornerRadius = 4.dp
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                DevShimmerBox(
+                    modifier = Modifier
+                        .width(54.dp)
+                        .height(14.dp),
+                    cornerRadius = 6.dp
+                )
+                DevShimmerBox(
+                    modifier = Modifier
+                        .width(48.dp)
+                        .height(18.dp),
+                    cornerRadius = 999.dp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun DevRemedyCardSkeleton(modifier: Modifier = Modifier) {
+    val isDark = LocalDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, colorScheme.outline),
+        shadowElevation = if (isDark) 0.dp else 2.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DevShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.55f)
+                        .height(18.dp),
+                    cornerRadius = 6.dp
+                )
+                DevShimmerBox(
+                    modifier = Modifier
+                        .width(64.dp)
+                        .height(22.dp),
+                    cornerRadius = 999.dp
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DevShimmerBox(
+                    modifier = Modifier
+                        .width(72.dp)
+                        .height(20.dp),
+                    cornerRadius = 999.dp
+                )
+                DevShimmerBox(
+                    modifier = Modifier
+                        .width(60.dp)
+                        .height(20.dp),
+                    cornerRadius = 999.dp
+                )
+            }
+            DevShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(13.dp),
+                cornerRadius = 6.dp
+            )
+            DevShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.78f)
+                    .height(13.dp),
+                cornerRadius = 6.dp
+            )
+            DevShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp),
+                cornerRadius = 12.dp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                DevShimmerBox(
+                    modifier = Modifier
+                        .width(64.dp)
+                        .height(20.dp),
+                    cornerRadius = 6.dp
+                )
+                DevShimmerBox(
+                    modifier = Modifier
+                        .width(64.dp)
+                        .height(20.dp),
+                    cornerRadius = 6.dp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun DevCommentSkeleton(modifier: Modifier = Modifier) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, colorScheme.outline),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(devShimmerBrush())
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                DevShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.38f)
+                        .height(12.dp),
+                    cornerRadius = 5.dp
+                )
+                DevShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(11.dp),
+                    cornerRadius = 5.dp
+                )
+                DevShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(11.dp),
+                    cornerRadius = 5.dp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun DevReviewCardSkeleton(modifier: Modifier = Modifier) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, colorScheme.outline),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DevShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.42f)
+                        .height(13.dp),
+                    cornerRadius = 5.dp
+                )
+                DevShimmerBox(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .height(16.dp),
+                    cornerRadius = 999.dp
+                )
+            }
+            DevShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp),
+                cornerRadius = 5.dp
+            )
+            DevShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.65f)
+                    .height(12.dp),
+                cornerRadius = 5.dp
+            )
         }
     }
 }

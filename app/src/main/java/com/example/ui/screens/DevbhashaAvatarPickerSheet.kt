@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.DevSheetDragHandle
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -55,15 +57,7 @@ fun DevbhashaAvatarPickerSheet(
         onDismissRequest = onDismiss,
         containerColor = colorScheme.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Surface(
-                shape = CircleShape,
-                color = colorScheme.outlineVariant,
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .size(width = 40.dp, height = 4.dp)
-            ) {}
-        }
+        dragHandle = { DevSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier

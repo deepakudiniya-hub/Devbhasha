@@ -1,13 +1,18 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -30,12 +35,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.LocalDarkTheme
 import com.example.utils.localizedString
 import java.util.Locale
 
@@ -108,59 +116,78 @@ internal fun DreamFeedTopicFiltersRow(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("dream_topic_filters_row")
-    ) {
-        items(DreamTopicFilter.entries, key = { it.name }) { filter ->
-            val isSavedChip = filter == DreamTopicFilter.SAVED
-            val isSelected = selectedTopic == filter || (isSavedChip && effectiveSavedOnly)
-            val chipLabel = if (isSavedChip && savedCount > 0) {
-                context.localizedString(R.string.dream_filter_saved_count, isHindi, savedCount)
-            } else {
-                context.localizedString(filter.labelRes, isHindi)
-            }
-            Surface(
-                shape = CircleShape,
-                color = if (isSelected) colorScheme.primary else colorScheme.surfaceContainerLow,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isSelected) colorScheme.primary else colorScheme.outlineVariant
-                ),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(CircleShape)
-                    .clickable { onSelectFilter(filter) }
-                    .testTag("dream_filter_chip_${filter.name.lowercase(Locale.ROOT)}")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+    Box(modifier = modifier.fillMaxWidth()) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(end = 24.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("dream_topic_filters_row")
+        ) {
+            items(DreamTopicFilter.entries, key = { it.name }) { filter ->
+                val isSavedChip = filter == DreamTopicFilter.SAVED
+                val isSelected = selectedTopic == filter || (isSavedChip && effectiveSavedOnly)
+                val chipLabel = if (isSavedChip && savedCount > 0) {
+                    context.localizedString(R.string.dream_filter_saved_count, isHindi, savedCount)
+                } else {
+                    context.localizedString(filter.labelRes, isHindi)
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = when {
+                        isSelected -> colorScheme.primary
+                        isDark -> colorScheme.surfaceContainerLow
+                        else -> colorScheme.surfaceContainerLowest
+                    },
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isSelected) colorScheme.primary else colorScheme.outline
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(CircleShape)
+                        .clickable { onSelectFilter(filter) }
+                        .testTag("dream_filter_chip_${filter.name.lowercase(Locale.ROOT)}")
                 ) {
-                    if (isSavedChip) {
-                        Icon(
-                            imageVector = if (isSelected) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                            contentDescription = null,
-                            tint = if (isSelected) colorScheme.onPrimary else colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        if (isSavedChip) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                                contentDescription = null,
+                                tint = if (isSelected) colorScheme.onPrimary else colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = chipLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (isSelected) colorScheme.onPrimary else colorScheme.onSurface,
+                            maxLines = 1
                         )
                     }
-                    Text(
-                        text = chipLabel,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        color = if (isSelected) colorScheme.onPrimary else colorScheme.onSurface,
-                        maxLines = 1
-                    )
                 }
             }
         }
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(24.dp)
+                .height(48.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, colorScheme.background)
+                    )
+                )
+        )
     }
 }
 
@@ -204,12 +231,14 @@ internal fun DreamFeedGuestBanner(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
     Surface(
         onClick = onRequestLogin,
         shape = MaterialTheme.shapes.large,
-        color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.28f)),
+        color = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, colorScheme.outline),
+        shadowElevation = if (isDark) 0.dp else 2.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(

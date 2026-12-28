@@ -131,7 +131,7 @@ fun HelpSupportScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
                     color = colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant)
+                    border = BorderStroke(1.dp, colorScheme.outline)
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -238,7 +238,7 @@ fun HelpSupportScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
                     color = colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant)
+                    border = BorderStroke(1.dp, colorScheme.outline)
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

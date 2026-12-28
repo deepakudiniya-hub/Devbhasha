@@ -49,16 +49,7 @@ fun PreConsultationDisclaimerBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = {
-            Surface(
-                modifier = Modifier
-                    .padding(vertical = 10.dp)
-                    .width(40.dp)
-                    .height(4.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.outlineVariant
-            ) {}
-        },
+        dragHandle = { DevSheetDragHandle() },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(

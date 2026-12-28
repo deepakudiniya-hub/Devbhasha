@@ -16,7 +16,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -63,6 +62,7 @@ import com.example.utils.DeviceUtils
 import com.example.utils.RazorpayPaymentManager
 import com.example.utils.ThemePreferencesManager
 import com.example.utils.UserSession
+import com.example.utils.localizedString
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -159,8 +159,15 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         var biometricGateError by mutableStateOf<String?>(null)
         var currentUserNameState by mutableStateOf("Devotee")
         var currentUserIdState by mutableStateOf("")
-        var currentScreenState by mutableStateOf(AppScreen.LOGIN)
-        splashScreen.setKeepOnScreenCondition { isResolvingStartupSession || isAwaitingBiometric }
+        var currentScreenState by mutableStateOf<AppScreen?>(null)
+        splashScreen.setKeepOnScreenCondition { isResolvingStartupSession || currentScreenState == null || isAwaitingBiometric }
+        splashScreen.setOnExitAnimationListener { splashScreenView ->
+            splashScreenView.view.animate()
+                .alpha(0f)
+                .setDuration(180L)
+                .withEndAction { splashScreenView.remove() }
+                .start()
+        }
 
         val lockGate: (String?) -> Unit = { errorMessage ->
             biometricUnlockedForIntents = false
@@ -238,7 +245,10 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                     StartupVaultSnapshot(wasLoggedIn, uid, role, name, phone, needsBio)
                 }
 
-            val resolvedAuth = resolveFirebaseAuthState(waitMillis = if (sessionWasLoggedIn) 1500L else 250L)
+            val resolvedAuth = resolveFirebaseAuthState(
+                waitMillis = if (sessionWasLoggedIn) 2500L else 250L,
+                sessionWasLoggedIn = sessionWasLoggedIn
+            )
             val firebaseUser = resolvedAuth.user
             val startupUid = firebaseUser?.uid ?: cachedUid
             if (analyticsConsent && startupUid.isNotBlank() && startupUid != "guest_explorer") {
@@ -315,24 +325,11 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
             val context = LocalContext.current
             val themePrefs = remember { ThemePreferencesManager.getInstance(context) }
             val themeScope = rememberCoroutineScope()
-            val systemDark = isSystemInDarkTheme()
-            val isDarkTheme by themePrefs.darkModeFlow.collectAsStateWithLifecycle(initialValue = systemDark)
+            val isDarkTheme by themePrefs.darkModeFlow.collectAsStateWithLifecycle(initialValue = false)
 
             DevbhashaTheme(darkTheme = isDarkTheme) {
                 val userSession = remember { UserSession(context) }
                 var showSplashOverlay by rememberSaveable { mutableStateOf(!userSession.hasSeenSplashOverlay()) }
-
-                var currentUserName by remember { mutableStateOf(currentUserNameState) }
-                var currentUserId by remember { mutableStateOf(currentUserIdState) }
-                var currentScreen by remember { mutableStateOf(currentScreenState) }
-
-                LaunchedEffect(currentUserNameState, currentUserIdState, currentScreenState, isResolvingStartupSession) {
-                    if (!isResolvingStartupSession) {
-                        currentUserName = currentUserNameState
-                        currentUserId = currentUserIdState
-                        currentScreen = currentScreenState
-                    }
-                }
                 
                 // Config State (Firestore + Firebase Remote Config)
                 val remoteConfig by com.example.utils.RemoteConfigManager.configState.collectAsStateWithLifecycle()
@@ -385,18 +382,19 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 val showUpdateRequired = firestoreUpdateRequired ||
                     (remoteConfig.minVersionCodeSeeker > 0 && BuildConfig.VERSION_CODE < remoteConfig.minVersionCodeSeeker)
 
-                DisposableEffect(currentScreen) {
+                DisposableEffect(currentScreenState) {
+                    val screen = currentScreenState ?: return@DisposableEffect onDispose {}
                     runCatching {
                         com.example.utils.PerformanceMonitor.startScreenRenderTrace(
-                            screenName = currentScreen.name,
+                            screenName = screen.name,
                             activity = this@MainActivity
                         )
-                        com.example.utils.PerformanceMonitor.stopAppStartupTrace(currentScreen.name)
+                        com.example.utils.PerformanceMonitor.stopAppStartupTrace(screen.name)
                     }.onFailure { Log.e("MainActivity", "Performance trace start/stop error", it) }
                     onDispose {
                         runCatching {
                             com.example.utils.PerformanceMonitor.stopScreenRenderTrace(
-                                screenName = currentScreen.name,
+                                screenName = screen.name,
                                 activity = this@MainActivity
                             )
                         }
@@ -422,7 +420,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 ) { granted ->
                     hasNotificationPermission = granted
                     if (granted) {
-                        syncFcmTokenAndTopics(userSession, currentUserId)
+                        syncFcmTokenAndTopics(userSession, currentUserIdState)
                     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         val canAskAgain = ActivityCompat.shouldShowRequestPermissionRationale(
                             this@MainActivity,
@@ -452,9 +450,10 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
 
-                LaunchedEffect(currentScreen, currentUserId, isBiometricUnlocked) {
+                LaunchedEffect(currentScreenState, currentUserIdState, isBiometricUnlocked) {
+                    val screen = currentScreenState ?: return@LaunchedEffect
                     if (!isBiometricUnlocked) return@LaunchedEffect
-                    if (currentScreen != AppScreen.USER_HOME) return@LaunchedEffect
+                    if (screen != AppScreen.USER_HOME) return@LaunchedEffect
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
 
                     val permissionGranted = ContextCompat.checkSelfPermission(
@@ -465,7 +464,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                     if (permissionGranted) return@LaunchedEffect
 
                     val notifPrefs = context.getSharedPreferences("devbhasha_user_prefs", Context.MODE_PRIVATE)
-                    val promptKey = if (currentUserId.isNotBlank()) "notif_perm_prompted_$currentUserId" else "notif_perm_prompted_device"
+                    val promptKey = if (currentUserIdState.isNotBlank()) "notif_perm_prompted_$currentUserIdState" else "notif_perm_prompted_device"
                     if (notifPrefs.getBoolean(promptKey, false)) return@LaunchedEffect
 
                     notifPrefs.edit().putBoolean(promptKey, true).apply()
@@ -480,21 +479,22 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                     }
                 }
 
-                LaunchedEffect(currentScreen, isBiometricUnlocked) {
+                LaunchedEffect(currentScreenState, isBiometricUnlocked) {
+                    val screen = currentScreenState ?: return@LaunchedEffect
                     if (!isBiometricUnlocked) return@LaunchedEffect
                     runCatching {
                         val bundle = android.os.Bundle()
-                        bundle.putString(FirebaseAnalytics.Param.SCREEN_NAME, currentScreen.name)
+                        bundle.putString(FirebaseAnalytics.Param.SCREEN_NAME, screen.name)
                         bundle.putString(FirebaseAnalytics.Param.SCREEN_CLASS, "MainActivity")
                         firebaseAnalytics?.logEvent(FirebaseAnalytics.Event.SCREEN_VIEW, bundle)
                     }.onFailure { Log.e("MainActivity", "Failed to log screen view", it) }
 
                     // Handle notification link from launch intent
-                    runCatching { handleNotificationLinkIntent(intent) }
+                    runCatching { handleTrustedNotificationLinkIntent(this@MainActivity, intent) }
                         .onFailure { Log.e("MainActivity", "Failed to handle notification link intent", it) }
                 }
 
-                val notifPromptKey = if (currentUserId.isNotBlank()) "notif_perm_prompted_$currentUserId" else "notif_perm_prompted_device"
+                val notifPromptKey = if (currentUserIdState.isNotBlank()) "notif_perm_prompted_$currentUserIdState" else "notif_perm_prompted_device"
                 val isHindiUi = userSession.isHindi()
                 if (showNotificationRationaleDialog) {
                     AlertDialog(
@@ -505,17 +505,13 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                         },
                         title = {
                             Text(
-                                text = if (isHindiUi) "परामर्श सूचनाएं चालू करें" else "Enable Consultation Alerts",
+                                text = context.localizedString(R.string.notif_rationale_title, isHindiUi),
                                 fontWeight = FontWeight.Bold
                             )
                         },
                         text = {
                             Text(
-                                text = if (isHindiUi) {
-                                    "साधकों के संदेश, ऑडियो कॉल अपडेट और परामर्श रिमाइंडर समय पर पाने के लिए नोटिफिकेशन की अनुमति दें।"
-                                } else {
-                                    "Allow notifications to receive timely Sadhak replies, voice call alerts, and consultation reminders."
-                                }
+                                text = context.localizedString(R.string.notif_rationale_body, isHindiUi)
                             )
                         },
                         confirmButton = {
@@ -530,7 +526,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                 },
                                 modifier = Modifier.testTag("notification_rationale_allow_button")
                             ) {
-                                Text(if (isHindiUi) "अनुमति दें" else "Allow")
+                                Text(context.localizedString(R.string.notif_rationale_allow, isHindiUi))
                             }
                         },
                         dismissButton = {
@@ -542,7 +538,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                 },
                                 modifier = Modifier.testTag("notification_rationale_dismiss_button")
                             ) {
-                                Text(if (isHindiUi) "अभी नहीं" else "Not Now")
+                                Text(context.localizedString(R.string.notif_rationale_not_now, isHindiUi))
                             }
                         }
                     )
@@ -553,28 +549,24 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                         onDismissRequest = { showNotificationSettingsDialog = false },
                         title = {
                             Text(
-                                text = if (isHindiUi) "नोटिफिकेशन बंद हैं" else "Notifications Disabled",
+                                text = context.localizedString(R.string.notif_disabled_title, isHindiUi),
                                 fontWeight = FontWeight.Bold
                             )
                         },
                         text = {
                             Text(
-                                text = if (isHindiUi) {
-                                    "परामर्श और कॉल अलर्ट पाने के लिए आप ऐप सेटिंग्स में जाकर नोटिफिकेशन चालू कर सकते हैं।"
-                                } else {
-                                    "To receive consultation replies and call alerts, enable notifications for Devbhasha in app settings."
-                                }
+                                text = context.localizedString(R.string.notif_disabled_body, isHindiUi)
                             )
                         },
                         confirmButton = {
                             Button(
                                 onClick = {
                                     showNotificationSettingsDialog = false
-                                    openNotificationSettings()
+                                    openAppNotificationSettings(this@MainActivity)
                                 },
                                 modifier = Modifier.testTag("notification_open_settings_button")
                             ) {
-                                Text(if (isHindiUi) "सेटिंग्स खोलें" else "Open Settings")
+                                Text(context.localizedString(R.string.notif_disabled_open_settings, isHindiUi))
                             }
                         },
                         dismissButton = {
@@ -582,7 +574,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                 onClick = { showNotificationSettingsDialog = false },
                                 modifier = Modifier.testTag("notification_settings_dismiss_button")
                             ) {
-                                Text(if (isHindiUi) "बंद करें" else "Cancel")
+                                Text(context.localizedString(R.string.notif_disabled_cancel, isHindiUi))
                             }
                         }
                     )
@@ -590,7 +582,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     when {
-                        isResolvingStartupSession -> {
+                        isResolvingStartupSession || currentScreenState == null -> {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -599,6 +591,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                         }
                         !isBiometricUnlocked -> {
                             BiometricLockScreen(
+                                context = context,
                                 errorText = biometricGateError,
                                 isHindiUi = isHindiUi,
                                 onRetry = launchBiometricGate,
@@ -608,7 +601,8 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                         showMaintenance -> MaintenanceScreen(currentMaintenanceMessage)
                         showUpdateRequired -> UpdateRequiredScreen(context)
                         else -> {
-                            Crossfade(targetState = currentScreen, label = "screen_transition") { screen ->
+                            val activeScreen = currentScreenState ?: return@Box
+                            Crossfade(targetState = activeScreen, label = "screen_transition") { screen ->
                                 when (screen) {
                                     AppScreen.LOGIN -> {
                                         LoginScreen(
@@ -637,15 +631,12 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                                 )
                                                 currentUserNameState = name
                                                 currentUserIdState = uid
-                                                currentUserName = name
-                                                currentUserId = uid
                                                 val nextScreen = if (isGuest) {
                                                     AppScreen.USER_HOME
                                                 } else {
                                                     resolvePostAuthScreen(userSession, uid)
                                                 }
                                                 currentScreenState = nextScreen
-                                                currentScreen = nextScreen
                                             },
                                             modifier = Modifier.fillMaxSize()
                                         )
@@ -653,13 +644,11 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
 
                                     AppScreen.CONSENT -> {
                                         ConsentScreen(
-                                            userId = currentUserId,
+                                            userId = currentUserIdState,
                                             userSession = userSession,
                                             onConsentAccepted = {
                                                 if (!isBiometricUnlocked) return@ConsentScreen
-                                                val nextScreen = resolvePostAuthScreen(userSession, currentUserId)
-                                                currentScreenState = nextScreen
-                                                currentScreen = nextScreen
+                                                currentScreenState = resolvePostAuthScreen(userSession, currentUserIdState)
                                             },
                                             modifier = Modifier.fillMaxSize()
                                         )
@@ -667,17 +656,15 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
 
                                     AppScreen.DISCLAIMER -> {
                                         DpdpDisclaimerScreen(
-                                            userId = currentUserId,
+                                            userId = currentUserIdState,
                                             userSession = userSession,
                                             onDisclaimerAccepted = {
                                                 if (!isBiometricUnlocked) return@DpdpDisclaimerScreen
                                                 currentScreenState = AppScreen.USER_HOME
-                                                currentScreen = AppScreen.USER_HOME
                                             },
                                             onBackClick = {
                                                 if (!isBiometricUnlocked) return@DpdpDisclaimerScreen
                                                 currentScreenState = AppScreen.CONSENT
-                                                currentScreen = AppScreen.CONSENT
                                             },
                                             modifier = Modifier.fillMaxSize()
                                         )
@@ -685,11 +672,11 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
 
                                     AppScreen.USER_HOME -> {
                                         HomeScreen(
-                                            userName = currentUserName,
-                                            userId = currentUserId,
+                                            userName = currentUserNameState,
+                                            userId = currentUserIdState,
                                             appConfig = appConfig,
                                             onLogoutClick = {
-                                                val isGuestSession = currentUserId == "guest_explorer" ||
+                                                val isGuestSession = currentUserIdState == "guest_explorer" ||
                                                     FirebaseAuth.getInstance().currentUser == null
                                                 if (!isGuestSession) {
                                                     runCatching {
@@ -710,9 +697,6 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                                 currentUserIdState = ""
                                                 currentUserNameState = "Seeker"
                                                 currentScreenState = AppScreen.LOGIN
-                                                currentUserId = ""
-                                                currentUserName = "Seeker"
-                                                currentScreen = AppScreen.LOGIN
                                             },
                                             onThemeToggle = { enabled ->
                                                 themeScope.launch { themePrefs.setDarkMode(enabled) }
@@ -751,7 +735,10 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         val confirmedByListener: Boolean
     )
 
-    private suspend fun resolveFirebaseAuthState(waitMillis: Long): AuthResolution {
+    private suspend fun resolveFirebaseAuthState(
+        waitMillis: Long,
+        sessionWasLoggedIn: Boolean = false
+    ): AuthResolution {
         val auth = runCatching { FirebaseAuth.getInstance() }
             .onFailure { Log.e("MainActivity", "Failed to acquire FirebaseAuth instance", it) }
             .getOrNull() ?: return AuthResolution(user = null, confirmedByListener = false)
@@ -763,13 +750,23 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
             return AuthResolution(user = immediateUser, confirmedByListener = true)
         }
 
+        val sawNullCallback = java.util.concurrent.atomic.AtomicBoolean(false)
         val listenerResolution = withTimeoutOrNull(waitMillis) {
             suspendCancellableCoroutine<AuthResolution> { cont ->
                 var listenerRef: FirebaseAuth.AuthStateListener? = null
                 val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-                    if (cont.isActive) {
+                    if (!cont.isActive) return@AuthStateListener
+                    val user = firebaseAuth.currentUser
+                    if (user != null) {
                         listenerRef?.let { runCatching { firebaseAuth.removeAuthStateListener(it) } }
-                        cont.resume(AuthResolution(user = firebaseAuth.currentUser, confirmedByListener = true))
+                        cont.resume(AuthResolution(user = user, confirmedByListener = true))
+                    } else if (!sessionWasLoggedIn) {
+                        listenerRef?.let { runCatching { firebaseAuth.removeAuthStateListener(it) } }
+                        cont.resume(AuthResolution(user = null, confirmedByListener = true))
+                    } else {
+                        // Do not resume immediately on the first null when a session was persisted;
+                        // wait until either a non-null user restores from disk or the timeout expires.
+                        sawNullCallback.set(true)
                     }
                 }
                 listenerRef = listener
@@ -779,17 +776,22 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 }
             }
         }
-        return listenerResolution ?: AuthResolution(
-            user = runCatching { auth.currentUser }.getOrNull(),
-            confirmedByListener = false
-        )
+        if (listenerResolution != null) {
+            return listenerResolution
+        }
+        val fallbackUser = runCatching { auth.currentUser }.getOrNull()
+        return if (fallbackUser != null) {
+            AuthResolution(user = fallbackUser, confirmedByListener = true)
+        } else {
+            AuthResolution(user = null, confirmedByListener = sawNullCallback.get())
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (biometricUnlockedForIntents) {
-            handleNotificationLinkIntent(intent)
+            handleTrustedNotificationLinkIntent(this, intent)
         }
     }
 
@@ -869,195 +871,6 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         }.onFailure { e ->
             Log.w("MainActivity", "FCM token retrieval error: ${e.message}")
             CrashlyticsUtils.logException(e, "FCM token retrieval exception")
-        }
-    }
-
-    private fun handleNotificationLinkIntent(targetIntent: Intent?) {
-        val link = targetIntent?.getStringExtra("EXTRA_NOTIFICATION_LINK")?.takeIf { it.isNotBlank() }
-            ?: targetIntent?.getStringExtra("link")?.takeIf { it.isNotBlank() }
-            ?: return
-        targetIntent?.removeExtra("EXTRA_NOTIFICATION_LINK")
-        targetIntent?.removeExtra("link")
-        val parsedUri = runCatching { Uri.parse(link) }.getOrNull() ?: return
-        val host = parsedUri.host?.lowercase().orEmpty()
-        val isTrustedHost = host == "devbhasha.com" ||
-            host.endsWith(".devbhasha.com") ||
-            host == "devbhasha-d9e22.web.app" ||
-            host == "devbhasha-d9e22.firebaseapp.com"
-        if (parsedUri.scheme != "https" || !isTrustedHost) {
-            Log.w("MainActivity", "Blocked untrusted notification link host: $host")
-            return
-        }
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, parsedUri))
-        }.onFailure { e ->
-            Log.e("MainActivity", "Failed to open notification link: ${parsedUri.scheme}://${parsedUri.host}", e)
-        }
-    }
-
-    private fun openNotificationSettings() {
-        val primaryIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            }
-        } else {
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.fromParts("package", packageName, null)
-            }
-        }
-        runCatching { startActivity(primaryIntent) }.onFailure {
-            runCatching {
-                startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.fromParts("package", packageName, null)
-                    }
-                )
-            }
-        }
-    }
-
-    @Composable
-    private fun BiometricLockScreen(
-        errorText: String?,
-        isHindiUi: Boolean,
-        onRetry: () -> Unit,
-        onExit: () -> Unit
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(32.dp)
-                .testTag("biometric_lock_screen"),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Filled.Lock,
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = stringResource(R.string.biometric_title),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center
-                )
-                if (!errorText.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = errorText,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
-                        textAlign = TextAlign.Center
-                    )
-                }
-                Spacer(modifier = Modifier.height(24.dp))
-                Button(
-                    onClick = onRetry,
-                    modifier = Modifier.testTag("biometric_retry_button")
-                ) {
-                    Text(text = if (isHindiUi) "पुनः प्रयास करें" else "Retry")
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                TextButton(
-                    onClick = onExit,
-                    modifier = Modifier.testTag("biometric_exit_button")
-                ) {
-                    Text(text = if (isHindiUi) "बंद करें" else "Exit")
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun MaintenanceScreen(message: String = "") {
-        val maintenanceTitle = stringResource(R.string.maintenance_title)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(32.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Filled.Settings,
-                    contentDescription = maintenanceTitle,
-                    modifier = Modifier.size(80.dp),
-                    tint = MaterialTheme.colorScheme.secondary
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = maintenanceTitle,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = message.ifBlank { maintenanceTitle },
-                    fontSize = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
-
-    @Composable
-    private fun UpdateRequiredScreen(context: android.content.Context) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(32.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Filled.SystemUpdate,
-                    contentDescription = stringResource(R.string.update_required_icon_cd),
-                    modifier = Modifier.size(80.dp),
-                    tint = MaterialTheme.colorScheme.secondary
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = stringResource(R.string.update_required_title),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.update_required_body),
-                    fontSize = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(32.dp))
-                Button(
-                    onClick = {
-                        try {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
-                            context.startActivity(intent)
-                        } catch (e: Exception) {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${context.packageName}"))
-                            context.startActivity(intent)
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(stringResource(R.string.update_required_cta), fontWeight = FontWeight.Bold)
-                }
-            }
         }
     }
 

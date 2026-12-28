@@ -464,6 +464,21 @@ object SadhakRepository {
             it.startsWith("gs://", ignoreCase = true) || it.contains("/")
         } ?: ""
 
+        fun extractLanguages(doc: DocumentSnapshot?): List<String> {
+            if (doc == null) return emptyList()
+            val raw = doc.get("languages")
+                ?: doc.get("spokenLanguages")
+                ?: doc.get("language")
+                ?: return emptyList()
+            val items = when (raw) {
+                is List<*> -> raw.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                is String -> raw.split(",", "|", "/", "•").map { it.trim() }.filter { it.isNotEmpty() }
+                else -> emptyList()
+            }
+            return items.distinctBy { it.lowercase() }
+        }
+        val resolvedLanguages = extractLanguages(primary).ifEmpty { extractLanguages(secondary) }
+
         return SadhakItem(
             id = resolvedId,
             nameHi = nameHi,
@@ -483,7 +498,8 @@ object SadhakRepository {
             chatPricePerMin = chatPrice,
             callPricePerMin = callPrice,
             sessionPrice30Min = sessionPrice,
-            photoUrl = resolvedPhotoUrl
+            photoUrl = resolvedPhotoUrl,
+            languages = resolvedLanguages
         )
     }
 }

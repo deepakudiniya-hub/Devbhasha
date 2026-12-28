@@ -55,7 +55,8 @@ data class SadhakItem(
     val chatPricePerMin: Int = 0,
     val callPricePerMin: Int = 0,
     val sessionPrice30Min: Int = 0,
-    val photoUrl: String = ""
+    val photoUrl: String = "",
+    val languages: List<String> = emptyList()
 ) {
     fun getAvatarRes(): Int {
         val hash = if (id.isNotBlank()) id.hashCode() else nameHi.hashCode()

@@ -5,8 +5,9 @@
     <string name="login_brand_name">देवभाषा</string>
     <string name="login_hero_subtitle">सत्यापित साधकों से व्यक्तिगत आध्यात्मिक मार्गदर्शन</string>
     <string name="login_logo_cd">देवभाषा लोगो</string>
-    <string name="login_language_hi">हिंदी</string>
+    <string name="login_language_hi">हिन्दी</string>
     <string name="login_language_en">अंग्रेज़ी</string>
+    <string name="login_language_hinglish">Hinglish</string>
     <string name="login_language_toggle_cd">भाषा बदलें, वर्तमान %1$s</string>
     <string name="login_mobile_label">मोबाइल नंबर</string>
     <string name="login_phone_placeholder">98765 43210</string>
@@ -16,7 +17,8 @@
     <string name="login_consent_terms">नियम एवं शर्तें</string>
     <string name="login_consent_and">" और "</string>
     <string name="login_consent_privacy">गोपनीयता नीति</string>
-    <string name="login_consent_checkbox_cd">शर्तों और गोपनीयता नीति से सहमति</string>
+    <string name="login_legal_notice">जारी रखकर, आप हमारी %1$s एवं %2$s से सहमत होते हैं</string>
+    <string name="login_legal_terms">सेवा की शर्तों</string>
     <string name="login_cta_get_otp">ओटीपी प्राप्त करें</string>
     <string name="login_cta_sending_otp">ओटीपी भेजा जा रहा है…</string>
     <string name="login_cta_otp_sent">ओटीपी भेजा गया</string>
@@ -47,8 +49,9 @@
     <string name="login_otp_sent_toast">सत्यापन कोड भेजा गया</string>
     <string name="login_otp_auto_detected">ओटीपी स्वतः पहचान लिया गया</string>
     <string name="login_guest_name">अतिथि</string>
-    <string name="login_language_switched_hi">भाषा हिंदी में बदली गई</string>
+    <string name="login_language_switched_hi">भाषा हिन्दी में बदली गई</string>
     <string name="login_language_switched_en">भाषा अंग्रेज़ी में बदली गई</string>
+    <string name="login_language_switched_hinglish">भाषा हिंग्लिश में बदली गई</string>
 
     <!-- प्रोफ़ाइल एवं अवतार चयन -->
     <string name="avatar_picker_title">अपना अवतार चुनें</string>
@@ -131,16 +134,15 @@
     <string name="history_dispute_ok">ठीक है</string>
 
     <!-- भाषा परिवर्तन -->
-    <string name="language_name_hi">हिंदी</string>
+    <string name="language_name_hi">हिन्दी</string>
     <string name="language_name_en">अंग्रेज़ी</string>
+    <string name="language_name_hinglish">Hinglish</string>
     <string name="language_changed_toast">भाषा %1$s में बदली गई</string>
 
     <!-- सेटिंग्स स्क्रीन -->
     <string name="settings_title">सेटिंग्स एवं नियंत्रण</string>
     <string name="settings_consultation_history_title">परामर्श इतिहास</string>
     <string name="settings_consultation_history_subtitle">पूछे गए प्रश्न, समाधान व मार्गदर्शन</string>
-    <string name="settings_saved_mantras_title">संग्रहीत मंत्र एवं नित्य पाठ</string>
-    <string name="settings_saved_mantras_subtitle">नित्य जाप व साधना हेतु पावन वैदिक मंत्र</string>
     <string name="settings_support_section_title">सेटिंग्स एवं सहायता</string>
     <string name="settings_support_section_subtitle">ऐप प्राथमिकताएं, गोपनीयता एवं संपर्क</string>
     <string name="settings_theme_mode_title">थीम मोड</string>
@@ -273,7 +275,6 @@
     <string name="cd_theme_mode">थीम मोड</string>
     <string name="cd_logout">लॉगआउट</string>
     <string name="cd_history">इतिहास</string>
-    <string name="cd_saved_mantras">संग्रहीत मंत्र</string>
     <string name="cd_my_data">मेरा व्यक्तिगत डेटा</string>
     <string name="cd_withdraw_consent">सहमति वापस लें</string>
     <string name="cd_delete_account">खाता हटाएं</string>
@@ -297,8 +298,6 @@
     <string name="card_content_unavailable">सामग्री अभी उपलब्ध नहीं है, कृपया थोड़ी देर बाद देखें।</string>
     <string name="card_remedies_header">वैदिक उपाय:</string>
     <string name="settings_language_title">भाषा</string>
-    <string name="settings_mantra_added">%1$s संग्रह में जोड़ा गया</string>
-    <string name="settings_mantra_removed">%1$s संग्रह से हटाया गया</string>
     <string name="dispute_reason_did_not_start">सत्र शुरू नहीं हुआ</string>
     <string name="dispute_reason_poor_quality">खराब गुणवत्ता</string>
     <string name="dispute_reason_wrong_charge">गलत शुल्क</string>
@@ -367,9 +366,6 @@
     <string name="settings_history_status_answered">समाधान प्राप्त</string>
     <string name="settings_history_status_pending">प्रतीक्षारत</string>
     <string name="settings_history_response_label">साधक का समाधान:</string>
-    <string name="settings_mantra_save_cd">मंत्र सहेजें</string>
-    <string name="settings_mantra_meaning_prefix">सरल अर्थ: %1$s</string>
-    <string name="settings_mantra_benefit_prefix">साधना लाभ: %1$s</string>
     <string name="settings_blocked_users_title">ब्लॉक किए गए उपयोगकर्ता</string>
     <string name="settings_blocked_users_count">ब्लॉक किए गए उपयोगकर्ता (%1$d)</string>
     <string name="settings_blocked_users_empty">आपने किसी भी उपयोगकर्ता को ब्लॉक नहीं किया है।</string>
@@ -384,15 +380,13 @@
     <!-- होम खोज, संवाद एवं संदेश -->
     <string name="home_search_no_matches">\"%1$s\" के लिए कोई परिणाम नहीं।</string>
     <string name="home_search_clear">साफ़ करें</string>
+    <string name="home_recent_searches_label">हालिया</string>
+    <string name="home_recent_searches_clear">साफ़ करें</string>
     <string name="home_search_section_topics">विषय</string>
     <string name="home_search_section_cards">मार्गदर्शन कार्ड</string>
-    <string name="home_search_section_mantras">वैदिक मंत्र</string>
     <string name="home_search_section_sadhaks">सत्यापित साधक</string>
     <string name="home_search_status_online">ऑनलाइन</string>
     <string name="home_search_status_book">बुक करें</string>
-    <string name="home_notifications_title">सूचनाएं</string>
-    <string name="home_notifications_empty">अभी कोई नई सूचना नहीं है। आप सेटिंग्स से दैनिक पंचांग और सत्र अलर्ट प्रबंधित कर सकते हैं।</string>
-    <string name="home_notifications_manage">सेटिंग्स खोलें</string>
     <string name="home_sadhaks_load_error">साधक सूची अभी लोड नहीं हो सकी। कृपया पुनः प्रयास करें।</string>
     <string name="home_payment_dream_sent">भुगतान सफल! आपका सपना साधक \'%1$s\' को भेज दिया गया है।</string>
     <string name="home_payment_dream_offline">भुगतान सफल! राशि वॉलेट में जुड़ गई है। अभी कोई साधक ऑनलाइन नहीं हैं।</string>
@@ -411,13 +405,12 @@
     <string name="home_cat_career">करियर एवं व्यापार</string>
     <string name="home_cat_marriage">विवाह एवं संबंध</string>
     <string name="home_cat_health">स्वास्थ्य एवं शांति</string>
-    <string name="sadhak_header_title">सत्यापित साधक</string>
-    <string name="sadhak_header_subtitle">निजी 1:1 चैट, कॉल एवं सत्र</string>
-    <string name="sadhak_online_count">%1$d ऑनलाइन</string>
+    <string name="sadhak_showing_count">%1$d साधक</string>
     <string name="sadhak_offline_banner">आप ऑफ़लाइन हैं। लाइव उपलब्धता के लिए इंटरनेट जांचें।</string>
-    <string name="sadhak_search_cd">खोजें</string>
-    <string name="sadhak_search_hint">नाम या विशेषज्ञता खोजें...</string>
-    <string name="sadhak_search_clear_cd">खोज साफ़ करें</string>
+    <string name="sadhak_offer_badge">प्रथम रिचार्ज ऑफ़र</string>
+    <string name="sadhak_offer_title">₹100 तुरंत बोनस पाएं</string>
+    <string name="sadhak_offer_subtitle">आज वॉलेट में ₹100+ जोड़ें</string>
+    <string name="sadhak_offer_claim_cta">पाएं</string>
     <string name="sadhak_filter_all">सभी</string>
     <string name="sadhak_filter_online">ऑनलाइन</string>
     <string name="sadhak_filter_favorites">सहेजे</string>
@@ -426,9 +419,9 @@
     <string name="sadhak_filter_remedies">उपाय</string>
     <string name="sadhak_filter_family">परिवार</string>
     <string name="sadhak_sort_cd">साधक क्रम बदलें</string>
-    <string name="sadhak_sort_chip_online">ऑनलाइन</string>
-    <string name="sadhak_sort_chip_rating">रेटिंग</string>
-    <string name="sadhak_sort_chip_price">शुल्क</string>
+    <string name="sadhak_sort_chip_online">क्रम</string>
+    <string name="sadhak_sort_chip_rating">क्रम: रेटिंग</string>
+    <string name="sadhak_sort_chip_price">क्रम: शुल्क</string>
     <string name="sadhak_sort_menu_online">ऑनलाइन पहले</string>
     <string name="sadhak_sort_menu_rating">शीर्ष रेटिंग</string>
     <string name="sadhak_sort_menu_price">कम शुल्क</string>
@@ -464,7 +457,6 @@
     <string name="sadhak_reset_filters">फ़िल्टर रीसेट करें</string>
     <string name="sadhak_wallet_loading_toast">वॉलेट बैलेंस लोड हो रहा है, कृपया एक क्षण प्रतीक्षा करें।</string>
     <string name="sadhak_verified_cd">सत्यापित</string>
-    <string name="sadhak_offline_badge">ऑफ़लाइन</string>
     <string name="sadhak_default_specialty">वैदिक मार्गदर्शन</string>
     <string name="sadhak_view_reviews_cd">समीक्षाएं देखें</string>
     <string name="sadhak_save_cd">साधक सहेजें</string>
@@ -472,6 +464,7 @@
     <string name="sadhak_label_chat">चैट</string>
     <string name="sadhak_label_call">कॉल</string>
     <string name="sadhak_rate_per_min">₹%1$d/मि.</string>
+    <string name="sadhak_compact_rates">चैट ₹%1$d/मि. · कॉल ₹%2$d/मि.</string>
     <string name="sadhak_connect">संपर्क करें</string>
     <string name="sadhak_book_slot">स्लॉट बुक करें</string>
     <string name="sadhak_kyc_verified_badge">केवाईसी सत्यापित साधक</string>
@@ -550,12 +543,29 @@
     <string name="wallet_status_failed">असफल</string>
     <string name="wallet_today">आज</string>
     <string name="wallet_yesterday">कल</string>
-    <string name="dream_share_fab">सपना लिखें</string>
+    <string name="wallet_est_talk_time">~%1$d मिनट बात</string>
+    <string name="wallet_est_talk_hint">@ ₹%1$d/मिनट दर</string>
+    <string name="wallet_est_talk_cd">अनुमानित %1$d मिनट परामर्श</string>
+    <string name="wallet_search_hint">शीर्षक, विवरण या आईडी खोजें…</string>
+    <string name="wallet_search_clear_cd">खोज साफ़ करें</string>
+    <string name="wallet_empty_search_subtitle">“%1$s” से कोई लेन-देन नहीं मिला।</string>
+    <string name="wallet_filter_all_count">सभी (%1$d)</string>
+    <string name="wallet_filter_credits_count">जमा (%1$d)</string>
+    <string name="wallet_filter_debits_count">खर्च (%1$d)</string>
+    <string name="wallet_tx_detail_title">लेन-देन का विवरण</string>
+    <string name="wallet_tx_type_credit">जमा राशि</string>
+    <string name="wallet_tx_type_debit">खर्च राशि</string>
+    <string name="wallet_tx_status_label">स्थिति</string>
+    <string name="wallet_tx_date_label">दिनांक व समय</string>
+    <string name="wallet_tx_purpose_label">श्रेणी</string>
+    <string name="wallet_tx_id_label">रेफ़रेंस आईडी</string>
+    <string name="wallet_tx_copy_id">आईडी कॉपी करें</string>
+    <string name="wallet_tx_id_copied">कॉपी हो गया</string>
+    <string name="wallet_tx_close">बंद करें</string>
+    <string name="dream_inline_share_prompt">साधक दृष्टि के लिए सपना साझा करें...</string>
+    <string name="dream_inline_share_cta">साझा करें</string>
     <string name="dream_back_cd">वापस</string>
     <string name="dream_title">स्वप्न विचार</string>
-    <string name="dream_subtitle">सत्यापित साधक दृष्टि एवं सामुदायिक विमर्श</string>
-    <string name="dream_saved_filter_on_cd">सहेजे गए सपने दिखाए जा रहे हैं</string>
-    <string name="dream_saved_filter_off_cd">सहेजे गए सपने फ़िल्टर करें</string>
     <string name="dream_guest_title">अतिथि के रूप में पढ़ रहे हैं</string>
     <string name="dream_guest_subtitle">सपना साझा करने के लिए साइन इन करें।</string>
     <string name="dream_sign_in">साइन इन</string>
@@ -601,7 +611,6 @@
     <string name="dream_send_reply_cd">उत्तर भेजें</string>
     <string name="dream_share_title">अपना सपना साझा करें</string>
     <string name="dream_share_subtitle">सार्वजनिक पोस्ट · %1$s के रूप में · सत्यापित साधक उत्तर सामान्यतः 24 घंटे में।</string>
-    <string name="dream_post_anonymously">गुमनाम रूप से पोस्ट करें</string>
     <string name="dream_composer_hint">सपने में दिखे प्रतीक, मंदिर, नदी, पूर्वज या भावनाओं का वर्णन करें...</string>
     <string name="dream_sharing_progress">भेजा जा रहा है...</string>
     <string name="dream_post_as_cta">%1$s के नाम से पोस्ट करें</string>
@@ -628,42 +637,33 @@
     <string name="home_redesign_guest">अतिथि</string>
     <string name="home_redesign_seeker">साधक</string>
     <string name="home_redesign_wallet_cd">वॉलेट</string>
-    <string name="home_redesign_notifications_cd">सूचनाएं</string>
     <string name="home_redesign_profile_cd">प्रोफ़ाइल</string>
     <string name="home_redesign_search_cd">खोजें</string>
     <string name="home_redesign_search_hint">साधक, सपने, या विषय खोजें...</string>
     <string name="home_redesign_clear_search_cd">साफ़ करें</string>
-    <string name="home_redesign_daily_guidance_badge">दैनिक मार्गदर्शन</string>
-    <string name="home_redesign_quote_sun">प्रातः शांत मन से लिया गया छोटा संकल्प पूरे दिन की दिशा को स्थिर करता है। जब भीतर कृतज्ञता होती है, तो बाहरी उतार-चढ़ाव भी सहजता से स्वीकार होते हैं और निर्णय स्पष्ट होते हैं।</string>
-    <string name="home_redesign_quote_mon">मन को शांत रखने के लिए कठिन साधना आवश्यक नहीं; दिन में कुछ क्षण मौन श्वास और विनम्र वाणी ही सबसे सरल अभ्यास हैं। यही स्थिरता घर और कार्य में संतुलन लाती है।</string>
-    <string name="home_redesign_quote_tue">कठिन परिस्थिति में भय नहीं, धैर्य और स्पष्टता ही सच्चा सहारा है। आज किसी एक अधूरे कार्य को शांत मन से पूरा करें और अनावश्यक तुलना से स्वयं को मुक्त रखें।</string>
-    <string name="home_redesign_quote_wed">सही प्रश्न पूछना समाधान की पहली सीढ़ी है। बोलने से पहले दो क्षण रुकना और ध्यान से सुनना, आपसी रिश्तों और मन की शांति दोनों को गहराई देता है।</string>
-    <string name="home_redesign_quote_thu">जिन बड़ों और गुरुओं से हमें संस्कार मिले, उनका मौन आभार मन को नम्र और स्थिर बनाता है। आज कृतज्ञता के साथ एक सरल कर्तव्य निभाना ही सबसे सुंदर उपासना है।</string>
-    <string name="home_redesign_quote_fri">घर में मधुर वाणी और स्वच्छ वातावरण ही सच्ची समृद्धि का आरंभ है। संध्या समय कुछ क्षण दीप प्रकाश में शांत बैठें और दिन भर की अच्छी बातों को स्मरण करें।</string>
-    <string name="home_redesign_quote_sat">विश्राम और स्वाध्याय मन को नई स्पष्टता देते हैं। रात को सोने से पहले अनावश्यक चिंताओं को विराम दें और सरल मंत्र या शांत श्वास के साथ निद्रा का स्वागत करें।</string>
-    <string name="home_redesign_quote_less">कम पढ़ें</string>
-    <string name="home_redesign_quote_read_full">पूरा पढ़ें</string>
-    <string name="home_redesign_cta_share_dream">सपना लिखें</string>
-    <string name="home_redesign_cta_todays_upay">आज का उपाय</string>
     <string name="home_redesign_verified_sadhaks_title">सत्यापित साधक</string>
     <string name="home_redesign_online_count">%1$d ऑनलाइन</string>
     <string name="home_redesign_see_all">सभी देखें</string>
     <string name="home_redesign_no_sadhaks_online">अभी कोई साधक ऑनलाइन नहीं हैं</string>
     <string name="home_redesign_browse_sadhaks_hint">सत्यापित सूची देखें या स्लॉट बुक करें</string>
     <string name="home_redesign_browse_cta">देखें</string>
+    <string name="home_redesign_browse_sadhaks_cta">साधक देखें</string>
+    <string name="home_redesign_book_slot_cta">स्लॉट बुक करें</string>
     <string name="home_redesign_verified_cd">सत्यापित</string>
     <string name="home_redesign_default_specialty">वैदिक मार्गदर्शन</string>
     <string name="home_redesign_rate_per_min">₹%1$d/मि</string>
     <string name="home_redesign_call_cta">कॉल</string>
-    <string name="home_redesign_offer_badge">पहला रिचार्ज ऑफ़र</string>
-    <string name="home_redesign_offer_title">₹100 कैशबैक</string>
-    <string name="home_redesign_offer_subtitle">₹199+ के पहले रिचार्ज पर · पहले सत्र पर मान्य</string>
-    <string name="home_redesign_offer_claim_cta">अभी लें</string>
     <string name="home_redesign_read_all_qas">सभी %1$d प्रश्न देखें</string>
     <string name="home_redesign_pillar_dream_title">स्वप्न विचार</string>
     <string name="home_redesign_pillar_dream_subtitle">सत्यापित साधक दृष्टि</string>
-    <string name="home_redesign_pillar_remedy_title">देव रेमेडी</string>
-    <string name="home_redesign_pillar_remedy_subtitle">दैनिक शांत साधना क्रम</string>
+    <string name="home_redesign_pillar_remedy_title">साधक उपाय</string>
+    <string name="home_redesign_pillar_remedy_subtitle">साधक द्वारा सुझाए गए</string>
+    <string name="home_redesign_pillar_dream_badge">%1$d दर्ज</string>
+    <string name="home_redesign_pillar_remedy_badge">%1$d सक्रिय</string>
+    <string name="home_redesign_pillar_remedy_ratio">%1$d/%2$d सक्रिय</string>
+    <string name="home_pillar_share_cta">सपना लिखें</string>
+    <string name="home_pillar_checkin_cta">दैनिक चेक-इन</string>
+    <string name="trust_privacy_strip">100% निजी एवं गोपनीय · सत्यापित साधक</string>
     <!-- Profile Sheet Components Strings -->
     <string name="profile_sheet_choose_avatar">अवतार चुनें</string>
     <string name="profile_sheet_see_all">सभी देखें ›</string>
@@ -725,19 +725,21 @@
     <string name="recharge_close_cd">बंद करें</string>
     <string name="recharge_sync_fallback">आपका पिछला भुगतान सिंक हो रहा है।</string>
     <string name="recharge_bonus_title">पहला रिचार्ज बोनस: +₹100 अतिरिक्त</string>
-    <string name="recharge_bonus_subtitle">₹199 या अधिक जोड़ने पर स्वचालित रूप से मिलेगा</string>
+    <string name="recharge_bonus_subtitle">₹100 या अधिक जोड़ने पर स्वचालित रूप से मिलेगा</string>
     <string name="recharge_choose_amount">राशि चुनें</string>
     <string name="recharge_other_chip">अन्य</string>
     <string name="recharge_custom_hint">राशि दर्ज करें (10 - 10000)</string>
     <string name="recharge_custom_error">₹10 से ₹10,000 के बीच राशि दर्ज करें</string>
     <string name="recharge_summary_amount">रिचार्ज राशि</string>
+    <string name="recharge_summary_gst">जीएसटी (18%)</string>
     <string name="recharge_summary_bonus">बोनस क्रेडिट</string>
     <string name="recharge_summary_you_pay">आप भुगतान करेंगे</string>
     <string name="recharge_summary_total_credit">कुल क्रेडिट: ₹%1$d</string>
     <string name="recharge_preparing">ऑर्डर तैयार हो रहा है…</string>
-    <string name="recharge_pay_gpay">गूगल पे से ₹%1$d दें</string>
-    <string name="recharge_pay_phonepe">फ़ोनपे से ₹%1$d दें</string>
+    <string name="recharge_pay_gpay">गूगल पे से ₹%1$s दें</string>
+    <string name="recharge_pay_phonepe">फ़ोनपे से ₹%1$s दें</string>
     <string name="recharge_pay_other">अन्य विकल्प (यूपीआई, कार्ड, नेटबैंकिंग)</string>
+    <string name="recharge_pay_all_methods">₹%1$s का भुगतान करें (यूपीआई, कार्ड, नेटबैंकिंग)</string>
     <string name="recharge_trust_note">यूपीआई, कार्ड और नेटबैंकिंग · रेज़रपे द्वारा सुरक्षित</string>
     <string name="recharge_refund_policy">रिफंड नीति</string>
     <string name="recharge_refund_policy_body">• यदि राशि आपके बैंक खाते से कट गई है लेकिन वॉलेट में नहीं जुड़ी, तो यह आमतौर पर 5–7 कार्यदिवसों में स्वचालित रूप से वापस हो जाती है।\n\n• यदि परामर्श सत्र शुरू नहीं हो सका या गलत शुल्क कटा हो, तो सत्र इतिहास में \'समस्या रिपोर्ट करें\' चुनें या %1$s पर ईमेल करें।\n\n• उपयोग की गई परामर्श मिनट राशि वापसी योग्य नहीं है।</string>
@@ -847,7 +849,7 @@
     <!-- Floating Dock Navigation Strings -->
     <string name="dock_home">होम</string>
     <string name="dock_sadhak">साधक</string>
-    <string name="dock_poocha">पूछा</string>
+    <string name="dock_poocha">पूछें</string>
     <string name="dock_dreams">स्वप्न</string>
     <string name="dock_remedy">उपाय</string>
     <string name="dock_online_cd">%1$s, %2$d ऑनलाइन</string>
@@ -860,10 +862,10 @@
     <string name="profile_modal_guest_subtitle">अतिथि मोड · देवभाषा</string>
     <string name="profile_modal_avatar_login_required">अवतार सेट करने के लिए कृपया पहले लॉगिन करें</string>
     <string name="profile_modal_stat_balance">बैलेंस</string>
-    <string name="profile_modal_stat_free_mins">फ्री मिनट</string>
-    <string name="profile_modal_stat_verified">सत्यापन</string>
+    <string name="profile_modal_add_balance">+ जोड़ें</string>
+    <string name="profile_modal_stat_status">स्थिति</string>
     <string name="profile_modal_verified_value">सत्यापित</string>
-    <string name="profile_modal_guest_card">सपने सहेजने, फ्री मिनट पाने और सत्यापित साधकों से जुड़ने के लिए साइन इन करें</string>
+    <string name="profile_modal_guest_card">सपने सहेजने, ₹100 पहला रिचार्ज बोनस पाने और सत्यापित साधकों से जुड़ने के लिए साइन इन करें</string>
     <string name="profile_modal_edit_details">प्रोफ़ाइल एवं जन्म विवरण बदलें</string>
     <string name="profile_modal_help">सहायता एवं समर्थन</string>
     <string name="profile_modal_sign_in">साइन इन करें</string>
@@ -946,8 +948,9 @@
     <string name="card_no_comments">अभी तक कोई टिप्पणी नहीं है। पहली टिप्पणी आप लिखें!</string>
     <!-- Consent Screen Strings -->
     <string name="consent_title">गोपनीयता व सहमति</string>
-    <string name="consent_lang_hi">हिंदी</string>
+    <string name="consent_lang_hi">हिन्दी</string>
     <string name="consent_lang_en">अंग्रेज़ी</string>
+    <string name="consent_lang_hinglish">Hinglish</string>
     <string name="consent_dpdp_summary_title">डेटा संरक्षण अधिनियम 2023 के अंतर्गत सारांश</string>
     <string name="consent_dpdp_summary_body">देवभाषा आपका नाम, फ़ोन नंबर, जन्म विवरण (वैकल्पिक), परामर्श रिकॉर्ड और भुगतान इतिहास केवल सेवा देने व खाता सुरक्षा के लिए उपयोग करता है। आध्यात्मिक मार्गदर्शन चिकित्सा, कानूनी या वित्तीय सलाह नहीं है। आपकी उम्र 18 वर्ष या उससे अधिक होनी चाहिए।</string>
     <string name="consent_withdrawal_title">सहमति वापस लेना व गोपनीयता</string>
@@ -1130,25 +1133,69 @@
     <string name="default_card_default_remedy_2">सात्विक आहार अपनाएं और नियमित ध्यान करें।</string>
     <string name="default_card_default_remedy_3">किसी अनुभवी वैदिक आचार्य से व्यक्तिगत परामर्श लें।</string>
 
-    <!-- Vedic Mantras Library -->
-    <string name="mantra_mahamrityunjaya_title">महामृत्युंजय मंत्र</string>
-    <string name="mantra_mahamrityunjaya_deity">भगवान शिव</string>
-    <string name="mantra_mahamrityunjaya_meaning">हम त्रिनेत्रधारी सुगंधित व पुष्टि करने वाले भगवान शिव की वंदना करते हैं। जिस प्रकार पका हुआ खरबूजा बेल से मुक्त होता है, वैसे ही हम मृत्यु व भय से मुक्त होकर अमरता प्राप्त करें।</string>
-    <string name="mantra_mahamrityunjaya_benefit">पारंपरिक रूप से भय मुक्ति एवं मानसिक शांति के लिए जपा जाता है।</string>
 
-    <string name="mantra_gayatri_title">गायत्री महामंत्र</string>
-    <string name="mantra_gayatri_deity">सविता देव (सूर्य)</string>
-    <string name="mantra_gayatri_meaning">उस प्राणस्वरूप, दुःखनिवारक, सुखदाता, श्रेष्ठ, तेजस्वी परमपिता परमात्मा के तेज को हम अपनी बुद्धि में धारण करें, जो हमारी बुद्धि को सत्कर्मों की ओर प्रेरित करे।</string>
-    <string name="mantra_gayatri_benefit">पारंपरिक रूप से बुद्धि, एकाग्रता एवं मानसिक स्पष्टता के लिए जपा जाता है।</string>
+    <!-- Live Sadhak Upay Strings -->
+    <string name="remedy_live_title">साधक उपाय</string>
+    <string name="remedy_live_subtitle">परामर्श के बाद आपके साधक द्वारा अपडेट किए गए उपाय यहाँ स्वतः दिखाई देते हैं।</string>
+    <string name="remedy_active_count_badge">%1$d सक्रिय</string>
+    <string name="remedy_filter_active">सक्रिय</string>
+    <string name="remedy_filter_completed">पूर्ण</string>
+    <string name="remedy_empty_sadhak_title">अभी कोई साधक उपाय नहीं है</string>
+    <string name="remedy_empty_sadhak_subtitle">सत्र या पूजा के बाद जब कोई साधक उपाय साझा या अपडेट करेगा, तो वह यहाँ स्वतः दिखाई देगा।</string>
+    <string name="remedy_status_active">सक्रिय</string>
+    <string name="remedy_status_completed">पूर्ण</string>
+    <string name="remedy_updated_label">अपडेट: %1$s</string>
+    <string name="remedy_loading_text">आपके उपाय लोड हो रहे हैं…</string>
+    <string name="remedy_error_title">उपाय लोड नहीं हो सके</string>
+    <string name="remedy_error_subtitle">कृपया अपना इंटरनेट कनेक्शन जांचें और पुनः प्रयास करें।</string>
+    <string name="remedy_retry_cta">पुनः प्रयास करें</string>
+    <string name="remedy_guest_subtitle">व्यक्तिगत साधक उपाय यहाँ देखने के लिए साइन इन करें और साधक से परामर्श लें।</string>
+    <string name="remedy_consult_sadhak_cta">साधक से परामर्श करें</string>
+    <string name="remedy_empty_filtered_title">इस फ़िल्टर में कोई उपाय नहीं</string>
+    <string name="remedy_empty_filtered_subtitle">अपने साधक द्वारा साझा किए गए सभी उपाय देखने के लिए फ़िल्टर बदलें।</string>
+    <string name="remedy_show_all_cta">सभी देखें</string>
+    <string name="remedy_default_title">साधक उपाय</string>
+    <string name="remedy_read_more">और पढ़ें</string>
+    <string name="remedy_show_less">कम दिखाएं</string>
+    <string name="remedy_checkin_mark_done">आज पूर्ण करें</string>
+    <string name="remedy_checkin_done_today">आज पूर्ण</string>
+    <string name="remedy_checkin_streak">%1$d दिन लगातार</string>
+    <string name="remedy_today_progress_label">आज: %1$d/%2$d पूर्ण</string>
+    <string name="remedy_today_all_done">आज के सभी उपाय पूर्ण</string>
 
-    <string name="mantra_ganesh_title">श्री गणेश संकट नाशन मंत्र</string>
-    <string name="mantra_ganesh_deity">प्रथम पूज्य श्री गणेश</string>
-    <string name="mantra_ganesh_meaning">हे विशाल शरीर वाले, करोड़ सूर्यों के समान तेजस्वी महाप्रतापी भगवान गणेश! आप मेरे सभी कार्यों को बिना किसी विघ्न के सदैव पूर्ण करें।</string>
-    <string name="mantra_ganesh_benefit">पारंपरिक रूप से नए कार्यों से पूर्व एकाग्रता एवं शुभ संकल्प के लिए जपा जाता है।</string>
+    <!-- Profile, Notifications & Biometric Strings -->
+    <string name="profile_modal_settings">सेटिंग्स</string>
+    <string name="notif_rationale_title">परामर्श सूचनाएं चालू करें</string>
+    <string name="notif_rationale_body">साधकों के संदेश, ऑडियो कॉल अपडेट और परामर्श रिमाइंडर समय पर पाने के लिए नोटिफिकेशन की अनुमति दें।</string>
+    <string name="notif_rationale_allow">अनुमति दें</string>
+    <string name="notif_rationale_not_now">अभी नहीं</string>
+    <string name="notif_disabled_title">नोटिफिकेशन बंद हैं</string>
+    <string name="notif_disabled_body">परामर्श और कॉल अलर्ट पाने के लिए आप ऐप सेटिंग्स में जाकर नोटिफिकेशन चालू कर सकते हैं।</string>
+    <string name="notif_disabled_open_settings">सेटिंग्स खोलें</string>
+    <string name="notif_disabled_cancel">बंद करें</string>
+    <string name="biometric_retry_cta">पुनः प्रयास करें</string>
+    <string name="biometric_exit_cta">बंद करें</string>
 
-    <string name="mantra_lakshmi_title">महालक्ष्मी समृद्धि मंत्र</string>
-    <string name="mantra_lakshmi_deity">माता महालक्ष्मी</string>
-    <string name="mantra_lakshmi_meaning">हे ऐश्वर्य, सौभाग्य एवं समृद्धि की अधिष्ठात्री माँ महालक्ष्मी! हमारे जीवन में धन, सात्विक संपदा व शांति का संचार करें।</string>
-    <string name="mantra_lakshmi_benefit">पारंपरिक रूप से गृह शांति एवं समृद्धि की कामना के लिए जपा जाता है।</string>
+    <!-- Sadhak Upay Action Strings -->
+    <string name="remedy_card_share_cta">साझा करें</string>
+    <string name="remedy_copy_cta">कॉपी करें</string>
+    <string name="remedy_copied_toast">उपाय क्लिपबोर्ड पर कॉपी हो गया</string>
+    <string name="remedy_follow_up_cta">साधक से पूछें</string>
+    <string name="remedy_share_chooser_title">साधक उपाय साझा करें</string>
+    <string name="remedy_share_category_line">श्रेणी: %1$s</string>
+    <string name="remedy_share_duration_line">अवधि: %1$s</string>
+    <string name="remedy_share_footer">देवभाषा से साझा किया गया</string>
+    <string name="remedy_follow_up_prefill">नमस्ते, मुझे अपने इस उपाय के बारे में पूछना है: %1$s</string>
+
+    <!-- Dream Feed & Wallet Relative Label Strings -->
+    <string name="dream_drishti_added">दृष्टि प्राप्त</string>
+    <string name="dream_drishti_awaiting">दृष्टि प्रतीक्षित</string>
+    <string name="dream_time_recently">हाल ही में</string>
+    <string name="dream_time_just_now">अभी</string>
+    <string name="dream_time_mins_ago">%1$d मि पहले</string>
+    <string name="dream_time_hours_ago">%1$d घं पहले</string>
+    <string name="dream_time_days_ago">%1$d दि पहले</string>
+    <string name="wallet_time_today">आज, %1$s</string>
+    <string name="wallet_time_yesterday">कल, %1$s</string>
 </resources>
 

@@ -214,6 +214,18 @@ object RazorpayPaymentManager {
         return trimmed
     }
 
+    internal fun normalizeIndianPhoneForPrefill(raw: String?): String? {
+        val cleaned = sanitizePrefillValue(raw) ?: return null
+        val digits = cleaned.filter { it.isDigit() }
+        return when {
+            digits.length == 10 -> digits
+            digits.length == 12 && digits.startsWith("91") -> digits.substring(2)
+            digits.length == 11 && digits.startsWith("0") -> digits.substring(1)
+            digits.length > 10 -> digits.takeLast(10)
+            else -> null
+        }
+    }
+
     private fun isPackageInstalled(context: Context, packageName: String): Boolean {
         return try {
             val pm = context.packageManager
@@ -248,6 +260,12 @@ object RazorpayPaymentManager {
             false
         }
     }
+
+    fun isGpayInstalled(context: Context): Boolean = isPackageInstalled(context, PKG_GPAY)
+
+    fun isPhonePeInstalled(context: Context): Boolean = isPackageInstalled(context, PKG_PHONEPE)
+
+    fun hasAnyUpiAppInstalled(context: Context): Boolean = hasAnyUpiApp(context)
 
     private fun savePendingOrder(
         context: Context,
@@ -384,8 +402,12 @@ object RazorpayPaymentManager {
         }
     }
 
+    fun preloadCheckout(context: Context) {
+        preload(context)
+    }
+
     fun init(context: Context) {
-        // Intentionally no-op at app startup; preload lazily in startRechargePayment.
+        // Intentionally no-op at app startup; preload lazily in BentoRechargeSheet / startRechargePayment.
     }
 
     /**
@@ -460,8 +482,12 @@ object RazorpayPaymentManager {
         }
         _isCreatingOrderFlow.value = true
 
-        val resolvedPhone = sanitizePrefillValue(userPhone)
-            ?: sanitizePrefillValue(currentUser.phoneNumber)
+        val sessionPhone = runCatching {
+            UserSession(activity.applicationContext).getPhoneNumber()
+        }.getOrNull()
+        val resolvedPhone = normalizeIndianPhoneForPrefill(userPhone)
+            ?: normalizeIndianPhoneForPrefill(currentUser.phoneNumber)
+            ?: normalizeIndianPhoneForPrefill(sessionPhone)
             .orEmpty()
         val resolvedEmail = sanitizePrefillValue(userEmail)
             ?: sanitizePrefillValue(currentUser.email)
@@ -479,8 +505,14 @@ object RazorpayPaymentManager {
         preload(activity)
 
         // Create the order server-side; open checkout only once we have an id.
-        WalletRepository.createOrder(amount) { result ->
-            result.onSuccess { (orderId, keyId) ->
+        WalletRepository.createOrderWithDetails(amount) { result ->
+            result.onSuccess { orderResult ->
+                val orderId = orderResult.orderId
+                val keyId = orderResult.keyId
+                Log.d(
+                    TAG,
+                    "Order created orderId=$orderId basePaise=${orderResult.amountPaise} gstPaise=${orderResult.gstPaise} payablePaise=${orderResult.payablePaise}"
+                )
                 savePendingOrder(
                     context = activity,
                     orderId = orderId,
@@ -563,7 +595,7 @@ object RazorpayPaymentManager {
             options.put("theme.color", DEVBHASHA_THEME_HEX)
 
             val prefill = JSONObject()
-            sanitizePrefillValue(userPhone)?.let { prefill.put("contact", it) }
+            normalizeIndianPhoneForPrefill(userPhone)?.let { prefill.put("contact", it) }
             sanitizePrefillValue(userEmail)?.let { prefill.put("email", it) }
 
             val effectiveMethod = when (preferredMethod) {

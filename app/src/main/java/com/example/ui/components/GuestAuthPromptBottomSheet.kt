@@ -44,16 +44,7 @@ fun GuestAuthPromptBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colorScheme.surface,
-        dragHandle = {
-            Surface(
-                modifier = Modifier
-                    .padding(vertical = 10.dp)
-                    .width(44.dp)
-                    .height(4.dp),
-                shape = RoundedCornerShape(2.dp),
-                color = colorScheme.outlineVariant
-            ) {}
-        },
+        dragHandle = { DevSheetDragHandle() },
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         modifier = modifier
     ) {

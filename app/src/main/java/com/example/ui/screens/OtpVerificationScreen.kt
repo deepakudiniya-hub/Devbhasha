@@ -72,7 +72,7 @@ fun OtpVerificationScreen(
 ) {
     com.example.security.SecureScreenEffect(enabled = true)
     BackHandler { onBackClick() }
-    val isHindi = currentLanguage == "hi"
+    val normalizedLang = com.example.utils.AppLocaleManager.normalize(currentLanguage)
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
@@ -86,7 +86,7 @@ fun OtpVerificationScreen(
     val colorScheme = MaterialTheme.colorScheme
     val canvasBg = colorScheme.background
     val cardBg = colorScheme.surfaceContainerLowest
-    val cardBorder = colorScheme.outlineVariant
+    val cardBorder = colorScheme.outline
     val insetBg = colorScheme.surfaceContainerLow
     val inputBg = colorScheme.surfaceContainerLowest
     val inputBorder = colorScheme.outline
@@ -145,7 +145,7 @@ fun OtpVerificationScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = context.localizedString(R.string.otp_back_cd, isHindi),
+                            contentDescription = context.localizedString(R.string.otp_back_cd, normalizedLang),
                             tint = titleInk
                         )
                     }
@@ -163,7 +163,7 @@ fun OtpVerificationScreen(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 Text(
-                    text = context.localizedString(R.string.otp_title, isHindi),
+                    text = context.localizedString(R.string.otp_title, normalizedLang),
                     style = MaterialTheme.typography.headlineLarge,
                     color = titleInk,
                     textAlign = TextAlign.Center
@@ -172,14 +172,14 @@ fun OtpVerificationScreen(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = context.localizedString(R.string.otp_subtitle, isHindi),
+                    text = context.localizedString(R.string.otp_subtitle, normalizedLang),
                     style = MaterialTheme.typography.bodyMedium,
                     color = mutedInk,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(22.dp))
 
                 // Minimal OTP Verification Card
                 Surface(
@@ -219,7 +219,7 @@ fun OtpVerificationScreen(
                             }
                             val displayMessage = errorMessage
                                 ?: statusMessage
-                                ?: context.localizedString(R.string.otp_verifying_banner, isHindi)
+                                ?: context.localizedString(R.string.otp_verifying_banner, normalizedLang)
 
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
@@ -279,7 +279,7 @@ fun OtpVerificationScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = context.localizedString(R.string.otp_mobile_label, isHindi),
+                                        text = context.localizedString(R.string.otp_mobile_label, normalizedLang),
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = FontWeight.Medium
                                         ),
@@ -310,12 +310,12 @@ fun OtpVerificationScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Edit,
-                                            contentDescription = context.localizedString(R.string.otp_edit_cd, isHindi),
+                                            contentDescription = context.localizedString(R.string.otp_edit_cd, normalizedLang),
                                             tint = primarySaffron,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
-                                            text = context.localizedString(R.string.otp_change_cta, isHindi),
+                                            text = context.localizedString(R.string.otp_change_cta, normalizedLang),
                                             style = MaterialTheme.typography.labelLarge,
                                             color = primarySaffron
                                         )
@@ -335,7 +335,7 @@ fun OtpVerificationScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = context.localizedString(R.string.otp_code_label, isHindi),
+                                text = context.localizedString(R.string.otp_code_label, normalizedLang),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = titleInk
                             )
@@ -353,7 +353,7 @@ fun OtpVerificationScreen(
                                 }
                                 Text(
                                     text = if (isOtpComplete) {
-                                        context.localizedString(R.string.otp_complete, isHindi)
+                                        context.localizedString(R.string.otp_complete, normalizedLang)
                                     } else {
                                         "${otpCode.length}/6"
                                     },
@@ -453,7 +453,7 @@ fun OtpVerificationScreen(
                                     .matchParentSize()
                                     .focusRequester(focusRequester)
                                     .semantics {
-                                        contentDescription = context.localizedString(R.string.otp_input_cd, isHindi)
+                                        contentDescription = context.localizedString(R.string.otp_input_cd, normalizedLang)
                                     }
                                     .testTag("otp_input_field")
                             )
@@ -476,7 +476,7 @@ fun OtpVerificationScreen(
                                     border = BorderStroke(1.dp, cardBorder)
                                 ) {
                                     Text(
-                                        text = context.localizedString(R.string.otp_resend_timer, isHindi, otpTimer),
+                                        text = context.localizedString(R.string.otp_resend_timer, normalizedLang, otpTimer),
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = FontWeight.Medium
                                         ),
@@ -486,7 +486,7 @@ fun OtpVerificationScreen(
                                 }
                             } else {
                                 Text(
-                                    text = context.localizedString(R.string.otp_didnt_receive, isHindi),
+                                    text = context.localizedString(R.string.otp_didnt_receive, normalizedLang),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = mutedInk
                                 )
@@ -503,7 +503,7 @@ fun OtpVerificationScreen(
                                         .testTag("resend_otp_button")
                                 ) {
                                     Text(
-                                        text = context.localizedString(R.string.otp_resend_cta, isHindi),
+                                        text = context.localizedString(R.string.otp_resend_cta, normalizedLang),
                                         style = MaterialTheme.typography.labelLarge.copy(
                                             fontWeight = FontWeight.Bold
                                         ),
@@ -550,14 +550,14 @@ fun OtpVerificationScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = context.localizedString(R.string.otp_verifying_cta, isHindi),
+                                        text = context.localizedString(R.string.otp_verifying_cta, normalizedLang),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = colorScheme.onPrimary
                                     )
                                 }
                             } else {
                                 Text(
-                                    text = context.localizedString(R.string.otp_verify_continue, isHindi),
+                                    text = context.localizedString(R.string.otp_verify_continue, normalizedLang),
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.Bold
                                     ),

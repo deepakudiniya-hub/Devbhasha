@@ -22,7 +22,7 @@ internal fun HomeSecondaryDestination(
     userEmail: String,
     userSession: UserSession,
     walletBalance: Double?,
-    walletTransactions: List<WalletTransaction>,
+    walletTransactions: List<WalletTransaction>?,
     isFirstRechargeEligible: Boolean,
     selectedCardId: String?,
     saadhakList: List<SadhakItem>,
@@ -42,47 +42,43 @@ internal fun HomeSecondaryDestination(
 
     when (view) {
         "wallet" -> {
+            val startWalletRecharge: (Int) -> Unit = { addedAmt ->
+                val isGuest = targetUserDocId.isBlank() ||
+                    targetUserDocId == "guest_explorer" ||
+                    FirebaseAuth.getInstance().currentUser == null
+                if (isGuest) {
+                    onShowGuestAuth("wallet")
+                } else {
+                    val activity = context as? Activity
+                    if (activity != null) {
+                        val expectedBonus = if (isFirstRechargeEligible && addedAmt >= WalletRepository.FIRST_RECHARGE_MIN_RUPEES) {
+                            WalletRepository.FIRST_RECHARGE_BONUS_RUPEES.toDouble()
+                        } else {
+                            0.0
+                        }
+                        RazorpayPaymentManager.startRechargePayment(
+                            activity = activity,
+                            amount = addedAmt.toDouble(),
+                            userId = targetUserDocId,
+                            userName = userDisplayName,
+                            userPhone = userSession.getPhoneNumber(),
+                            userEmail = userEmail,
+                            expectedBonusRupees = expectedBonus
+                        )
+                    } else {
+                        onShowRechargeSheet()
+                    }
+                }
+            }
             BentoEditorialWalletScreen(
                 balanceAmount = walletBalance,
                 onBackClick = { onNavigateView("today") },
-                onAddMoneyClick = {
-                    val isGuest = targetUserDocId.isBlank() ||
-                        targetUserDocId == "guest_explorer" ||
-                        FirebaseAuth.getInstance().currentUser == null
-                    if (isGuest) onShowGuestAuth("wallet") else onShowRechargeSheet()
-                },
+                onAddMoneyClick = { startWalletRecharge(500) },
                 onGiftClick = null,
                 isHindi = isHindi,
                 language = language,
                 transactions = walletTransactions,
-                onRechargeWithAmount = { addedAmt ->
-                    val isGuest = targetUserDocId.isBlank() ||
-                        targetUserDocId == "guest_explorer" ||
-                        FirebaseAuth.getInstance().currentUser == null
-                    if (isGuest) {
-                        onShowGuestAuth("wallet")
-                    } else {
-                        val activity = context as? Activity
-                        if (activity != null) {
-                            val expectedBonus = if (isFirstRechargeEligible && addedAmt >= WalletRepository.FIRST_RECHARGE_MIN_RUPEES) {
-                                WalletRepository.FIRST_RECHARGE_BONUS_RUPEES.toDouble()
-                            } else {
-                                0.0
-                            }
-                            RazorpayPaymentManager.startRechargePayment(
-                                activity = activity,
-                                amount = addedAmt.toDouble(),
-                                userId = targetUserDocId,
-                                userName = userDisplayName,
-                                userPhone = userSession.getPhoneNumber(),
-                                userEmail = userEmail,
-                                expectedBonusRupees = expectedBonus
-                            )
-                        } else {
-                            onShowRechargeSheet()
-                        }
-                    }
-                }
+                onRechargeWithAmount = startWalletRecharge
             )
         }
 

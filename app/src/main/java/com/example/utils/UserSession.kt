@@ -196,14 +196,14 @@ class UserSession(context: Context) {
         return false
     }
 
-    // Supported languages: "en" (default), "hi" (Devanagari Hindi)
+    // Supported languages: "en" (English), "hi" (Devanagari Hindi), "hi-Latn" (Hinglish)
     fun getLanguage(): String {
-        val raw = prefs.getString("user_language", "en") ?: "en"
-        return if (raw.equals("hi", ignoreCase = true)) "hi" else "en"
+        val raw = prefs.getString("user_language", AppLocaleManager.LANG_EN) ?: AppLocaleManager.LANG_EN
+        return AppLocaleManager.normalize(raw)
     }
 
     fun setLanguage(lang: String) {
-        val normalized = if (lang.equals("hi", ignoreCase = true)) "hi" else "en"
+        val normalized = AppLocaleManager.normalize(lang)
         prefs.edit().putString("user_language", normalized).apply()
         val uid = getUserId()
         if (uid.isNotBlank()) {
@@ -501,14 +501,6 @@ class UserSession(context: Context) {
         prefs.edit().putBoolean("daily_notifications_enabled", enabled).apply()
     }
 
-    fun getLastSeenAnnouncement(): String {
-        return prefs.getString("last_seen_announcement_text", "") ?: ""
-    }
-
-    fun setLastSeenAnnouncement(text: String) {
-        prefs.edit().putString("last_seen_announcement_text", text).apply()
-    }
-
     fun getFcmToken(): String = readAndMigrateSensitiveField("fcm_token")
 
     fun setFcmToken(token: String) = writeSensitiveField("fcm_token", token)
@@ -548,6 +540,25 @@ class UserSession(context: Context) {
         val recent = list.takeLast(5).toSet()
         prefs.edit().putStringSet("recent_searches", recent).apply()
     }
+
+    fun clearRecentSearches() {
+        prefs.edit().remove("recent_searches").apply()
+    }
+}
+
+fun Context.localizedString(
+    @StringRes resId: Int,
+    languageCode: String,
+    vararg formatArgs: Any
+): String {
+    val normalized = AppLocaleManager.normalize(languageCode)
+    val config = AppLocaleManager.localizedConfiguration(resources.configuration, normalized)
+    val localizedRes = createConfigurationContext(config).resources
+    return if (formatArgs.isEmpty()) {
+        localizedRes.getString(resId)
+    } else {
+        localizedRes.getString(resId, *formatArgs)
+    }
 }
 
 fun Context.localizedString(
@@ -555,12 +566,10 @@ fun Context.localizedString(
     isHindi: Boolean,
     vararg formatArgs: Any
 ): String {
-    val config = Configuration(resources.configuration)
-    config.setLocale(if (isHindi) Locale.forLanguageTag("hi") else Locale.ENGLISH)
-    val localizedRes = createConfigurationContext(config).resources
-    return if (formatArgs.isEmpty()) {
-        localizedRes.getString(resId)
-    } else {
-        localizedRes.getString(resId, *formatArgs)
+    val effectiveLang = when {
+        isHindi -> AppLocaleManager.LANG_HI
+        AppLocaleManager.currentLocaleFlow.value == AppLocaleManager.LANG_HINGLISH -> AppLocaleManager.LANG_HINGLISH
+        else -> AppLocaleManager.LANG_EN
     }
+    return localizedString(resId, effectiveLang, *formatArgs)
 }

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.DevSheetDragHandle
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,15 +87,7 @@ internal fun DreamFeedOverlays(
             sheetState = shareSheetState,
             containerColor = colorScheme.surfaceContainerLow,
             shape = MaterialTheme.shapes.extraLarge,
-            dragHandle = {
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.outlineVariant,
-                    modifier = Modifier
-                        .padding(top = 12.dp, bottom = 8.dp)
-                        .size(width = 40.dp, height = 4.dp)
-                ) {}
-            },
+            dragHandle = { DevSheetDragHandle() },
             modifier = Modifier.testTag("share_dream_bottom_sheet")
         ) {
             ShareDreamSheetContent(
@@ -113,15 +107,7 @@ internal fun DreamFeedOverlays(
             sheetState = detailSheetState,
             containerColor = colorScheme.surfaceContainerLow,
             shape = MaterialTheme.shapes.extraLarge,
-            dragHandle = {
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.outlineVariant,
-                    modifier = Modifier
-                        .padding(top = 12.dp, bottom = 8.dp)
-                        .size(width = 40.dp, height = 4.dp)
-                ) {}
-            },
+            dragHandle = { DevSheetDragHandle() },
             modifier = Modifier.testTag("dream_comments_bottom_sheet")
         ) {
             DreamCommentsSheetContent(

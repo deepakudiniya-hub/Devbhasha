@@ -1,7 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Context
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -18,26 +18,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.GppBad
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.MonetizationOn
-import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -60,11 +52,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.models.WalletTransaction
 import com.example.ui.theme.AskCardGradientDarkEnd
 import com.example.ui.theme.AskCardGradientDarkMid
 import com.example.ui.theme.AskCardGradientDarkStart
@@ -77,7 +70,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-internal fun formatWalletTimestamp(timestamp: Long, isHindi: Boolean): String {
+internal fun formatWalletTimestamp(context: Context, timestamp: Long, isHindi: Boolean): String {
     val now = System.currentTimeMillis()
     val diff = now - timestamp
     val locale = if (isHindi) Locale.forLanguageTag("hi-IN") else Locale.getDefault()
@@ -85,174 +78,9 @@ internal fun formatWalletTimestamp(timestamp: Long, isHindi: Boolean): String {
     val dateFormat = SimpleDateFormat("dd MMM, hh:mm a", locale)
     val date = Date(timestamp)
     return when {
-        diff in 0..(24 * 60 * 60 * 1000L) -> "${if (isHindi) "आज" else "Today"}, ${timeFormat.format(date)}"
-        diff in (24 * 60 * 60 * 1000L)..(48 * 60 * 60 * 1000L) -> "${if (isHindi) "कल" else "Yesterday"}, ${timeFormat.format(date)}"
+        diff in 0..(24 * 60 * 60 * 1000L) -> context.localizedString(R.string.wallet_time_today, isHindi, timeFormat.format(date))
+        diff in (24 * 60 * 60 * 1000L)..(48 * 60 * 60 * 1000L) -> context.localizedString(R.string.wallet_time_yesterday, isHindi, timeFormat.format(date))
         else -> dateFormat.format(date)
-    }
-}
-
-@Composable
-internal fun WalletCheckoutFooter(
-    selectedPack: WalletRechargePack,
-    isHi: Boolean,
-    isDeviceRestricted: Boolean,
-    isCheckingIntegrity: Boolean,
-    onCheckoutClick: () -> Unit
-) {
-    val context = LocalContext.current
-    val colorScheme = MaterialTheme.colorScheme
-    val checkoutInteraction = remember { MutableInteractionSource() }
-    val isCheckoutPressed by checkoutInteraction.collectIsPressedAsState()
-    val checkoutScale by animateFloatAsState(
-        targetValue = if (isCheckoutPressed) 0.95f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "checkout_button_scale"
-    )
-
-    Surface(
-        color = colorScheme.surface,
-        shadowElevation = 10.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.75f))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = context.localizedString(R.string.wallet_payable_amount, isHi),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "₹",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text(
-                                text = "${selectedPack.amount}",
-                                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                color = colorScheme.onSurface
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.25f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.MonetizationOn,
-                                contentDescription = null,
-                                tint = colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = context.localizedString(R.string.wallet_get_coins, isHi, selectedPack.totalCoins),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = context.localizedString(R.string.wallet_security_note, isHi),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Button(
-                    onClick = onCheckoutClick,
-                    enabled = !isDeviceRestricted && !isCheckingIntegrity,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .graphicsLayer {
-                            scaleX = checkoutScale
-                            scaleY = checkoutScale
-                        }
-                        .testTag("wallet_checkout_button"),
-                    shape = RoundedCornerShape(15.dp),
-                    interactionSource = checkoutInteraction,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDeviceRestricted) colorScheme.error else colorScheme.primary,
-                        contentColor = if (isDeviceRestricted) colorScheme.onError else colorScheme.onPrimary,
-                        disabledContainerColor = colorScheme.surfaceContainerHigh,
-                        disabledContentColor = colorScheme.onSurfaceVariant
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isDeviceRestricted) Icons.Default.GppBad else Icons.Default.Security,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isDeviceRestricted) {
-                                context.localizedString(R.string.wallet_restricted_cta, isHi)
-                            } else {
-                                context.localizedString(R.string.wallet_proceed_to_pay, isHi, selectedPack.amount)
-                            },
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        if (!isDeviceRestricted) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -306,7 +134,7 @@ internal fun WalletHeroBalanceCard(
     )
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         shadowElevation = if (isDark) 4.dp else 8.dp,
         border = BorderStroke(
             1.dp,
@@ -324,7 +152,7 @@ internal fun WalletHeroBalanceCard(
                 scaleX = heroScale
                 scaleY = heroScale
             }
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(
                 interactionSource = heroInteraction,
                 indication = null,
@@ -362,7 +190,7 @@ internal fun WalletHeroBalanceCard(
                     center = Offset(size.width * 0.08f, size.height * 0.9f)
                 )
             }
-            Column(modifier = Modifier.padding(22.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -419,7 +247,7 @@ internal fun WalletHeroBalanceCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -442,7 +270,12 @@ internal fun WalletHeroBalanceCard(
                     modifier = Modifier.padding(top = 2.dp)
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                val estMinutes = balanceAmount?.let { estimateTalkMinutes(it) }
+                val estTalkCd = estMinutes?.let {
+                    context.localizedString(R.string.wallet_est_talk_cd, isHi, it)
+                } ?: ""
 
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -450,44 +283,94 @@ internal fun WalletHeroBalanceCard(
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(
-                                imageVector = Icons.Outlined.MonetizationOn,
-                                contentDescription = null,
-                                tint = heroFgMuted,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(7.dp))
-                            val balanceLabel = balanceAmount?.toInt()?.toString() ?: "—"
-                            Text(
-                                text = context.localizedString(R.string.wallet_coins_available, isHi, balanceLabel),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = heroFg,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MonetizationOn,
+                                    contentDescription = null,
+                                    tint = heroFgMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(7.dp))
+                                val balanceLabel = balanceAmount?.toInt()?.toString() ?: "—"
+                                Text(
+                                    text = context.localizedString(R.string.wallet_coins_available, isHi, balanceLabel),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = heroFg,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.White.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = context.localizedString(R.string.wallet_coin_rate_badge, isHi),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = heroFg,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                            }
                         }
 
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = Color.White.copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = context.localizedString(R.string.wallet_coin_rate_badge, isHi),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = heroFg,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        if (estMinutes != null) {
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = Color.White.copy(alpha = 0.14f)
                             )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    .semantics { contentDescription = estTalkCd }
+                                    .testTag("wallet_est_talk_time"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Schedule,
+                                        contentDescription = null,
+                                        tint = heroFgMuted,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = context.localizedString(R.string.wallet_est_talk_time, isHi, estMinutes),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = heroFg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = context.localizedString(
+                                        R.string.wallet_est_talk_hint,
+                                        isHi,
+                                        WALLET_BASE_CHAT_RATE_RUPEES
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = heroFgMuted,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
                     text = context.localizedString(R.string.wallet_quick_select, isHi),
@@ -533,7 +416,7 @@ internal fun WalletHeroBalanceCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

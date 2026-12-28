@@ -76,7 +76,7 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       const userName = String(u.userName || u.name || 'Devotee');
       const firstName = userName.trim().split(' ')[0].slice(0, 50) || 'Devotee';
       const s={sessionId,seekerId,providerId,sadhakId:providerId,participants:[seekerId,providerId],type,status:'pending',
-        isFreeTrial,amountPaise,pricePerMinPaise,reservedPaise,bonusReservedPaise,paidReservedPaise,durationMinutes,sharePercent:Number.isInteger(c.sadhakSharePercent) && c.sadhakSharePercent>=0 && c.sadhakSharePercent<=100 ? c.sadhakSharePercent : 60,
+        isFreeTrial,amountPaise,pricePerMinPaise,reservedPaise,bonusReservedPaise,paidReservedPaise,durationMinutes,sharePercent:Number.isInteger(c.sadhakSharePercent) && c.sadhakSharePercent>=0 && c.sadhakSharePercent<=100 ? c.sadhakSharePercent : 50,
         createdAt:stamp(),lastHeartbeatAt:stamp(),acceptBy,endsAt:acceptBy,settleAfter:acceptBy,settled:false,
         providerAccepted:false,channel:channel(sessionId),chatId:sessionId,
         seekerName: firstName, providerName:String(p.name || p.displayName || 'Provider').slice(0,100), questionText,

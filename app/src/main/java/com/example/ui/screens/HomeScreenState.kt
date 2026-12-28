@@ -1,9 +1,18 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import com.example.R
 import com.example.ui.models.SadhakItem
+import com.example.utils.PerformanceMonitor
+import com.example.utils.SadhakRepository
 import com.example.utils.SessionType
 import com.example.utils.localizedString
 import com.example.viewmodel.ConsultationViewModel
@@ -150,3 +159,68 @@ internal fun startHomeConsultationFlow(
     }
 }
 
+@Composable
+internal fun HomeApprovedSadhaksObserver(
+    context: Context,
+    targetUserDocId: String,
+    refreshTrigger: Int,
+    isHindi: Boolean,
+    onLoadingChange: (Boolean) -> Unit,
+    onErrorChange: (String?) -> Unit,
+    onListUpdate: (List<SadhakItem>) -> Unit
+) {
+    DisposableEffect(context, targetUserDocId, refreshTrigger) {
+        onLoadingChange(true)
+        onErrorChange(null)
+        val listener = runCatching {
+            SadhakRepository.observeAllApprovedSadhaks(
+                context = context,
+                onUpdate = { allList ->
+                    onListUpdate(allList.sortedByDescending { it.isOnline })
+                    onLoadingChange(false)
+                    onErrorChange(null)
+                },
+                onError = { err ->
+                    Log.e("HomeScreen", "Error observing approved sadhaks", err)
+                    onLoadingChange(false)
+                    onErrorChange(context.localizedString(R.string.home_sadhaks_load_error, isHindi))
+                }
+            )
+        }.onFailure { err ->
+            Log.e("HomeScreen", "Failed to start approved sadhaks listener", err)
+            onLoadingChange(false)
+            onErrorChange(context.localizedString(R.string.home_sadhaks_load_error, isHindi))
+        }.getOrNull()
+        onDispose { listener?.remove() }
+    }
+}
+
+@Composable
+internal fun HomeStatusBarAndTraceEffect(
+    currentView: String,
+    isDarkTheme: Boolean
+) {
+    val hostView = LocalView.current
+    if (!hostView.isInEditMode) {
+        DisposableEffect(currentView, isDarkTheme) {
+            val activity = hostView.context as? Activity
+            PerformanceMonitor.startScreenRenderTrace(
+                screenName = "home_$currentView",
+                activity = activity
+            )
+            val window = activity?.window
+            val controller = window?.let { WindowCompat.getInsetsController(it, hostView) }
+            val previous = controller?.isAppearanceLightStatusBars
+            controller?.isAppearanceLightStatusBars = !isDarkTheme
+            onDispose {
+                PerformanceMonitor.stopScreenRenderTrace(
+                    screenName = "home_$currentView",
+                    activity = activity
+                )
+                if (controller != null && previous != null) {
+                    controller.isAppearanceLightStatusBars = previous
+                }
+            }
+        }
+    }
+}

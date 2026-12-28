@@ -14,23 +14,37 @@ import java.util.Locale
 /**
  * Coordinates per-app locale across API 24-37 without requiring AppCompatActivity
  * or overriding Compose LocalContext (so Activity/FragmentActivity casts stay intact).
+ * Supported language tags: "en" (English), "hi" (Hindi / Devanagari), "hi-Latn" (Hinglish).
  * - On Android 13+ (API 33+), persists and applies via platform LocaleManager.
  * - On API 24-32, applies via attachBaseContext() + Activity.recreate() on user switch.
  */
 object AppLocaleManager {
+    const val LANG_EN = "en"
+    const val LANG_HI = "hi"
+    const val LANG_HINGLISH = "hi-Latn"
+
     private const val PREFS_NAME = "devbhasha_user_prefs"
     private const val KEY_LANGUAGE = "user_language"
 
-    private val _currentLocaleFlow = MutableStateFlow("en")
+    private val _currentLocaleFlow = MutableStateFlow(LANG_EN)
     val currentLocaleFlow: StateFlow<String> = _currentLocaleFlow.asStateFlow()
 
-    fun normalize(lang: String?): String =
-        if (lang.equals("hi", ignoreCase = true) || lang.equals("hindi", ignoreCase = true)) "hi" else "en"
+    fun normalize(lang: String?): String {
+        val cleaned = lang?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        return when {
+            cleaned == "hi-latn" ||
+                cleaned == "hi_latn" ||
+                cleaned == "hi-rlatn" ||
+                cleaned == "hinglish" -> LANG_HINGLISH
+            cleaned == "hi" || cleaned == "hindi" -> LANG_HI
+            else -> LANG_EN
+        }
+    }
 
     fun readPersistedLanguage(context: Context): String {
         val raw = runCatching {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_LANGUAGE, "en")
+                .getString(KEY_LANGUAGE, LANG_EN)
         }.getOrNull()
         return normalize(raw)
     }
@@ -51,7 +65,7 @@ object AppLocaleManager {
     ) {
         val normalized = normalize(lang)
         val previous = _currentLocaleFlow.value
-        val currentConfigTag = context.resources.configuration.locales.get(0)?.language
+        val currentConfigTag = context.resources.configuration.locales.get(0)?.toLanguageTag()
         val changed = !currentConfigTag.equals(normalized, ignoreCase = true) || previous != normalized
         _currentLocaleFlow.value = normalized
         val locale = Locale.forLanguageTag(normalized)

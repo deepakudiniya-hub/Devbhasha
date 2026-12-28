@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -9,11 +8,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,7 +33,6 @@ import com.example.ui.models.WalletTransaction
 import com.example.ui.theme.LocalDarkTheme
 import com.example.utils.HapticFeedbackHelper
 import com.example.utils.PriceLabels
-import com.example.utils.RemedyProgressStore
 import com.example.utils.SessionType
 import com.example.utils.UserSession
 import com.example.utils.WalletRepository
@@ -75,7 +71,7 @@ fun HomeScreen(
     val walletSyncMessage by WalletRepository.syncMessageFlow.collectAsStateWithLifecycle()
     val isFirstRechargeEligible by WalletRepository.isFirstRechargeEligibleFlow.collectAsStateWithLifecycle()
     var walletBalance by remember { mutableStateOf<Double?>(userSession.getCachedWalletBalance()) }
-    var walletTransactions by remember { mutableStateOf<List<WalletTransaction>>(emptyList()) }
+    var walletTransactions by remember { mutableStateOf<List<WalletTransaction>?>(null) }
     LaunchedEffect(repoBalance) {
         if (repoBalance != null) {
             walletBalance = repoBalance
@@ -104,8 +100,6 @@ fun HomeScreen(
     var currentView by consultationState.currentView
     var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var isSearchFocused by remember { mutableStateOf(false) }
-    var showNotificationsDialog by remember { mutableStateOf(false) }
-    var lastSeenAnnouncement by remember { mutableStateOf(userSession.getLastSeenAnnouncement()) }
     val isNetworkOffline = rememberIsNetworkOffline(context)
 
     BackHandler(enabled = isSearchFocused || searchQuery.isNotEmpty()) {
@@ -170,36 +164,24 @@ fun HomeScreen(
         homeDreamViewModel?.syncUserSession(targetUserDocId)
     }
 
-    LaunchedEffect(Unit) {
-        RemedyProgressStore.ensureLoaded(context)
-    }
-    val completedRemedyIds by RemedyProgressStore.completedIds.collectAsStateWithLifecycle()
+    var remedyRefreshTrigger by remember { mutableIntStateOf(0) }
+    val remedyFeedState = rememberLiveSadhakRemedies(
+        context = context,
+        userId = targetUserDocId,
+        retryKey = remedyRefreshTrigger
+    )
+    val activeRemedyCount = remember(remedyFeedState.items) { countActiveRemedies(remedyFeedState.items) }
+    val totalRemedyCount = remedyFeedState.items.size
 
-    // Live listener for sadhaks across sadhaks and providers collections
-    DisposableEffect(context, targetUserDocId, sadhakRefreshTrigger) {
-        isSadhaksLoading = true
-        sadhaksLoadError = null
-        val listener = runCatching {
-            com.example.utils.SadhakRepository.observeAllApprovedSadhaks(
-                context = context,
-                onUpdate = { allList ->
-                    saadhakList = allList.sortedByDescending { it.isOnline }
-                    isSadhaksLoading = false
-                    sadhaksLoadError = null
-                },
-                onError = { err ->
-                    android.util.Log.e("HomeScreen", "Error observing approved sadhaks", err)
-                    isSadhaksLoading = false
-                    sadhaksLoadError = context.localizedString(R.string.home_sadhaks_load_error, isHindi)
-                }
-            )
-        }.onFailure { err ->
-            android.util.Log.e("HomeScreen", "Failed to start approved sadhaks listener", err)
-            isSadhaksLoading = false
-            sadhaksLoadError = context.localizedString(R.string.home_sadhaks_load_error, isHindi)
-        }.getOrNull()
-        onDispose { listener?.remove() }
-    }
+    HomeApprovedSadhaksObserver(
+        context = context,
+        targetUserDocId = targetUserDocId,
+        refreshTrigger = sadhakRefreshTrigger,
+        isHindi = isHindi,
+        onLoadingChange = { isSadhaksLoading = it },
+        onErrorChange = { sadhaksLoadError = it },
+        onListUpdate = { saadhakList = it }
+    )
 
     HomeRazorpayEffects(
         userDisplayName = userDisplayName,
@@ -291,29 +273,10 @@ fun HomeScreen(
                 currentView = "today"
             }
 
-            // Edge-to-edge background across all views: sync status bar icons with theme, and track screen render metrics.
-            val hostView = androidx.compose.ui.platform.LocalView.current
-            val isDarkTheme = LocalDarkTheme.current
-            if (!hostView.isInEditMode) {
-                DisposableEffect(currentView, isDarkTheme) {
-                    val activity = hostView.context as? Activity
-                    com.example.utils.PerformanceMonitor.startScreenRenderTrace(
-                        screenName = "home_$currentView",
-                        activity = activity
-                    )
-                    val window = activity?.window
-                    val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, hostView) }
-                    val previous = controller?.isAppearanceLightStatusBars
-                    controller?.isAppearanceLightStatusBars = !isDarkTheme
-                    onDispose {
-                        com.example.utils.PerformanceMonitor.stopScreenRenderTrace(
-                            screenName = "home_$currentView",
-                            activity = activity
-                        )
-                        if (controller != null && previous != null) controller.isAppearanceLightStatusBars = previous
-                    }
-                }
-            }
+            HomeStatusBarAndTraceEffect(
+                currentView = currentView,
+                isDarkTheme = LocalDarkTheme.current
+            )
 
             val showDock = currentView in listOf("today", "sadhak", "dreams", "remedy")
             val onlineSadhakCount = remember(saadhakList) { saadhakList.count { it.isOnline } }
@@ -364,140 +327,67 @@ fun HomeScreen(
                             .testTag("home_view_$currentView")
                     ) { view ->
                         saveableStateHolder.SaveableStateProvider(key = view) {
-                        when (view) {
-                            "today" -> {
-                                HomeTodayTabContent(
-                                    userSession = userSession,
-                                    haptic = haptic,
-                                    userDisplayName = userDisplayName,
-                                    walletBalance = walletBalance,
-                                    isHindi = isHindi,
-                                    isFirstRechargeEligible = isFirstRechargeEligible,
-                                    activeAnnouncementOverride = appConfig?.announcement,
-                                    lastSeenAnnouncement = lastSeenAnnouncement,
-                                    searchQuery = searchQuery,
-                                    homeInlineTopicId = homeInlineTopicId,
-                                    saadhakList = saadhakList,
-                                    dreamCount = homeDreamState?.dreams?.size ?: 0,
-                                    completedRemedyIds = completedRemedyIds,
-                                    onSearchQueryChange = { searchQuery = it },
-                                    onLastSeenAnnouncementChange = { lastSeenAnnouncement = it },
-                                    onHomeInlineTopicChange = { homeInlineTopicId = it },
-                                    onOpenWallet = openWalletSheetOrAuth,
-                                    onOpenNotifications = { showNotificationsDialog = true },
-                                    onOpenProfile = { showProfileSheet = true },
-                                    onNavigateView = { currentView = it },
-                                    onOpenCard = { cardId, targetView ->
-                                        selectedCardId = cardId
-                                        currentView = targetView
-                                    },
-                                    onOpenDreamComposer = {
-                                        openDreamComposerOnLaunch = true
-                                        currentView = "dreams"
-                                    },
-                                    onStartConsultation = { sadhak, mode -> handleStartConsultation(sadhak, mode) }
-                                )
-                            }
-
-                            "sadhak" -> {
-                                SadhakScreen(
-                                    sadhakList = saadhakList,
-                                    onChatClick = { sadhak -> handleStartConsultation(sadhak, "chat") },
-                                    onCallClick = { sadhak -> handleStartConsultation(sadhak, "call") },
-                                    onSessionClick = { sadhak -> handleStartConsultation(sadhak, "session") },
-                                    onRetry = { sadhakRefreshTrigger++ },
-                                    walletBalance = walletBalance,
-                                    onAddBalance = openWalletSheetOrAuth,
-                                    onRequestReviewsSignIn = {
-                                        guestAuthFeatureContext = "reviews"
-                                        showGuestAuthSheet = true
-                                    },
-                                    isHindi = isHindi,
-                                    isLoading = isSadhaksLoading,
-                                    loadError = sadhaksLoadError,
-                                    isOffline = isNetworkOffline,
-                                    modifier = Modifier
-                                        .statusBarsPadding()
-                                        .testTag("home_tab_sadhak")
-                                )
-                            }
-
-                            "remedy" -> {
-                                BentoEditorialRemedyScreen(
-                                    isHindi = isHindi,
-                                    language = language,
-                                    modifier = Modifier
-                                        .statusBarsPadding()
-                                        .testTag("home_tab_remedy")
-                                )
-                            }
-
-                            "dreams" -> {
-                                DreamFeedScreen(
-                                    userId = targetUserDocId,
-                                    userName = userDisplayName,
-                                    onBackClick = { currentView = "today" },
-                                    onAskSadhakPrivate = { dreamText ->
-                                        val firstSadhak = saadhakList.firstOrNull { it.isOnline } ?: saadhakList.firstOrNull()
-                                        if (firstSadhak != null) {
-                                            if (dreamText.isNotBlank()) chatPrefill = dreamText
-                                            handleStartConsultation(firstSadhak, "chat")
-                                        } else {
-                                            currentView = "sadhak"
-                                            showToast(context.localizedString(R.string.home_select_sadhak_dream, isHindi))
-                                        }
-                                    },
-                                    onRequestLogin = {
-                                        guestAuthFeatureContext = "consultation"
-                                        showGuestAuthSheet = true
-                                    },
-                                    showTopAppBar = false,
-                                    openComposerOnLaunch = openDreamComposerOnLaunch,
-                                    onComposerOpened = { openDreamComposerOnLaunch = false },
-                                    isHindiOverride = isHindi,
-                                    modifier = Modifier
-                                        .statusBarsPadding()
-                                        .testTag("home_tab_dreams")
-                                )
-                            }
-
-                            else -> {
-                                HomeSecondaryDestination(
-                                    view = view,
-                                    targetUserDocId = targetUserDocId,
-                                    userDisplayName = userDisplayName,
-                                    userEmail = userEmail,
-                                    userSession = userSession,
-                                    walletBalance = walletBalance,
-                                    walletTransactions = walletTransactions,
-                                    isFirstRechargeEligible = isFirstRechargeEligible,
-                                    selectedCardId = selectedCardId,
-                                    saadhakList = saadhakList,
-                                    isHindi = isHindi,
-                                    language = language,
-                                    onNavigateView = { currentView = it },
-                                    onShowGuestAuth = { feature ->
-                                        guestAuthFeatureContext = feature
-                                        showGuestAuthSheet = true
-                                    },
-                                    onShowRechargeSheet = { showRechargeSheet = true },
-                                    onShowHelpSupport = { showHelpSupportScreen = true },
-                                    onLogoutClick = onLogoutClick,
-                                    onThemeToggle = onThemeToggle,
-                                    onSetChatPrefill = { chatPrefill = it },
-                                    onStartConsultation = { sadhak, mode -> handleStartConsultation(sadhak, mode) }
-                                )
-                            }
+                        HomeMainTabContent(
+                            view = view,
+                            userSession = userSession,
+                            haptic = haptic,
+                            targetUserDocId = targetUserDocId,
+                            userDisplayName = userDisplayName,
+                            userEmail = userEmail,
+                            walletBalance = walletBalance,
+                            walletTransactions = walletTransactions,
+                            isHindi = isHindi,
+                            language = language,
+                            isFirstRechargeEligible = isFirstRechargeEligible,
+                            appConfig = appConfig,
+                            searchQuery = searchQuery,
+                            homeInlineTopicId = homeInlineTopicId,
+                            selectedCardId = selectedCardId,
+                            saadhakList = saadhakList,
+                            isSadhaksLoading = isSadhaksLoading,
+                            sadhaksLoadError = sadhaksLoadError,
+                            isNetworkOffline = isNetworkOffline,
+                            dreamCount = homeDreamState?.dreams?.size ?: 0,
+                            remedyFeedState = remedyFeedState,
+                            activeRemedyCount = activeRemedyCount,
+                            totalRemedyCount = totalRemedyCount,
+                            openDreamComposerOnLaunch = openDreamComposerOnLaunch,
+                            onSearchQueryChange = { searchQuery = it },
+                            onHomeInlineTopicChange = { homeInlineTopicId = it },
+                            onOpenWallet = openWalletSheetOrAuth,
+                            onOpenProfile = { showProfileSheet = true },
+                            onNavigateView = { currentView = it },
+                            onOpenCard = { cardId, targetView ->
+                                selectedCardId = cardId
+                                currentView = targetView
+                            },
+                            onOpenDreamComposer = {
+                                openDreamComposerOnLaunch = true
+                                currentView = "dreams"
+                            },
+                            onComposerOpened = { openDreamComposerOnLaunch = false },
+                            onRetrySadhaks = { sadhakRefreshTrigger++ },
+                            onRetryRemedies = { remedyRefreshTrigger++ },
+                            onShowGuestAuth = { feature ->
+                                guestAuthFeatureContext = feature
+                                showGuestAuthSheet = true
+                            },
+                            onShowRechargeSheet = { showRechargeSheet = true },
+                            onShowHelpSupport = { showHelpSupportScreen = true },
+                            onLogoutClick = onLogoutClick,
+                            onThemeToggle = onThemeToggle,
+                            onSetChatPrefill = { chatPrefill = it },
+                            onStartConsultation = ::handleStartConsultation,
+                            showToast = ::showToast
+                        )
+                    }
                 }
-                }
-            }
 
             // 5-Tab Floating Bottom Navigation Bar with elevated center Poocha action
             if (showDock) {
                 BentoEditorialDock(
                     currentTab = if (showPoochhoSheet) "poocha" else currentView,
                     onTabSelect = { tab ->
-                        HapticFeedbackHelper.playClick(haptic)
                         if (tab == "poocha") {
                             showPoochhoSheet = true
                         } else {
@@ -537,9 +427,6 @@ fun HomeScreen(
         isFirstRechargeEligible = isFirstRechargeEligible,
         isSyncingBalance = isSyncingBalance,
         walletSyncMessage = walletSyncMessage,
-        appConfig = appConfig,
-        lastSeenAnnouncement = lastSeenAnnouncement,
-        onLastSeenAnnouncementChange = { lastSeenAnnouncement = it },
         saadhakList = saadhakList,
         selectedCategoryId = selectedCategoryId,
         onClearSelectedCategory = { selectedCategoryId = null },
@@ -579,8 +466,6 @@ fun HomeScreen(
         onDismissPoochho = { showPoochhoSheet = false },
         showProfileSheet = showProfileSheet,
         onDismissProfile = { showProfileSheet = false },
-        showNotificationsDialog = showNotificationsDialog,
-        onDismissNotifications = { showNotificationsDialog = false },
         onNavigate = { route -> currentView = route },
         onOpenHelpSupport = { showHelpSupportScreen = true },
         onLanguageUpdated = { normalized ->

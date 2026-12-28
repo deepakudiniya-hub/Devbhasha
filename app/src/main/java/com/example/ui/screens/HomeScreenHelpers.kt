@@ -268,6 +268,7 @@ internal fun HomeSessionObservers(
             }
         }.onFailure {
             Log.e("HomeScreen", "Failed to start wallet transaction observer", it)
+            onTransactionsUpdate(emptyList())
         }.getOrNull()
         val authUser = runCatching {
             com.google.firebase.auth.FirebaseAuth.getInstance().currentUser

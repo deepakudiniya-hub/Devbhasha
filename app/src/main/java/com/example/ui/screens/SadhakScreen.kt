@@ -5,8 +5,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -48,13 +50,17 @@ fun SadhakScreen(
     onCallClick: (SadhakItem) -> Unit,
     onSessionClick: (SadhakItem) -> Unit,
     onRetry: () -> Unit = {},
+    userName: String = "",
     walletBalance: Double? = null,
     onAddBalance: () -> Unit = {},
+    onProfileClick: () -> Unit = {},
     onRequestReviewsSignIn: () -> Unit = {},
     isHindi: Boolean = false,
     isLoading: Boolean = false,
     loadError: String? = null,
     isOffline: Boolean = false,
+    isFirstRechargeEligible: Boolean = true,
+    onClaimFirstRecharge: () -> Unit = onAddBalance,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -66,7 +72,6 @@ fun SadhakScreen(
     }
     val favoriteIds by FavoriteSadhaksStore.favoriteIds.collectAsStateWithLifecycle()
 
-    var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedFilter by rememberSaveable { mutableStateOf(SadhakDirectoryFilter.ALL) }
     var selectedSort by rememberSaveable { mutableStateOf(SadhakSortOrder.ONLINE) }
     var selectedLanguage by rememberSaveable { mutableStateOf(SadhakLanguageFilter.ALL) }
@@ -104,17 +109,14 @@ fun SadhakScreen(
     val sortedList = remember(sadhakList, selectedSort) {
         sortSadhaks(sadhakList, selectedSort)
     }
-    val onlineCount = remember(sortedList) {
-        sortedList.count { it.isOnline }
-    }
 
     val filteredList = remember(
-        sortedList, searchQuery, selectedFilter, favoriteIds,
+        sortedList, selectedFilter, favoriteIds,
         selectedLanguage, selectedPrice, selectedRating
     ) {
         filterSadhaksDirectory(
             sadhaks = sortedList,
-            searchQuery = searchQuery,
+            searchQuery = "",
             selectedFilter = selectedFilter,
             favoriteIds = favoriteIds,
             selectedLanguage = selectedLanguage,
@@ -129,12 +131,10 @@ fun SadhakScreen(
         selectedRating != SadhakRatingFilter.ALL
     ).count { it }
 
-    val hasAnyActiveFilter = searchQuery.isNotBlank() ||
-        selectedFilter != SadhakDirectoryFilter.ALL ||
+    val hasAnyActiveFilter = selectedFilter != SadhakDirectoryFilter.ALL ||
         sheetFilterCount > 0
 
     val clearAllFilters: () -> Unit = {
-        searchQuery = ""
         selectedFilter = SadhakDirectoryFilter.ALL
         selectedLanguage = SadhakLanguageFilter.ALL
         selectedPrice = SadhakPriceFilter.ALL
@@ -156,35 +156,42 @@ fun SadhakScreen(
         }
     }
 
-    PullToRefreshBox(
-        isRefreshing = isPullRefreshing,
-        onRefresh = {
-            isPullRefreshing = true
-            onRetry()
-        },
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(colorScheme.background)
-            .testTag("sadhaks_pull_to_refresh")
     ) {
-        LazyColumn(
+        EditorialHomeHeader(
+            userName = userName,
+            balanceAmount = walletBalance,
+            isHindi = isHindi,
+            onWalletClick = onAddBalance,
+            onProfileClick = onProfileClick
+        )
+
+        PullToRefreshBox(
+            isRefreshing = isPullRefreshing,
+            onRefresh = {
+                isPullRefreshing = true
+                onRetry()
+            },
             modifier = Modifier
-                .fillMaxSize()
-                .testTag("sadhaks_lazy_column"),
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = 12.dp,
-                bottom = 112.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxWidth()
+                .weight(1f)
+                .testTag("sadhaks_pull_to_refresh")
         ) {
-            item(key = "sadhaks_header") {
-                SadhakDirectoryHeader(
-                    onlineCount = onlineCount,
-                    isHindi = isHindi
-                )
-            }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("sadhaks_lazy_column"),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 4.dp,
+                    bottom = 140.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
 
             if (isOffline) {
                 item(key = "sadhaks_offline_banner") {
@@ -192,14 +199,13 @@ fun SadhakScreen(
                 }
             }
 
-            item(key = "sadhaks_search_bar") {
-                SadhakSearchAndFilterRow(
-                    searchQuery = searchQuery,
-                    sheetFilterCount = sheetFilterCount,
-                    isHindi = isHindi,
-                    onSearchQueryChange = { searchQuery = it },
-                    onOpenFilters = { showFilterSheet = true }
-                )
+            if (isFirstRechargeEligible) {
+                item(key = "sadhaks_first_recharge_banner") {
+                    SadhakFirstRechargeOfferBanner(
+                        isHindi = isHindi,
+                        onClaimClick = onClaimFirstRecharge
+                    )
+                }
             }
 
             item(key = "sadhaks_filter_chips") {
@@ -207,6 +213,7 @@ fun SadhakScreen(
                     selectedFilter = selectedFilter,
                     selectedSort = selectedSort,
                     favoriteCount = favoriteIds.size,
+                    resultCount = filteredList.size,
                     showSortMenu = showSortMenu,
                     isHindi = isHindi,
                     onSelectFilter = { selectedFilter = it },
@@ -304,6 +311,7 @@ fun SadhakScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

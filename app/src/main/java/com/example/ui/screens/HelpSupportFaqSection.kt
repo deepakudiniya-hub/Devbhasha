@@ -187,7 +187,7 @@ internal fun HelpFaqHeaderControls(
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = isSelected,
-                        borderColor = colorScheme.outlineVariant,
+                        borderColor = colorScheme.outline,
                         selectedBorderColor = colorScheme.primary.copy(alpha = 0.5f)
                     ),
                     modifier = Modifier
@@ -259,7 +259,7 @@ internal fun HelpFaqAccordionCard(
         color = if (isExpanded) colorScheme.surface else colorScheme.surfaceContainerLow,
         border = BorderStroke(
             1.dp,
-            if (isExpanded) colorScheme.primary.copy(alpha = 0.4f) else colorScheme.outlineVariant
+            if (isExpanded) colorScheme.primary.copy(alpha = 0.4f) else colorScheme.outline
         )
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {

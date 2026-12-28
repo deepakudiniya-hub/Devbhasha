@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,15 +18,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GppBad
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +60,7 @@ import com.example.security.RaspManager
 import com.example.security.RootDetection
 import com.example.security.SecureScreenEffect
 import com.example.ui.components.DevEmptyState
+import com.example.ui.components.DevWalletTransactionSkeleton
 import com.example.ui.components.WalletSecurityRestrictionDialog
 import com.example.ui.models.WalletTransaction
 import com.example.utils.localizedString
@@ -108,10 +116,12 @@ fun BentoEditorialWalletScreen(
 
     var selectedPack by remember { mutableStateOf(packs[2]) }
     var activeFilter by remember { mutableStateOf("all") }
+    var txSearchQuery by remember { mutableStateOf("") }
+    var selectedTransaction by remember { mutableStateOf<WalletTransaction?>(null) }
 
     val resolvedTransactions = remember(transactions) { transactions ?: emptyList() }
-    val filteredTransactions = remember(resolvedTransactions, activeFilter) {
-        filterWalletTransactions(resolvedTransactions, activeFilter)
+    val filteredTransactions = remember(resolvedTransactions, activeFilter, txSearchQuery) {
+        filterWalletTransactions(resolvedTransactions, activeFilter, txSearchQuery)
     }
 
     SecureScreenEffect(enabled = true)
@@ -162,6 +172,14 @@ fun BentoEditorialWalletScreen(
                     showRestrictionDialog = isDeviceRestricted
                 }
             } else null
+        )
+    }
+
+    selectedTransaction?.let { tx ->
+        WalletTransactionDetailSheet(
+            transaction = tx,
+            isHi = isHi,
+            onDismiss = { selectedTransaction = null }
         )
     }
 
@@ -256,8 +274,8 @@ fun BentoEditorialWalletScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "wallet_header") {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -271,7 +289,7 @@ fun BentoEditorialWalletScreen(
                     Surface(
                         shape = CircleShape,
                         color = colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, colorScheme.outline),
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
@@ -398,7 +416,7 @@ fun BentoEditorialWalletScreen(
                     packs = packs,
                     isHi = isHi,
                     onSelectPack = { selectedPack = it },
-                    onAddMoneyClick = onAddMoneyClick,
+                    onAddMoneyClick = proceedToPayment,
                     onGiftClick = onGiftClick
                 )
             }
@@ -437,7 +455,7 @@ fun BentoEditorialWalletScreen(
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                            border = BorderStroke(1.dp, colorScheme.outline),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("wallet_totals_summary_strip")
@@ -474,7 +492,7 @@ fun BentoEditorialWalletScreen(
                                     modifier = Modifier
                                         .width(1.dp)
                                         .height(44.dp)
-                                        .background(colorScheme.outlineVariant)
+                                        .background(colorScheme.outline)
                                 )
 
                                 Column(
@@ -504,11 +522,32 @@ fun BentoEditorialWalletScreen(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        val allLabel = if (resolvedTransactions.isNotEmpty()) {
+                            context.localizedString(R.string.wallet_filter_all_count, isHi, resolvedTransactions.size)
+                        } else {
+                            context.localizedString(R.string.wallet_filter_all, isHi)
+                        }
+                        val creditsLabel = if (resolvedTransactions.isNotEmpty()) {
+                            context.localizedString(R.string.wallet_filter_credits_count, isHi, walletTotals.creditCount)
+                        } else {
+                            context.localizedString(R.string.wallet_filter_credits, isHi)
+                        }
+                        val debitsLabel = if (resolvedTransactions.isNotEmpty()) {
+                            context.localizedString(R.string.wallet_filter_debits_count, isHi, walletTotals.debitCount)
+                        } else {
+                            context.localizedString(R.string.wallet_filter_debits, isHi)
+                        }
+
                         listOf(
-                            "all" to context.localizedString(R.string.wallet_filter_all, isHi),
-                            "credits" to context.localizedString(R.string.wallet_filter_credits, isHi),
-                            "debits" to context.localizedString(R.string.wallet_filter_debits, isHi)
+                            "all" to allLabel,
+                            "credits" to creditsLabel,
+                            "debits" to debitsLabel
                         ).forEach { (key, label) ->
                             val isActive = activeFilter == key
                             Surface(
@@ -516,7 +555,7 @@ fun BentoEditorialWalletScreen(
                                 color = if (isActive) colorScheme.primary else colorScheme.surfaceContainerLow,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isActive) colorScheme.primary else colorScheme.outlineVariant
+                                    if (isActive) colorScheme.primary else colorScheme.outline
                                 ),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -528,23 +567,85 @@ fun BentoEditorialWalletScreen(
                                     text = label,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (isActive) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                 )
                             }
                         }
                     }
+
+                    if (resolvedTransactions.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = txSearchQuery,
+                            onValueChange = { txSearchQuery = it },
+                            placeholder = {
+                                Text(
+                                    text = context.localizedString(R.string.wallet_search_hint, isHi),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            trailingIcon = if (txSearchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = { txSearchQuery = "" },
+                                        modifier = Modifier.testTag("wallet_search_clear_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = context.localizedString(R.string.wallet_search_clear_cd, isHi),
+                                            tint = colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            } else null,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colorScheme.primary,
+                                unfocusedBorderColor = colorScheme.outline,
+                                focusedContainerColor = colorScheme.surfaceContainerLowest,
+                                unfocusedContainerColor = colorScheme.surfaceContainerLow
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("wallet_search_input")
+                        )
+                    }
                 }
             }
 
-            if (filteredTransactions.isEmpty()) {
+            if (transactions == null) {
+                items(count = 4, key = { "wallet_tx_skeleton_$it" }) {
+                    DevWalletTransactionSkeleton()
+                }
+            } else if (filteredTransactions.isEmpty()) {
                 item(key = "wallet_empty_history") {
-                    if (activeFilter != "all") {
+                    val hasActiveSearch = txSearchQuery.isNotBlank()
+                    if (activeFilter != "all" || hasActiveSearch) {
                         DevEmptyState(
                             title = context.localizedString(R.string.wallet_empty_filtered_title, isHi),
-                            description = context.localizedString(R.string.wallet_empty_filtered_subtitle, isHi),
+                            description = if (hasActiveSearch) {
+                                context.localizedString(R.string.wallet_empty_search_subtitle, isHi, txSearchQuery.trim())
+                            } else {
+                                context.localizedString(R.string.wallet_empty_filtered_subtitle, isHi)
+                            },
                             icon = Icons.AutoMirrored.Outlined.ReceiptLong,
                             actionText = context.localizedString(R.string.wallet_clear_filter_cta, isHi),
-                            onActionClick = { activeFilter = "all" },
+                            onActionClick = {
+                                activeFilter = "all"
+                                txSearchQuery = ""
+                            },
                             modifier = Modifier.testTag("wallet_empty_filtered_state")
                         )
                     } else {
@@ -553,18 +654,22 @@ fun BentoEditorialWalletScreen(
                             description = context.localizedString(R.string.wallet_empty_subtitle, isHi),
                             icon = Icons.AutoMirrored.Outlined.ReceiptLong,
                             actionText = context.localizedString(R.string.wallet_add_money, isHi),
-                            onActionClick = onAddMoneyClick
+                            onActionClick = proceedToPayment
                         )
                     }
                 }
             } else {
                 items(filteredTransactions, key = { it.id }) { tx ->
-                    WalletTransactionRow(tx = tx, isHi = isHi)
+                    WalletTransactionRow(
+                        tx = tx,
+                        isHi = isHi,
+                        onClick = { selectedTransaction = tx }
+                    )
                 }
             }
 
             item(key = "wallet_bottom_spacer") {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }

@@ -33,7 +33,6 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelfImprovement
@@ -99,17 +98,6 @@ val HomeLifeTopics = listOf(
     HomeTopicChip("pitrdosh", "Ancestors", "पितृ शांति", Icons.Outlined.LocalFireDepartment)
 )
 
-sealed interface NativeAdSlotState {
-    data object Collapsed : NativeAdSlotState
-    data class Loaded(
-        val headline: String,
-        val body: String,
-        val advertiser: String,
-        val ctaLabel: String,
-        val onClick: () -> Unit
-    ) : NativeAdSlotState
-}
-
 @Composable
 internal fun rememberPressScaleModifier(
     onClick: () -> Unit,
@@ -149,9 +137,7 @@ fun EditorialHomeHeader(
     balanceAmount: Double?,
     isHindi: Boolean,
     onWalletClick: () -> Unit,
-    onNotificationClick: () -> Unit = {},
     onProfileClick: () -> Unit,
-    hasUnreadNotifications: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -170,7 +156,6 @@ fun EditorialHomeHeader(
         }?.substringBefore(" ")?.trim().orEmpty()
     } else ""
 
-    val greetingLabel = context.localizedString(R.string.home_redesign_greeting, isHindi)
     val displayUserLabel = if (!isAuthenticated) {
         context.localizedString(R.string.home_redesign_guest, isHindi)
     } else {
@@ -183,7 +168,7 @@ fun EditorialHomeHeader(
     val primaryColor = colorScheme.primary
     val headerBg = colorScheme.background
     val cardBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
-    val borderColor = colorScheme.outlineVariant
+    val borderColor = colorScheme.outline
     val inkPrimary = colorScheme.onBackground
     val inkMuted = colorScheme.onSurfaceVariant
 
@@ -200,121 +185,74 @@ fun EditorialHomeHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 8.dp)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.testTag("home_brand_logo")
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(primaryColor.copy(alpha = if (isDark) 0.16f else 0.09f))
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = cardBg,
+                    border = BorderStroke(1.25.dp, primaryColor.copy(alpha = 0.25f)),
+                    shadowElevation = if (isDark) 0.dp else 2.dp,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_devbhasha_new_logo),
+                        contentDescription = context.localizedString(R.string.home_redesign_brand_cd, isHindi),
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(46.dp)
+                            .fillMaxSize()
                             .clip(CircleShape)
-                            .background(primaryColor.copy(alpha = if (isDark) 0.16f else 0.09f))
-                    )
-                    Surface(
-                        shape = CircleShape,
-                        color = cardBg,
-                        border = BorderStroke(1.25.dp, primaryColor.copy(alpha = 0.25f)),
-                        shadowElevation = if (isDark) 0.dp else 2.dp,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_devbhasha_new_logo),
-                            contentDescription = context.localizedString(R.string.home_redesign_brand_cd, isHindi),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = greetingLabel,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = inkMuted,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        maxLines = 1
-                    )
-                    Text(
-                        text = displayUserLabel,
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = inkPrimary
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("home_brand_title")
                     )
                 }
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(CircleShape)
                         .then(rememberPressScaleModifier(onClick = onWalletClick))
                         .testTag("home_wallet_chip"),
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cardBg,
-                        border = BorderStroke(1.dp, borderColor),
-                        shadowElevation = if (isDark) 0.dp else 1.dp,
-                        modifier = Modifier.height(36.dp)
+                        shape = CircleShape,
+                        color = if (isDark) colorScheme.surfaceContainer else colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(
+                            width = 1.25.dp,
+                            color = primaryColor.copy(alpha = if (isDark) 0.45f else 0.30f)
+                        ),
+                        shadowElevation = if (isDark) 0.dp else 2.dp,
+                        modifier = Modifier.height(38.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.AccountBalanceWallet,
                                 contentDescription = context.localizedString(R.string.home_redesign_wallet_cd, isHindi),
                                 tint = primaryColor,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(17.dp)
                             )
                             Text(
                                 text = balanceAmount?.let { "₹${it.toInt()}" } ?: if (!isAuthenticated) "₹0" else "—",
-                                style = MaterialTheme.typography.labelMedium.copy(
+                                style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                     color = inkPrimary
                                 ),
                                 maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                IconButton(
-                    onClick = onNotificationClick,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("home_notification_button")
-                ) {
-                    Box {
-                        Icon(
-                            imageVector = Icons.Outlined.Notifications,
-                            contentDescription = context.localizedString(R.string.home_redesign_notifications_cd, isHindi),
-                            tint = inkPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        if (hasUnreadNotifications) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(primaryColor)
                             )
                         }
                     }
@@ -379,7 +317,7 @@ fun EditorialSearchPill(
     val inkPrimary = colorScheme.onSurface
     val inkMuted = colorScheme.onSurfaceVariant
     val primaryColor = colorScheme.primary
-    val borderColor = colorScheme.outlineVariant
+    val borderColor = colorScheme.outline
 
     Surface(
         shape = MaterialTheme.shapes.small,
@@ -391,14 +329,14 @@ fun EditorialSearchPill(
         ),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp)
+            .heightIn(min = 48.dp)
             .testTag("home_search_pill")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp),
+                .padding(start = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(

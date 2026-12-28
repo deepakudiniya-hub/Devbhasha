@@ -3,11 +3,14 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.outlined.AutoStories
-import androidx.compose.material.icons.outlined.SelfImprovement
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,12 +34,10 @@ internal fun HomeInlineSearchResultsCard(
     isHindi: Boolean,
     matchedTopics: List<HomeTopicChip>,
     matchedCards: List<Pair<String, FirestoreCardContent>>,
-    matchedMantras: List<VedicMantraItem>,
     matchedSadhaks: List<SadhakItem>,
     onClearSearch: () -> Unit,
     onTopicClick: (HomeTopicChip) -> Unit,
     onCardClick: (String) -> Unit,
-    onMantraClick: (VedicMantraItem) -> Unit,
     onSadhakClick: (SadhakItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -44,16 +45,15 @@ internal fun HomeInlineSearchResultsCard(
     val colorScheme = MaterialTheme.colorScheme
     val hasMatches = matchedTopics.isNotEmpty() ||
         matchedCards.isNotEmpty() ||
-        matchedMantras.isNotEmpty() ||
         matchedSadhaks.isNotEmpty()
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, colorScheme.outline),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag("home_search_results_card")
     ) {
         if (!hasMatches) {
@@ -110,17 +110,6 @@ internal fun HomeInlineSearchResultsCard(
                             icon = Icons.Outlined.AutoStories,
                             label = if (isHindi) content.titleHi.ifBlank { content.titleEn } else content.titleEn.ifBlank { content.titleHi },
                             onClick = { onCardClick(cardId) }
-                        )
-                    }
-                }
-
-                if (matchedMantras.isNotEmpty()) {
-                    SearchSectionHeader(context.localizedString(R.string.home_search_section_mantras, isHindi))
-                    matchedMantras.take(4).forEach { mantra ->
-                        SearchResultRow(
-                            icon = Icons.Outlined.SelfImprovement,
-                            label = context.localizedString(mantra.titleRes, isHindi),
-                            onClick = { onMantraClick(mantra) }
                         )
                     }
                 }
@@ -220,64 +209,82 @@ private fun SearchResultRow(
 }
 
 @Composable
-internal fun HomeNotificationsDialog(
-    liveNotice: String?,
+internal fun HomeRecentSearchesRow(
+    recentSearches: List<String>,
     isHindi: Boolean,
-    onManageAlerts: () -> Unit,
-    onDismiss: () -> Unit
+    onSelectSearch: (String) -> Unit,
+    onClearAll: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = colorScheme.surface,
-        title = {
-            Text(
-                text = context.localizedString(R.string.home_notifications_title, isHindi),
-                style = MaterialTheme.typography.titleLarge,
-                color = colorScheme.onSurface
-            )
-        },
-        text = {
-            Text(
-                text = liveNotice ?: context.localizedString(R.string.home_notifications_empty, isHindi),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colorScheme.onSurfaceVariant
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onManageAlerts,
-                shape = RoundedCornerShape(15.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colorScheme.primary,
-                    contentColor = colorScheme.onPrimary
-                ),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("home_notifications_manage_button")
-            ) {
-                Text(
-                    text = context.localizedString(R.string.home_notifications_manage, isHindi),
-                    style = MaterialTheme.typography.labelLarge
-                )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("home_recent_searches_row"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LazyRow(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            item(key = "recent_label") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(end = 2.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.History,
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = context.localizedString(R.string.home_recent_searches_label, isHindi),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colorScheme.onSurfaceVariant
+                    )
+                }
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("home_notifications_close_button")
-            ) {
-                Text(
-                    text = context.localizedString(R.string.settings_close, isHindi),
-                    style = MaterialTheme.typography.labelLarge
-                )
+            items(recentSearches, key = { it }) { query ->
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, colorScheme.outline),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .clickable { onSelectSearch(query) }
+                ) {
+                    Text(
+                        text = query,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
-    )
+        TextButton(
+            onClick = onClearAll,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .padding(end = 6.dp)
+                .testTag("home_recent_searches_clear")
+        ) {
+            Text(
+                text = context.localizedString(R.string.home_recent_searches_clear, isHindi),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = colorScheme.primary
+            )
+        }
+    }
 }
 
 @Composable
@@ -286,22 +293,22 @@ fun AnnouncementStrip(text: String) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
         shape = RoundedCornerShape(14.dp),
         color = colorScheme.secondaryContainer,
-        border = BorderStroke(1.dp, colorScheme.secondary.copy(alpha = 0.25f))
+        border = BorderStroke(1.dp, colorScheme.secondary.copy(alpha = 0.35f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Filled.Campaign,
                 contentDescription = null,
                 tint = colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),

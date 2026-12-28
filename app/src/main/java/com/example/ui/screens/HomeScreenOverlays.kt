@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
@@ -16,7 +15,6 @@ import com.example.utils.AppLocaleManager
 import com.example.utils.PreferredPaymentMethod
 import com.example.utils.Pricing
 import com.example.utils.RazorpayPaymentManager
-import com.example.utils.RemoteConfigManager
 import com.example.utils.SessionType
 import com.example.utils.UserManager
 import com.example.utils.UserSession
@@ -39,9 +37,6 @@ internal fun HomeModalOverlays(
     isFirstRechargeEligible: Boolean,
     isSyncingBalance: Boolean,
     walletSyncMessage: String?,
-    appConfig: AppConfig?,
-    lastSeenAnnouncement: String,
-    onLastSeenAnnouncementChange: (String) -> Unit,
     saadhakList: List<SadhakItem>,
     selectedCategoryId: String?,
     onClearSelectedCategory: () -> Unit,
@@ -62,8 +57,6 @@ internal fun HomeModalOverlays(
     onDismissPoochho: () -> Unit,
     showProfileSheet: Boolean,
     onDismissProfile: () -> Unit,
-    showNotificationsDialog: Boolean,
-    onDismissNotifications: () -> Unit,
     onNavigate: (String) -> Unit,
     onOpenHelpSupport: () -> Unit,
     onLanguageUpdated: (String) -> Unit,
@@ -194,33 +187,14 @@ internal fun HomeModalOverlays(
             userEmail = userEmail,
             balanceAmount = walletBalance,
             freeMins = freeMins,
-            language = language,
             onDismiss = onDismissProfile,
             onEditProfile = {
                 onDismissProfile()
                 onNavigate("profile")
             },
-            onLanguageChange = { newLang ->
-                val normalizedLang = if (newLang == "hi") "hi" else "en"
-                onLanguageUpdated(normalizedLang)
-                userSession.setLanguage(normalizedLang)
-                UserManager.updateLanguagePreference(targetUserDocId, normalizedLang)
-                AppLocaleManager.applyAppLocale(context, normalizedLang)
-                val localizedConfig = Configuration(context.resources.configuration).apply {
-                    setLocale(Locale.forLanguageTag(normalizedLang))
-                }
-                val localizedContext = context.createConfigurationContext(localizedConfig)
-                val langStr = if (normalizedLang == "hi") {
-                    localizedContext.getString(R.string.language_name_hi)
-                } else {
-                    localizedContext.getString(R.string.language_name_en)
-                }
-                showToast(localizedContext.getString(R.string.language_changed_toast, langStr))
+            onSettingsClick = {
                 onDismissProfile()
-            },
-            onHelpClick = {
-                onOpenHelpSupport()
-                onDismissProfile()
+                onNavigate("settings")
             },
             onLogoutClick = {
                 onDismissProfile()
@@ -237,28 +211,6 @@ internal fun HomeModalOverlays(
                     onRequestAuthFeature("open_recharge")
                 }
             }
-        )
-    }
-
-    // Notifications Dialog
-    if (showNotificationsDialog) {
-        val remoteCfg by RemoteConfigManager.configState.collectAsStateWithLifecycle()
-        val liveNotice = appConfig?.announcement?.takeIf { it.isNotBlank() }
-            ?: remoteCfg.announcementBannerText.takeIf { it.isNotBlank() }
-        LaunchedEffect(liveNotice) {
-            if (!liveNotice.isNullOrBlank() && liveNotice != lastSeenAnnouncement) {
-                userSession.setLastSeenAnnouncement(liveNotice)
-                onLastSeenAnnouncementChange(liveNotice)
-            }
-        }
-        HomeNotificationsDialog(
-            liveNotice = liveNotice,
-            isHindi = isHindi,
-            onManageAlerts = {
-                onDismissNotifications()
-                onNavigate("settings")
-            },
-            onDismiss = onDismissNotifications
         )
     }
 }

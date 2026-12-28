@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
+import com.example.ui.components.DevSheetDragHandle
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -17,10 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -29,7 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -41,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -61,42 +64,30 @@ import kotlinx.coroutines.launch
 /**
  * 2. Bento Editorial Profile Bottom Sheet
  */
+@Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BentoEditorialProfileSheet(
     userName: String,
     userEmail: String,
     balanceAmount: Double?,
-    freeMins: Int,
-    language: String = "en",
+    freeMins: Int = 0,
     onDismiss: () -> Unit,
     onEditProfile: () -> Unit,
-    onLanguageChange: (String) -> Unit,
-    onHelpClick: () -> Unit,
+    onSettingsClick: () -> Unit,
     onLogoutClick: () -> Unit,
     onBalanceClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val isHi = language == "hi"
-    val langLabel = when (language) {
-        "hi" -> context.localizedString(R.string.profile_modal_lang_hi, isHi)
-        else -> context.localizedString(R.string.profile_modal_lang_en, isHi)
-    }
+    val userSession = remember { UserSession(context) }
+    val isHi = userSession.isHindi()
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .size(width = 40.dp, height = 4.dp)
-            ) {}
-        }
+        dragHandle = { DevSheetDragHandle() }
     ) {
         val haptic = LocalHapticFeedback.current
         val sheetCoroutineScope = rememberCoroutineScope()
@@ -192,32 +183,28 @@ fun BentoEditorialProfileSheet(
 
             val colorScheme = MaterialTheme.colorScheme
             if (isAuthenticated) {
-                // Stats Grid (matching height via IntrinsicSize.Min + fillMaxHeight)
+                // Balanced 2-column Stats Row (matching height via IntrinsicSize.Min + fillMaxHeight)
                 val verifiedPillBg = colorScheme.online.copy(alpha = 0.14f)
                 val verifiedPillText = colorScheme.online
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ProfileStatBox(
                         label = context.localizedString(R.string.profile_modal_stat_balance, isHi),
                         value = balanceAmount?.let { "₹${it.toInt()}" } ?: "—",
+                        actionHint = context.localizedString(R.string.profile_modal_add_balance, isHi),
+                        actionHintTestTag = "profile_balance_add_hint",
                         onClick = onBalanceClick,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .testTag("profile_balance_kpi_card")
                     )
                     ProfileStatBox(
-                        label = context.localizedString(R.string.profile_modal_stat_free_mins, isHi),
-                        value = "$freeMins",
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                    ProfileStatBox(
-                        label = context.localizedString(R.string.profile_modal_stat_verified, isHi),
+                        label = context.localizedString(R.string.profile_modal_stat_status, isHi),
                         value = context.localizedString(R.string.profile_modal_verified_value, isHi),
                         badgeContainerColor = verifiedPillBg,
                         badgeContentColor = verifiedPillText,
@@ -232,7 +219,7 @@ fun BentoEditorialProfileSheet(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, colorScheme.outline),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("profile_guest_benefit_card")
@@ -252,7 +239,7 @@ fun BentoEditorialProfileSheet(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, colorScheme.outline),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
@@ -267,24 +254,10 @@ fun BentoEditorialProfileSheet(
                             modifier = Modifier.padding(horizontal = 14.dp)
                         )
                     }
-                    ProfileLanguageToggleRow(
-                        language = language,
-                        langLabel = langLabel,
-                        onLanguageChange = onLanguageChange
-                    )
-                    HorizontalDivider(
-                        color = colorScheme.outlineVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(horizontal = 14.dp)
-                    )
-                    ProfileDarkModeRow(isHi = isHi)
-                    HorizontalDivider(
-                        color = colorScheme.outlineVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(horizontal = 14.dp)
-                    )
                     ProfileMenuRow(
-                        icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                        title = context.localizedString(R.string.profile_modal_help, isHi),
-                        onClick = onHelpClick
+                        icon = Icons.Outlined.Settings,
+                        title = context.localizedString(R.string.profile_modal_settings, isHi),
+                        onClick = onSettingsClick
                     )
                 }
             }
@@ -317,28 +290,33 @@ fun BentoEditorialProfileSheet(
                     )
                 }
             } else {
-                OutlinedButton(
-                    onClick = { showLogoutConfirmDialog = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .testTag("profile_log_out_button"),
-                    shape = RoundedCornerShape(15.dp),
-                    border = BorderStroke(1.2.dp, colorScheme.error.copy(alpha = 0.65f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = colorScheme.error
-                    )
+                Spacer(modifier = Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.Logout,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = context.localizedString(R.string.profile_modal_log_out, isHi),
-                        style = MaterialTheme.typography.labelLarge
-                    )
+                    TextButton(
+                        onClick = { showLogoutConfirmDialog = true },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("profile_log_out_button"),
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = colorScheme.error.copy(alpha = 0.82f)
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Logout,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = context.localizedString(R.string.profile_modal_log_out, isHi),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Medium
+                            )
+                        )
+                    }
                 }
             }
         }

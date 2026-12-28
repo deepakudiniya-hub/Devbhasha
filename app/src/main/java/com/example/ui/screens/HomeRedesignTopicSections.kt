@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,7 +51,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.LocalDarkTheme
-import com.example.ui.theme.online
 import com.example.utils.TopicFaqContent
 import com.example.utils.localizedString
 
@@ -72,7 +72,7 @@ fun EditorialLifeTopicsSection(
     val primaryColor = colorScheme.primary
     val cardBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
     val softBg = colorScheme.surfaceVariant
-    val borderColor = colorScheme.outlineVariant
+    val borderColor = colorScheme.outline
     val inkPrimary = colorScheme.onBackground
     val inkMuted = colorScheme.onSurfaceVariant
 
@@ -101,14 +101,14 @@ fun EditorialLifeTopicsSection(
                         .testTag("what_about_${topic.id}")
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (isSelected) primaryColor else cardBg,
+                        shape = CircleShape,
+                        color = if (isSelected) primaryColor else if (isDark) colorScheme.surfaceContainerHigh else cardBg,
                         border = BorderStroke(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) primaryColor else borderColor
+                            width = if (isSelected) 1.5.dp else 1.25.dp,
+                            color = if (isSelected) primaryColor else colorScheme.outline
                         ),
-                        shadowElevation = if (isDark) 0.dp else if (isSelected) 4.dp else 1.5.dp,
-                        modifier = Modifier.size(54.dp)
+                        shadowElevation = if (isDark) 0.dp else if (isSelected) 5.dp else 3.dp,
+                        modifier = Modifier.size(52.dp)
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -118,8 +118,8 @@ fun EditorialLifeTopicsSection(
                                 } else {
                                     Brush.linearGradient(
                                         listOf(
-                                            cardBg,
-                                            colorScheme.primaryContainer.copy(alpha = if (isDark) 0.25f else 0.55f)
+                                            if (isDark) colorScheme.surfaceContainerHigh else cardBg,
+                                            colorScheme.primaryContainer.copy(alpha = if (isDark) 0.28f else 0.72f)
                                         )
                                     )
                                 }
@@ -155,29 +155,31 @@ fun EditorialLifeTopicsSection(
             exit = shrinkVertically() + fadeOut()
         ) {
             if (activeFaq != null) {
-                val previewQa = activeFaq.items.firstOrNull()
+                val activeFaqItems = activeFaq.items(isHindi)
+                val previewQa = activeFaqItems.firstOrNull()
                 Surface(
-                    shape = MaterialTheme.shapes.large,
+                    shape = RoundedCornerShape(16.dp),
                     color = softBg,
                     border = BorderStroke(1.dp, borderColor),
+                    shadowElevation = if (isDark) 0.dp else 1.5.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
                         .testTag("home_topic_inline_card")
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = activeFaq.titleHi,
+                                text = activeFaq.title(isHindi),
                                 style = MaterialTheme.typography.titleMedium.copy(color = inkPrimary),
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = activeFaq.subtitleHi,
+                                text = activeFaq.subtitle(isHindi),
                                 style = MaterialTheme.typography.bodySmall.copy(color = inkMuted),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -212,7 +214,7 @@ fun EditorialLifeTopicsSection(
                                     text = context.localizedString(
                                         R.string.home_redesign_read_all_qas,
                                         isHindi,
-                                        activeFaq.items.size
+                                        activeFaqItems.size
                                     ),
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.Bold,
@@ -236,16 +238,17 @@ fun EditorialLifeTopicsSection(
 }
 
 /**
- * 7. Two-column Bento Pillars: Sapna Vichar and Dev Remedy.
+ * 7. Two-column Bento Pillars: Sapna Vichar and Sadhak Upay.
  */
 @Composable
 fun EditorialBentoPillars(
     dreamCount: Int,
-    remedyDoneCount: Int,
+    remedyActiveCount: Int,
     remedyTotalCount: Int,
     isHindi: Boolean,
     onDreamsClick: () -> Unit,
     onRemediesClick: () -> Unit,
+    onShareDreamClick: () -> Unit = onDreamsClick,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -255,26 +258,27 @@ fun EditorialBentoPillars(
     val inkMuted = colorScheme.onSurfaceVariant
     val saffronBg = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.72f)
     val saffronAccent = colorScheme.primary
-    val onlineColor = colorScheme.online
-    val sageBg = onlineColor.copy(alpha = if (isDark) 0.14f else 0.10f)
-    val badgeBg = if (isDark) colorScheme.surface else colorScheme.surfaceContainerLowest
+    val sandalwoodAccent = colorScheme.secondary
+    val sandalwoodContainer = colorScheme.secondaryContainer
+    val sandalwoodBg = sandalwoodContainer.copy(alpha = if (isDark) 0.42f else 0.36f)
+    val badgeBg = if (isDark) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainerLowest
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
             .height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Surface(
-            shape = MaterialTheme.shapes.large,
+            shape = RoundedCornerShape(16.dp),
             color = saffronBg,
-            border = BorderStroke(1.dp, saffronAccent.copy(alpha = 0.22f)),
-            shadowElevation = if (isDark) 0.dp else 2.dp,
+            border = BorderStroke(1.dp, saffronAccent.copy(alpha = if (isDark) 0.40f else 0.28f)),
+            shadowElevation = if (isDark) 0.dp else 1.5.dp,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .clip(MaterialTheme.shapes.large)
+                .clip(RoundedCornerShape(16.dp))
                 .then(rememberPressScaleModifier(onClick = onDreamsClick))
                 .testTag("home_pillar_sapna_vichar")
         ) {
@@ -299,7 +303,7 @@ fun EditorialBentoPillars(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(16.dp),
+                        .padding(14.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
@@ -309,8 +313,8 @@ fun EditorialBentoPillars(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(badgeBg),
                             contentAlignment = Alignment.Center
                         ) {
@@ -318,25 +322,32 @@ fun EditorialBentoPillars(
                                 imageVector = Icons.Outlined.Bedtime,
                                 contentDescription = null,
                                 tint = saffronAccent,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
-                        Surface(
-                            shape = CircleShape,
-                            color = badgeBg,
-                            border = BorderStroke(1.dp, saffronAccent.copy(alpha = 0.16f))
-                        ) {
-                            Text(
-                                text = "$dreamCount",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = saffronAccent
-                                ),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
+                        if (dreamCount > 0) {
+                            Surface(
+                                shape = CircleShape,
+                                color = badgeBg,
+                                border = BorderStroke(1.dp, saffronAccent.copy(alpha = if (isDark) 0.38f else 0.24f))
+                            ) {
+                                Text(
+                                    text = context.localizedString(
+                                        R.string.home_redesign_pillar_dream_badge,
+                                        isHindi,
+                                        dreamCount
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = saffronAccent
+                                    ),
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Column {
                         Text(
                             text = context.localizedString(R.string.home_redesign_pillar_dream_title, isHindi),
@@ -344,26 +355,52 @@ fun EditorialBentoPillars(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = context.localizedString(R.string.home_redesign_pillar_dream_subtitle, isHindi),
                             style = MaterialTheme.typography.bodySmall.copy(color = inkMuted),
-                            maxLines = 2
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onShareDreamClick)
+                                .padding(vertical = 2.dp)
+                                .testTag("home_pillar_share_dream_cta")
+                        ) {
+                            Text(
+                                text = context.localizedString(R.string.home_pillar_share_cta, isHindi),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = saffronAccent
+                                ),
+                                maxLines = 1
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = saffronAccent,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
         Surface(
-            shape = MaterialTheme.shapes.large,
-            color = sageBg,
-            border = BorderStroke(1.dp, onlineColor.copy(alpha = 0.22f)),
-            shadowElevation = if (isDark) 0.dp else 2.dp,
+            shape = RoundedCornerShape(16.dp),
+            color = sandalwoodBg,
+            border = BorderStroke(1.dp, sandalwoodAccent.copy(alpha = if (isDark) 0.42f else 0.30f)),
+            shadowElevation = if (isDark) 0.dp else 1.5.dp,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .clip(MaterialTheme.shapes.large)
+                .clip(RoundedCornerShape(16.dp))
                 .then(rememberPressScaleModifier(onClick = onRemediesClick))
                 .testTag("home_pillar_saral_upay")
         ) {
@@ -373,7 +410,7 @@ fun EditorialBentoPillars(
                     .background(
                         Brush.linearGradient(
                             colors = listOf(
-                                onlineColor.copy(alpha = if (isDark) 0.18f else 0.12f),
+                                sandalwoodContainer.copy(alpha = if (isDark) 0.48f else 0.46f),
                                 colorScheme.surfaceContainerLow
                             )
                         )
@@ -381,14 +418,14 @@ fun EditorialBentoPillars(
             ) {
                 Canvas(modifier = Modifier.matchParentSize()) {
                     val c = Offset(size.width * 0.9f, size.height * 0.2f)
-                    val ringColor = onlineColor.copy(alpha = if (isDark) 0.14f else 0.10f)
+                    val ringColor = sandalwoodAccent.copy(alpha = if (isDark) 0.16f else 0.12f)
                     drawCircle(color = ringColor, radius = size.width * 0.34f, center = c, style = Stroke(width = 1.dp.toPx()))
                     drawCircle(color = ringColor.copy(alpha = ringColor.alpha * 0.65f), radius = size.width * 0.22f, center = c, style = Stroke(width = 1.dp.toPx()))
                 }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(16.dp),
+                        .padding(14.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
@@ -398,34 +435,53 @@ fun EditorialBentoPillars(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(badgeBg),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Spa,
                                 contentDescription = null,
-                                tint = onlineColor,
-                                modifier = Modifier.size(20.dp)
+                                tint = sandalwoodAccent,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
-                        Surface(
-                            shape = CircleShape,
-                            color = badgeBg,
-                            border = BorderStroke(1.dp, onlineColor.copy(alpha = 0.16f))
-                        ) {
-                            Text(
-                                text = "$remedyDoneCount/$remedyTotalCount",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = onlineColor
-                                ),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
+                        if (remedyActiveCount > 0 || remedyTotalCount > 0) {
+                            val remedyBadgeText = if (remedyTotalCount > 0 && remedyActiveCount != remedyTotalCount) {
+                                context.localizedString(
+                                    R.string.home_redesign_pillar_remedy_ratio,
+                                    isHindi,
+                                    remedyActiveCount,
+                                    remedyTotalCount
+                                )
+                            } else {
+                                context.localizedString(
+                                    R.string.home_redesign_pillar_remedy_badge,
+                                    isHindi,
+                                    remedyActiveCount
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = badgeBg,
+                                border = BorderStroke(1.dp, sandalwoodAccent.copy(alpha = if (isDark) 0.38f else 0.26f))
+                            ) {
+                                Text(
+                                    text = remedyBadgeText,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = sandalwoodAccent
+                                    ),
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        .testTag("home_pillar_remedy_count")
+                                )
+                            }
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Column {
                         Text(
                             text = context.localizedString(R.string.home_redesign_pillar_remedy_title, isHindi),
@@ -433,15 +489,75 @@ fun EditorialBentoPillars(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = context.localizedString(R.string.home_redesign_pillar_remedy_subtitle, isHindi),
                             style = MaterialTheme.typography.bodySmall.copy(color = inkMuted),
-                            maxLines = 2
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = context.localizedString(R.string.home_pillar_checkin_cta, isHindi),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = sandalwoodAccent
+                                ),
+                                maxLines = 1
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = sandalwoodAccent,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Low-visual-weight Trust & Privacy strip reinforcing confidentiality and verified Sadhaks.
+ */
+@Composable
+fun TrustPrivacyStrip(
+    isHindi: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .testTag("trust_privacy_strip"),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Lock,
+            contentDescription = null,
+            tint = colorScheme.primary.copy(alpha = 0.72f),
+            modifier = Modifier.size(13.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = context.localizedString(R.string.trust_privacy_strip, isHindi),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Medium
+            ),
+            color = colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

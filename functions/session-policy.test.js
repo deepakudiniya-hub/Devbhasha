@@ -5,7 +5,7 @@ const base={type:'CHAT_PER_MIN',reservedPaise:5000,pricePerMinPaise:1000,amountP
 
 test('no-show returns every reserved paise and earns nothing',()=>assert.deepEqual(settlement({...base,providerAccepted:false,startedAt:null},200000),{charged:0,refund:5000,minutes:0,payout:0}));
 
-test('per-minute billing rounds up and refunds unused balance',()=>assert.deepEqual(settlement(base,161000),{charged:2000,refund:3000,minutes:2,payout:1200}));
+test('per-minute billing rounds up and refunds unused balance',()=>assert.deepEqual(settlement(base,161000),{charged:2000,refund:3000,minutes:2,payout:1000}));
 
 test('validRates limits 5 to 100 whole rupees', ()=>{
   assert.equal(validRates(4), false);
@@ -18,11 +18,11 @@ test('validRates limits 5 to 100 whole rupees', ()=>{
 
 test('free 5 min then paid with 50rs subsidy', ()=>{
   const trial={...base,isFreeTrial:true,reservedPaise:10000,startedAt:100000,endsAt:100000+900000,seekerParticipated:true,providerParticipated:true};
-  // 6 minutes elapsed: first 5 mins free (subsidy 5000 paise = 50rs), 1 paid minute (1000 paise). Total charged 1000, payout = 5000 + 600 = 5600.
+  // 6 minutes elapsed: first 5 mins free (subsidy 5000 paise = 50rs), 1 paid minute (1000 paise). Total charged 1000, payout = 5000 + 500 = 5500.
   const res = settlement(trial, 100000 + 360000);
   assert.equal(res.minutes, 6);
   assert.equal(res.charged, 1000);
-  assert.equal(res.payout, 5600);
+  assert.equal(res.payout, 5500);
   // Missing explicit seekerParticipated === true or providerParticipated === true gets 0 subsidy
   assert.equal(settlement({...trial, providerParticipated: undefined}, 100000 + 240000).payout, 0);
   assert.equal(settlement({...trial, seekerParticipated: undefined}, 100000 + 240000).payout, 0);
@@ -78,7 +78,7 @@ test('sendInitialMessage enforces seeker-only, non-expired pending state, and fi
     FieldValue: { serverTimestamp: () => 'SERVER_TS', increment: (n) => n, delete: () => undefined },
     Timestamp: { fromMillis: (ms) => ({ toMillis: () => ms }), now: () => ({ toMillis: () => Date.now() }) },
     HttpsError,
-    config: async () => ({ agreementVersion: '2.0', sadhakSharePercent: 60 }),
+    config: async () => ({ agreementVersion: '2.0', sadhakSharePercent: 50 }),
     id: (v, name) => { if (!v) throw new HttpsError('invalid-argument', name); return v; },
     uid: (r) => { if (!r?.auth?.uid) throw new HttpsError('unauthenticated', 'auth'); return r.auth.uid; },
     channel: (id) => `devbhasha_${id}`
@@ -186,7 +186,7 @@ test('index.js contracts: single acceptSadhakAgreement with accepted:true, stric
   assert.equal(hasComplaintIndex, true);
 });
 
-test('SESSION_30 ₹999, 30 min = 99900 charge, payout 59940', () => {
+test('SESSION_30 ₹999, 30 min = 99900 charge, payout 49950', () => {
   const res = settlement({
     type: 'SESSION_30',
     amountPaise: 99900,
@@ -196,7 +196,7 @@ test('SESSION_30 ₹999, 30 min = 99900 charge, payout 59940', () => {
     startedAt: 100000,
   }, 100000 + 30 * 60000);
   assert.equal(res.charged, 99900);
-  assert.equal(res.payout, 59940);
+  assert.equal(res.payout, 49950);
   assert.equal(res.refund, 0);
   assert.equal(res.minutes, 30);
 });
@@ -210,7 +210,7 @@ test('Chat ₹20/min, 7 min = 14000 charge', () => {
     startedAt: 100000,
   }, 100000 + 7 * 60000);
   assert.equal(res.charged, 14000);
-  assert.equal(res.payout, 8400);
+  assert.equal(res.payout, 7000);
   assert.equal(res.refund, 6000);
   assert.equal(res.minutes, 7);
 });
@@ -224,12 +224,12 @@ test('Dream chat ₹15/min, 4 min = 6000 charge', () => {
     startedAt: 100000,
   }, 100000 + 4 * 60000);
   assert.equal(res.charged, 6000);
-  assert.equal(res.payout, 3600);
+  assert.equal(res.payout, 3000);
   assert.equal(res.refund, 9000);
   assert.equal(res.minutes, 4);
 });
 
-test('Free trial 8 min at ₹20/min = 6000 charge (3 paid min), payout 5000 + 3600', () => {
+test('Free trial 8 min at ₹20/min = 6000 charge (3 paid min), payout 5000 + 3000', () => {
   const res = settlement({
     type: 'DREAM_CHAT',
     isFreeTrial: true,
@@ -241,7 +241,7 @@ test('Free trial 8 min at ₹20/min = 6000 charge (3 paid min), payout 5000 + 36
     startedAt: 100000,
   }, 100000 + 8 * 60000);
   assert.equal(res.charged, 6000);
-  assert.equal(res.payout, 5000 + 3600);
+  assert.equal(res.payout, 5000 + 3000);
   assert.equal(res.refund, 4000);
   assert.equal(res.minutes, 8);
 });
@@ -272,7 +272,7 @@ test('Chat ₹10/min, 150 min = 150000 charge (no 120 min cap)', async () => {
     startedAt: 100000,
   }, 100000 + 150 * 60000);
   assert.equal(res.charged, 150000);
-  assert.equal(res.payout, 90000);
+  assert.equal(res.payout, 75000);
   assert.equal(res.refund, 0);
   assert.equal(res.minutes, 150);
 
@@ -304,7 +304,7 @@ test('Chat ₹10/min, 150 min = 150000 charge (no 120 min cap)', async () => {
     FieldValue: { serverTimestamp: () => 'SERVER_TS', increment: (n) => n, delete: () => undefined },
     Timestamp: { fromMillis: (ms) => ({ toMillis: () => ms }), now: () => ({ toMillis: () => Date.now() }) },
     HttpsError,
-    config: async () => ({ agreementVersion: '2.0', sadhakSharePercent: 60 }),
+    config: async () => ({ agreementVersion: '2.0', sadhakSharePercent: 50 }),
     id: (v) => v,
     uid: (r) => r.auth.uid,
     channel: (id) => `devbhasha_${id}`,
@@ -370,7 +370,7 @@ test('sessions.accept extends endsAt and settleAfter by 120s for call sessions',
     FieldValue: { serverTimestamp: () => 'SERVER_TS', increment: (n) => n, delete: () => undefined },
     Timestamp: { fromMillis: (ms) => ({ toMillis: () => ms }), now: () => ({ toMillis: () => Date.now() }) },
     HttpsError,
-    config: async () => ({ agreementVersion: '2.0', sadhakSharePercent: 60 }),
+    config: async () => ({ agreementVersion: '2.0', sadhakSharePercent: 50 }),
     id: (v) => v,
     uid: (r) => r.auth.uid,
     channel: (id) => `devbhasha_${id}`,
@@ -425,6 +425,23 @@ test('P0 backend contracts: userId-only comment check, webhook status retries, t
     idx.fields[1].fieldPath === 'sentAt'
   );
   assert.equal(hasNotificationLogIndex, true);
+});
+
+test('50:50 revenue share and 18% exclusive GST contracts in index.js', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const indexSrc = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+
+  assert.match(indexSrc, /const SADHAK_SHARE_PERCENT\s*=\s*50;/);
+  assert.match(indexSrc, /sadhakSharePercent:\s*50,/);
+  assert.match(indexSrc, /const GST_RATE_PERCENT\s*=\s*18;/);
+  assert.match(indexSrc, /const gstPaise\s*=\s*Math\.round\(amountPaise \* GST_RATE_PERCENT \/ 100\);/);
+  assert.match(indexSrc, /const payablePaise\s*=\s*amountPaise \+ gstPaise;/);
+  assert.match(indexSrc, /amount:\s*payablePaise,/);
+  assert.match(indexSrc, /const expectedPayablePaise\s*=\s*Number\(order\.payablePaise \?\? order\.amountPaise\);/);
+  assert.match(indexSrc, /Number\(payment\.amount\)\s*!==\s*expectedPayablePaise/);
+  assert.match(indexSrc, /walletBalance:\s*FieldValue\.increment\(order\.amountPaise\)/);
+  assert.match(indexSrc, /return\s*\{\s*orderId:\s*order\.id,\s*amountPaise,\s*gstPaise,\s*payablePaise,\s*keyId:\s*RAZORPAY_KEY_ID\.value\(\)\s*\};/);
 });
 
 

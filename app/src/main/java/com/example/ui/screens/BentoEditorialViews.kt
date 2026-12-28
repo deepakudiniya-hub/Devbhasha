@@ -32,9 +32,9 @@ import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.Spa
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -63,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.LocalDarkTheme
 import com.example.ui.theme.online
+import com.example.utils.AppLocaleManager
+import com.example.utils.HapticFeedbackHelper
 import com.example.utils.localizedString
 
 private data class DockTabSpec(
@@ -90,7 +93,16 @@ fun BentoEditorialDock(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val isHi = language == "hi" || isHindi
+    val haptic = LocalHapticFeedback.current
+    val normalizedLang = AppLocaleManager.normalize(
+        if (language.isNotBlank() && language != AppLocaleManager.LANG_EN) {
+            language
+        } else if (isHindi) {
+            AppLocaleManager.LANG_HI
+        } else {
+            language
+        }
+    )
     val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
 
@@ -105,36 +117,36 @@ fun BentoEditorialDock(
     val centerLabelColor = colorScheme.onSurface
     val onlineDotColor = colorScheme.online
 
-    val tabs = remember(isHi) {
+    val tabs = remember(normalizedLang) {
         listOf(
             DockTabSpec(
                 id = "today",
-                label = context.localizedString(R.string.dock_home, isHi),
+                label = context.localizedString(R.string.dock_home, normalizedLang),
                 activeIcon = Icons.Filled.Home,
                 inactiveIcon = Icons.Outlined.Home
             ),
             DockTabSpec(
                 id = "sadhak",
-                label = context.localizedString(R.string.dock_sadhak, isHi),
+                label = context.localizedString(R.string.dock_sadhak, normalizedLang),
                 activeIcon = Icons.Filled.SelfImprovement,
                 inactiveIcon = Icons.Outlined.SelfImprovement
             ),
             DockTabSpec(
                 id = "poocha",
-                label = context.localizedString(R.string.dock_poocha, isHi),
-                activeIcon = Icons.Outlined.LocalFireDepartment,
-                inactiveIcon = Icons.Outlined.LocalFireDepartment,
+                label = context.localizedString(R.string.dock_poocha, normalizedLang),
+                activeIcon = Icons.Rounded.Forum,
+                inactiveIcon = Icons.Rounded.Forum,
                 isCenterAction = true
             ),
             DockTabSpec(
                 id = "dreams",
-                label = context.localizedString(R.string.dock_dreams, isHi),
+                label = context.localizedString(R.string.dock_dreams, normalizedLang),
                 activeIcon = Icons.Filled.Bedtime,
                 inactiveIcon = Icons.Outlined.Bedtime
             ),
             DockTabSpec(
                 id = "remedy",
-                label = context.localizedString(R.string.dock_remedy, isHi),
+                label = context.localizedString(R.string.dock_remedy, normalizedLang),
                 activeIcon = Icons.Filled.Spa,
                 inactiveIcon = Icons.Outlined.Spa
             )
@@ -222,14 +234,17 @@ fun BentoEditorialDock(
                                         interactionSource = interactionSource,
                                         indication = null,
                                         role = Role.Tab,
-                                        onClick = { onTabSelect(tab.id) }
+                                        onClick = {
+                                            HapticFeedbackHelper.playLightTap(haptic)
+                                            onTabSelect(tab.id)
+                                        }
                                     )
                                     .semantics {
                                         selected = isSelected
                                         contentDescription = if (showLiveDot) {
                                             context.localizedString(
                                                 R.string.dock_online_cd,
-                                                isHi,
+                                                normalizedLang,
                                                 tab.label,
                                                 onlineSadhakCount
                                             )
@@ -314,7 +329,10 @@ fun BentoEditorialDock(
                         interactionSource = centerInteraction,
                         indication = null,
                         role = Role.Button,
-                        onClick = { onTabSelect(centerTab.id) }
+                        onClick = {
+                            HapticFeedbackHelper.playLightTap(haptic)
+                            onTabSelect(centerTab.id)
+                        }
                     )
                     .semantics {
                         contentDescription = centerTab.label

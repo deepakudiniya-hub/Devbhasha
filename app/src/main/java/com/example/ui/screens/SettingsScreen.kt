@@ -97,7 +97,6 @@ fun SettingsScreen(
     var gender by remember { mutableStateOf("") }
     var gotra by remember { mutableStateOf(userSession.getGotra()) }
     var avatarId by remember { mutableStateOf(userSession.getAvatarId()) }
-    var savedMantraIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var isVerifiedSadhak by remember { mutableStateOf(false) }
 
     var userQuestions by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
@@ -128,7 +127,6 @@ fun SettingsScreen(
                     data["gotra"]?.toString()?.takeIf { it.isNotBlank() }?.let { gotra = it }
                     data["gender"]?.toString()?.takeIf { it.isNotBlank() }?.let { gender = it }
                     data["avatarId"]?.toString()?.takeIf { it.isNotBlank() }?.let { avatarId = it }
-                    (data["savedMantraIds"] as? List<*>)?.mapNotNull { it?.toString() }?.toSet()?.let { savedMantraIds = it }
                 }
             }
 
@@ -288,27 +286,6 @@ fun SettingsScreen(
                     SettingsConsultationHistoryCard(
                         userQuestions = userQuestions,
                         isLoadingQuestions = isLoadingQuestions
-                    )
-                }
-            }
-
-            item(key = "settings_saved_mantras") {
-                Box(modifier = Modifier.testTag("settings_saved_mantras_card")) {
-                    SettingsSavedMantrasCard(
-                        isHindiSettings = isHindiSettings,
-                        savedMantraIds = savedMantraIds,
-                        onToggleSaveMantra = { mantra, shouldSave ->
-                            val newSet = if (shouldSave) savedMantraIds + mantra.id else savedMantraIds - mantra.id
-                            savedMantraIds = newSet
-                            val displayTitle = context.localizedString(mantra.titleRes, isHindiSettings)
-                            showSnack(
-                                context.localizedString(
-                                    if (shouldSave) R.string.settings_mantra_added else R.string.settings_mantra_removed,
-                                    isHindiSettings,
-                                    displayTitle
-                                )
-                            )
-                        }
                     )
                 }
             }

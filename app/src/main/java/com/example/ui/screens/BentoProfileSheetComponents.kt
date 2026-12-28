@@ -1,13 +1,11 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,31 +14,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,20 +31,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.models.AvatarOption
-import com.example.ui.theme.LocalDarkTheme
-import com.example.utils.HapticFeedbackHelper
-import com.example.utils.ThemePreferencesManager
 import com.example.utils.localizedString
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun ProfileHeaderRow(
@@ -164,167 +141,14 @@ internal fun ProfileHeaderRow(
 }
 
 @Composable
-internal fun ProfileLanguageToggleRow(
-    language: String,
-    langLabel: String,
-    onLanguageChange: (String) -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    var showLanguageOptions by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable { showLanguageOptions = !showLanguageOptions }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = colorScheme.primaryContainer.copy(alpha = 0.65f),
-            modifier = Modifier.size(34.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Outlined.Language,
-                    contentDescription = null,
-                    tint = colorScheme.primary,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = langLabel,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = FontWeight.Medium,
-                color = colorScheme.onSurface
-            ),
-            modifier = Modifier.weight(1f)
-        )
-        Icon(
-            imageVector = if (showLanguageOptions) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-            contentDescription = null,
-            tint = colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-        )
-    }
-
-    AnimatedVisibility(visible = showLanguageOptions) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp)
-                .padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val languages = listOf("en" to "English", "hi" to "हिंदी")
-            languages.forEach { (code, label) ->
-                val isSelected = language == code
-                OutlinedButton(
-                    onClick = { onLanguageChange(code) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (isSelected) colorScheme.primaryContainer else Color.Transparent,
-                        contentColor = if (isSelected) colorScheme.primary else colorScheme.onSurface
-                    ),
-                    border = BorderStroke(
-                        if (isSelected) 1.5.dp else 1.dp,
-                        if (isSelected) colorScheme.primary else colorScheme.outlineVariant
-                    ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                        )
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ProfileDarkModeRow(isHi: Boolean) {
-    val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
-    val colorScheme = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
-    val themePrefs = remember { ThemePreferencesManager.getInstance(context) }
-    val isDarkTheme by themePrefs.darkModeFlow.collectAsStateWithLifecycle(initialValue = LocalDarkTheme.current)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable {
-                HapticFeedbackHelper.playClick(haptic)
-                scope.launch {
-                    themePrefs.setDarkMode(!isDarkTheme)
-                }
-            }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = colorScheme.primaryContainer.copy(alpha = 0.65f),
-            modifier = Modifier.size(34.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = if (isDarkTheme) Icons.Filled.DarkMode else Icons.Filled.LightMode,
-                    contentDescription = null,
-                    tint = colorScheme.primary,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = context.localizedString(
-                    if (isDarkTheme) R.string.profile_sheet_appearance_dark else R.string.profile_sheet_appearance_light,
-                    isHi
-                ),
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.Medium,
-                    color = colorScheme.onSurface
-                )
-            )
-        }
-        Switch(
-            checked = isDarkTheme,
-            onCheckedChange = { checked ->
-                HapticFeedbackHelper.playClick(haptic)
-                scope.launch {
-                    themePrefs.setDarkMode(checked)
-                }
-            },
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = colorScheme.onPrimary,
-                checkedTrackColor = colorScheme.primary,
-                uncheckedThumbColor = colorScheme.outline,
-                uncheckedTrackColor = colorScheme.surfaceVariant
-            ),
-            modifier = Modifier.testTag("profile_dark_mode_switch")
-        )
-    }
-}
-
-@Composable
 internal fun ProfileStatBox(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
     badgeContainerColor: Color? = null,
     badgeContentColor: Color? = null,
+    actionHint: String? = null,
+    actionHintTestTag: String? = null,
     onClick: (() -> Unit)? = null
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -332,7 +156,7 @@ internal fun ProfileStatBox(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, colorScheme.outline),
         modifier = modifier.then(
             if (onClick != null) {
                 Modifier
@@ -346,7 +170,7 @@ internal fun ProfileStatBox(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 12.dp, horizontal = 8.dp),
+                .padding(vertical = 12.dp, horizontal = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -364,7 +188,7 @@ internal fun ProfileStatBox(
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                     )
                 }
             } else {
@@ -377,15 +201,36 @@ internal fun ProfileStatBox(
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!actionHint.isNullOrBlank()) {
+                    Text(
+                        text = actionHint,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (actionHintTestTag != null) {
+                            Modifier.testTag(actionHintTestTag)
+                        } else {
+                            Modifier
+                        }
+                    )
+                }
+            }
         }
     }
 }

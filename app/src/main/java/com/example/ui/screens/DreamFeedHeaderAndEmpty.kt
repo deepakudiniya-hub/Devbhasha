@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -28,15 +27,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -45,10 +41,8 @@ import com.example.utils.localizedString
 
 @Composable
 internal fun DreamFeedTopBar(
-    savedOnly: Boolean,
     isHindi: Boolean,
-    onBackClick: () -> Unit,
-    onToggleSaved: () -> Unit
+    onBackClick: () -> Unit
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
@@ -85,73 +79,8 @@ internal fun DreamFeedTopBar(
                         color = colorScheme.onSurface
                     )
                 }
-                IconButton(
-                    onClick = onToggleSaved,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("dreams_saved_filter_button")
-                ) {
-                    Icon(
-                        imageVector = if (savedOnly) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = context.localizedString(
-                            if (savedOnly) R.string.dream_saved_filter_on_cd else R.string.dream_saved_filter_off_cd,
-                            isHindi
-                        ),
-                        tint = if (savedOnly) colorScheme.primary else colorScheme.onSurfaceVariant
-                    )
-                }
             }
             HorizontalDivider(color = colorScheme.outlineVariant)
-        }
-    }
-}
-
-@Composable
-internal fun DreamFeedEditorialHeader(
-    effectiveSavedOnly: Boolean,
-    isHindi: Boolean,
-    onToggleSaved: () -> Unit
-) {
-    val context = LocalContext.current
-    val colorScheme = MaterialTheme.colorScheme
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp)
-        ) {
-            Text(
-                text = context.localizedString(R.string.dream_title, isHindi),
-                style = MaterialTheme.typography.displaySmall,
-                color = colorScheme.onBackground,
-                modifier = Modifier.semantics { heading() }
-            )
-            Text(
-                text = context.localizedString(R.string.dream_subtitle, isHindi),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colorScheme.onSurfaceVariant
-            )
-        }
-        IconButton(
-            onClick = onToggleSaved,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("dreams_saved_filter_button")
-        ) {
-            Icon(
-                imageVector = if (effectiveSavedOnly) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                contentDescription = context.localizedString(
-                    if (effectiveSavedOnly) R.string.dream_saved_filter_on_cd else R.string.dream_saved_filter_off_cd,
-                    isHindi
-                ),
-                tint = if (effectiveSavedOnly) colorScheme.primary else colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp)
-            )
         }
     }
 }
@@ -170,7 +99,7 @@ internal fun DreamFeedEmptyStateCard(
     Surface(
         shape = MaterialTheme.shapes.large,
         color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, colorScheme.outline),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(

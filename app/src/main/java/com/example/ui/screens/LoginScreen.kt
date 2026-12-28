@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import android.content.Context
 import android.view.inputmethod.InputMethodManager
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -12,16 +11,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -33,29 +28,17 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,14 +61,8 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.airbnb.lottie.LottieProperty
-import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
@@ -125,6 +101,7 @@ fun LoginScreen(
     }
 
     val isBusy = state.isSubmitting || state.isOtpRequestSuccess
+    val isPhoneValid = isPhoneValidForOtp(state.phoneDigits)
 
     LaunchedEffect(Unit) {
         if (!hasAutoFocused && !isInspectionMode && !isBusy) {
@@ -139,7 +116,6 @@ fun LoginScreen(
         }
     }
 
-    // Preload subtle Lottie success animation so it plays immediately upon OTP request success
     val otpSuccessComposition by rememberLottieComposition(
         LottieCompositionSpec.RawRes(R.raw.lottie_otp_success)
     )
@@ -181,41 +157,26 @@ fun LoginScreen(
 
     val resolvedPhoneError = state.phoneErrorMessage
         ?: state.phoneErrorRes?.let { loginText(it, state.selectedLanguage) }
-    val resolvedConsentError = state.consentErrorRes?.let { loginText(it, state.selectedLanguage) }
     val hasPhoneError = !resolvedPhoneError.isNullOrBlank()
 
-    // Trigger tactile error feedback whenever a validation or auth error occurs
-    val currentErrorKey = remember(resolvedPhoneError, resolvedConsentError, state.errorFeedbackCounter) {
-        Triple(resolvedPhoneError, resolvedConsentError, state.errorFeedbackCounter)
-    }
-    var lastErrorKey by remember { mutableStateOf(currentErrorKey) }
-    LaunchedEffect(currentErrorKey) {
-        if (currentErrorKey != lastErrorKey) {
-            lastErrorKey = currentErrorKey
-            val hasActiveError = state.errorFeedbackCounter > 0 ||
-                !resolvedPhoneError.isNullOrBlank() ||
-                !resolvedConsentError.isNullOrBlank()
-            if (hasActiveError) {
-                feedbackHandler.performError()
-            }
-        }
-    }
-
-    // Subtle horizontal shake on mobile number input when phone validation fails
     var phoneShakeTarget by remember { mutableStateOf(0.dp) }
     val phoneShakeOffset by animateDpAsState(
         targetValue = phoneShakeTarget,
         animationSpec = tween(durationMillis = 55),
         label = "phone_error_shake_offset"
     )
-    val phoneErrorTriggerKey = remember(resolvedPhoneError, state.errorFeedbackCounter) {
+    val currentErrorKey = remember(resolvedPhoneError, state.errorFeedbackCounter) {
         resolvedPhoneError to state.errorFeedbackCounter
     }
-    var lastPhoneErrorKey by remember { mutableStateOf(phoneErrorTriggerKey) }
-    LaunchedEffect(phoneErrorTriggerKey) {
-        if (phoneErrorTriggerKey != lastPhoneErrorKey) {
-            lastPhoneErrorKey = phoneErrorTriggerKey
-            if (!resolvedPhoneError.isNullOrBlank()) {
+    var lastErrorKey by remember { mutableStateOf(currentErrorKey) }
+    LaunchedEffect(currentErrorKey) {
+        if (currentErrorKey != lastErrorKey) {
+            lastErrorKey = currentErrorKey
+            val hasPhoneErr = !resolvedPhoneError.isNullOrBlank()
+            if (state.errorFeedbackCounter > 0 || hasPhoneErr) {
+                feedbackHandler.performError()
+            }
+            if (hasPhoneErr) {
                 try {
                     val shakeKeyframes = listOf((-8).dp, 8.dp, (-6).dp, 6.dp, (-3).dp, 0.dp)
                     for (offsetStep in shakeKeyframes) {
@@ -231,17 +192,16 @@ fun LoginScreen(
 
     val density = LocalDensity.current
     val isKeyboardVisible = WindowInsets.ime.getBottom(density) > 0
-    val cardSectionSpacing = if (isKeyboardVisible) 12.dp else 18.dp
-    val cardTopPadding = if (isKeyboardVisible) 16.dp else 22.dp
-    val cardBottomPadding = if (isKeyboardVisible) 12.dp else 18.dp
+    val cardSectionSpacing = if (isKeyboardVisible) 14.dp else 18.dp
+    val cardPaddingVertical = if (isKeyboardVisible) 18.dp else 24.dp
 
     val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
     val canvasBg = colorScheme.background
     val cardBg = colorScheme.surfaceContainerLowest
-    val cardBorder = colorScheme.outlineVariant
+    val cardBorder = colorScheme.outline
     val inputBorder = colorScheme.outline
-    val inputBg = colorScheme.surfaceContainerLowest
+    val dividerColor = colorScheme.outline.copy(alpha = 0.7f)
     val titleInk = colorScheme.onSurface
     val mutedInk = colorScheme.onSurfaceVariant
     val primarySaffron = colorScheme.primary
@@ -285,191 +245,173 @@ fun LoginScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val minViewportHeight = maxHeight
+
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 480.dp),
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                LoginHeroSection(
-                    selectedLanguage = state.selectedLanguage,
-                    isSubmitting = isBusy,
-                    isKeyboardVisible = isKeyboardVisible,
-                    titleInk = titleInk,
-                    mutedInk = mutedInk,
-                    onLanguageSelected = { language ->
-                        feedbackHandler.performTap()
-                        onEvent(LoginEvent.LanguageSelected(language))
-                    }
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = cardBg,
-                    border = BorderStroke(1.dp, cardBorder),
-                    shadowElevation = if (isDark) 0.dp else 2.dp,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .animateContentSize(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        )
+                        .widthIn(max = 480.dp)
+                        .heightIn(min = minViewportHeight),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(
+                    LoginHeroSection(
+                        selectedLanguage = state.selectedLanguage,
+                        isSubmitting = isBusy,
+                        isKeyboardVisible = isKeyboardVisible,
+                        titleInk = titleInk,
+                        mutedInk = mutedInk,
+                        onLanguageSelected = { language ->
+                            feedbackHandler.performTap()
+                            onEvent(LoginEvent.LanguageSelected(language))
+                        }
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = cardBg,
+                        border = BorderStroke(1.dp, cardBorder),
+                        shadowElevation = if (isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(
-                                start = 20.dp,
-                                end = 20.dp,
-                                top = cardTopPadding,
-                                bottom = cardBottomPadding
+                            .padding(horizontal = 20.dp)
+                            .animateContentSize(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
                             )
                     ) {
-                        // a. Mobile Number label
-                        Text(
-                            text = loginText(R.string.login_mobile_label, state.selectedLanguage),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = titleInk
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // b. Fixed India (+91) country code + Phone number input
-                        PhoneInputRow(
-                            selectedCountry = IndiaCountry,
-                            language = state.selectedLanguage,
-                            phoneDigits = state.phoneDigits,
-                            isError = hasPhoneError,
-                            enabled = !isBusy,
-                            inputBg = inputBg,
-                            inputBorder = inputBorder,
-                            titleInk = titleInk,
-                            mutedInk = mutedInk,
-                            focusRequester = phoneFocusRequester,
-                            onPhoneChanged = { onEvent(LoginEvent.PhoneChanged(it)) },
-                            onImeDone = {
-                                hideKeyboardAndClearFocus()
-                                feedbackHandler.performTap()
-                                onEvent(LoginEvent.GetOtpClicked)
-                            },
-                            onPhoneFieldBoundsChanged = { phoneFieldBoundsInRoot = it },
-                            modifier = Modifier.offset(x = phoneShakeOffset)
-                        )
-
-                        // Inline phone error slot
-                        AnimatedVisibility(
-                            visible = hasPhoneError,
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = 20.dp,
+                                    vertical = cardPaddingVertical
+                                )
                         ) {
-                            InlineErrorRow(
-                                message = resolvedPhoneError.orEmpty(),
+                            Text(
+                                text = loginText(R.string.login_mobile_label, state.selectedLanguage),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = titleInk
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            PhoneInputRow(
+                                selectedCountry = IndiaCountry,
                                 language = state.selectedLanguage,
-                                modifier = Modifier
-                                    .padding(top = 6.dp)
-                                    .testTag("phone_error_message")
+                                phoneDigits = state.phoneDigits,
+                                isError = hasPhoneError,
+                                enabled = !isBusy,
+                                inputBg = cardBg,
+                                inputBorder = inputBorder,
+                                titleInk = titleInk,
+                                mutedInk = mutedInk,
+                                focusRequester = phoneFocusRequester,
+                                onPhoneChanged = { onEvent(LoginEvent.PhoneChanged(it)) },
+                                onImeDone = {
+                                    hideKeyboardAndClearFocus()
+                                    feedbackHandler.performTap()
+                                    onEvent(LoginEvent.GetOtpClicked)
+                                },
+                                onPhoneFieldBoundsChanged = { phoneFieldBoundsInRoot = it },
+                                modifier = Modifier.offset(x = phoneShakeOffset)
+                            )
+
+                            AnimatedVisibility(
+                                visible = hasPhoneError,
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                InlineErrorRow(
+                                    message = resolvedPhoneError.orEmpty(),
+                                    language = state.selectedLanguage,
+                                    modifier = Modifier
+                                        .padding(top = 8.dp)
+                                        .testTag("phone_error_message")
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(cardSectionSpacing))
+
+                            LoginPrimaryOtpButton(
+                                isPhoneValid = isPhoneValid,
+                                isOtpRequestSuccess = state.isOtpRequestSuccess,
+                                isSubmitting = state.isSubmitting,
+                                isBusy = isBusy,
+                                isInspectionMode = isInspectionMode,
+                                selectedLanguage = state.selectedLanguage,
+                                primarySaffron = primarySaffron,
+                                otpSuccessComposition = otpSuccessComposition,
+                                otpSuccessProgress = otpSuccessProgress,
+                                otpSuccessDynamicProperties = otpSuccessDynamicProperties,
+                                onClick = {
+                                    hideKeyboardAndClearFocus()
+                                    feedbackHandler.performTap()
+                                    onEvent(LoginEvent.GetOtpClicked)
+                                }
+                            )
+
+                            Spacer(modifier = Modifier.height(cardSectionSpacing))
+
+                            LoginOrDivider(
+                                selectedLanguage = state.selectedLanguage,
+                                dividerColor = dividerColor,
+                                mutedInk = mutedInk
+                            )
+
+                            Spacer(modifier = Modifier.height(cardSectionSpacing))
+
+                            LoginSocialAndGuestActions(
+                                isBusy = isBusy,
+                                selectedLanguage = state.selectedLanguage,
+                                cardBg = cardBg,
+                                outlineColor = inputBorder,
+                                titleInk = titleInk,
+                                mutedInk = mutedInk,
+                                onGoogleClick = {
+                                    hideKeyboardAndClearFocus()
+                                    feedbackHandler.performTap()
+                                    onEvent(LoginEvent.GoogleClicked)
+                                },
+                                onGuestClick = {
+                                    hideKeyboardAndClearFocus()
+                                    feedbackHandler.performTap()
+                                    onEvent(LoginEvent.GuestClicked)
+                                }
                             )
                         }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // c. Consent row (independent links; tapping links does not toggle checkbox)
-                        ConsentRow(
-                            checked = state.isTermsAccepted,
-                            enabled = !isBusy,
-                            language = state.selectedLanguage,
-                            mutedInk = mutedInk,
-                            onCheckedChange = { onEvent(LoginEvent.TermsChanged(it)) },
-                            onTermsClick = { onEvent(LoginEvent.TermsLinkClicked) },
-                            onPrivacyClick = { onEvent(LoginEvent.PrivacyLinkClicked) }
-                        )
-
-                        // d. Inline consent error slot, aligned with checkbox label
-                        AnimatedVisibility(
-                            visible = !resolvedConsentError.isNullOrBlank(),
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
-                        ) {
-                            InlineErrorRow(
-                                message = resolvedConsentError.orEmpty(),
-                                language = state.selectedLanguage,
-                                modifier = Modifier
-                                    .padding(start = 48.dp, top = 2.dp)
-                                    .testTag("consent_error_message")
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(cardSectionSpacing))
-
-                        LoginPrimaryOtpButton(
-                            isOtpRequestSuccess = state.isOtpRequestSuccess,
-                            isSubmitting = state.isSubmitting,
-                            isBusy = isBusy,
-                            isInspectionMode = isInspectionMode,
-                            selectedLanguage = state.selectedLanguage,
-                            primarySaffron = primarySaffron,
-                            otpSuccessComposition = otpSuccessComposition,
-                            otpSuccessProgress = otpSuccessProgress,
-                            otpSuccessDynamicProperties = otpSuccessDynamicProperties,
-                            onClick = {
-                                hideKeyboardAndClearFocus()
-                                feedbackHandler.performTap()
-                                onEvent(LoginEvent.GetOtpClicked)
-                            }
-                        )
-
-                        Spacer(modifier = Modifier.height(cardSectionSpacing))
-
-                        LoginOrDivider(
-                            selectedLanguage = state.selectedLanguage,
-                            inputBorder = inputBorder,
-                            mutedInk = mutedInk
-                        )
-
-                        Spacer(modifier = Modifier.height(cardSectionSpacing))
-
-                        LoginSocialAndGuestActions(
-                            isBusy = isBusy,
-                            selectedLanguage = state.selectedLanguage,
-                            inputBg = inputBg,
-                            inputBorder = inputBorder,
-                            titleInk = titleInk,
-                            mutedInk = mutedInk,
-                            onGoogleClick = {
-                                hideKeyboardAndClearFocus()
-                                feedbackHandler.performTap()
-                                onEvent(LoginEvent.GoogleClicked)
-                            },
-                            onGuestClick = {
-                                hideKeyboardAndClearFocus()
-                                feedbackHandler.performTap()
-                                onEvent(LoginEvent.GuestClicked)
-                            }
-                        )
-
-                        Spacer(modifier = Modifier.height(cardSectionSpacing))
-
-                        LoginSecurityFooter(
-                            selectedLanguage = state.selectedLanguage,
-                            mutedInk = mutedInk
-                        )
                     }
-                }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                    LoginLegalNotice(
+                        language = state.selectedLanguage,
+                        mutedInk = mutedInk,
+                        onTermsClick = { onEvent(LoginEvent.TermsLinkClicked) },
+                        onPrivacyClick = { onEvent(LoginEvent.PrivacyLinkClicked) },
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 18.dp)
+                    )
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    LoginSecurityFooter(
+                        selectedLanguage = state.selectedLanguage,
+                        mutedInk = mutedInk,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp)
+                    )
+                }
             }
         }
     }
 }
-

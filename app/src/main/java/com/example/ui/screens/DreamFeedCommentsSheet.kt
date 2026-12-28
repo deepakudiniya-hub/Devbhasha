@@ -38,6 +38,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.components.DevCommentSkeleton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -175,7 +176,7 @@ fun DreamCommentsSheetContent(
                     color = colorScheme.onSurface
                 )
                 Text(
-                    text = formatDreamRelativeTime(dream.timestamp, isHindi = isHindi),
+                    text = formatDreamRelativeTime(context, dream.timestamp, isHindi = isHindi),
                     style = MaterialTheme.typography.bodySmall,
                     color = colorScheme.onSurfaceVariant
                 )
@@ -230,11 +231,13 @@ fun DreamCommentsSheetContent(
 
             if (isLoading && comments.isEmpty()) {
                 item(key = "detail_loading_comments") {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(90.dp),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        CircularProgressIndicator(color = colorScheme.primary, modifier = Modifier.size(26.dp))
+                        repeat(3) {
+                            DevCommentSkeleton()
+                        }
                     }
                 }
             } else if (comments.isEmpty()) {
@@ -406,7 +409,7 @@ fun CommentItemCard(
         color = bgColor,
         border = BorderStroke(
             1.dp,
-            if (isSadhak) onlineColor.copy(alpha = 0.28f) else colorScheme.outlineVariant
+            if (isSadhak) onlineColor.copy(alpha = 0.35f) else colorScheme.outline
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -450,7 +453,7 @@ fun CommentItemCard(
                         color = colorScheme.onSurface
                     )
                     Text(
-                        text = formatDreamRelativeTime(comment.timestamp, isHindi = isHindi),
+                        text = formatDreamRelativeTime(context, comment.timestamp, isHindi = isHindi),
                         style = MaterialTheme.typography.labelSmall,
                         color = colorScheme.onSurfaceVariant
                     )

@@ -8,49 +8,32 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,10 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -75,13 +56,9 @@ import coil.request.ImageRequest
 import com.example.R
 import com.example.ui.models.ALL_AVATAR_OPTIONS
 import com.example.ui.models.PublicDreamItem
-import com.example.ui.models.SadhakCommentSnippet
 import com.example.ui.models.getAvatarById
 import com.example.ui.theme.LocalDarkTheme
-import com.example.ui.theme.online
 import com.example.utils.localizedString
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -179,181 +156,6 @@ fun CommunityAuthorAvatar(
 }
 
 @Composable
-fun ShareDreamSheetContent(
-    seekerName: String,
-    isPosting: Boolean,
-    isHindi: Boolean,
-    onShareDream: (text: String, isAnonymous: Boolean, onSuccess: () -> Unit) -> Unit,
-    onAskSadhakPrivate: (text: String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    var dreamInput by remember { mutableStateOf("") }
-    var isAnonymous by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
-    val colorScheme = MaterialTheme.colorScheme
-
-    val resolvedName = if (isAnonymous) {
-        context.localizedString(R.string.dream_anonymous_author, isHindi)
-    } else {
-        seekerName.trim()
-            .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
-            ?: context.localizedString(R.string.dream_seeker_default, isHindi)
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 24.dp)
-            .testTag("post_dream_input_sheet")
-    ) {
-        Text(
-            text = context.localizedString(R.string.dream_share_title, isHindi),
-            style = MaterialTheme.typography.headlineSmall,
-            color = colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = context.localizedString(R.string.dream_share_subtitle, isHindi, resolvedName),
-            style = MaterialTheme.typography.bodySmall,
-            color = colorScheme.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable(enabled = !isPosting) { isAnonymous = !isAnonymous },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = context.localizedString(R.string.dream_post_anonymously, isHindi),
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = colorScheme.onSurface
-            )
-            Switch(
-                checked = isAnonymous,
-                onCheckedChange = { isAnonymous = it },
-                enabled = !isPosting,
-                modifier = Modifier.testTag("dream_anonymous_switch")
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        OutlinedTextField(
-            value = dreamInput,
-            onValueChange = { dreamInput = it },
-            enabled = !isPosting,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("dream_text_input"),
-            placeholder = {
-                Text(
-                    text = context.localizedString(R.string.dream_composer_hint, isHindi),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
-                    color = colorScheme.onSurfaceVariant
-                )
-            },
-            minLines = 4,
-            maxLines = 6,
-            shape = RoundedCornerShape(18.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colorScheme.primary,
-                unfocusedBorderColor = colorScheme.outlineVariant,
-                focusedContainerColor = colorScheme.background,
-                unfocusedContainerColor = colorScheme.background,
-                focusedTextColor = colorScheme.onSurface,
-                unfocusedTextColor = colorScheme.onSurface
-            )
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Button(
-            onClick = {
-                focusManager.clearFocus()
-                val textToPost = dreamInput
-                onShareDream(textToPost, isAnonymous) {
-                    dreamInput = ""
-                    isAnonymous = false
-                }
-            },
-            enabled = !isPosting && dreamInput.isNotBlank(),
-            shape = RoundedCornerShape(15.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = colorScheme.primary,
-                contentColor = colorScheme.onPrimary,
-                disabledContainerColor = colorScheme.primary.copy(alpha = 0.4f),
-                disabledContentColor = colorScheme.onPrimary.copy(alpha = 0.85f)
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 50.dp)
-                .testTag("post_dream_button")
-        ) {
-            if (isPosting) {
-                CircularProgressIndicator(
-                    color = colorScheme.onPrimary,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = context.localizedString(R.string.dream_sharing_progress, isHindi),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = context.localizedString(R.string.dream_post_as_cta, isHindi, resolvedName),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            TextButton(
-                onClick = {
-                    focusManager.clearFocus()
-                    onAskSadhakPrivate(dreamInput)
-                },
-                enabled = !isPosting,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("ask_sadhak_private_link")
-            ) {
-                Text(
-                    text = context.localizedString(R.string.dream_private_poocha_link, isHindi),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = colorScheme.primary,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
 fun DreamConsultationCard(
     dream: PublicDreamItem,
     isSaved: Boolean = false,
@@ -382,18 +184,17 @@ fun DreamConsultationCard(
             .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
             ?: context.localizedString(R.string.dream_seeker_default, isHindi)
     }
-    val timeLabel = formatDreamRelativeTime(dream.timestamp, isHindi = isHindi)
+    val timeLabel = formatDreamRelativeTime(context, dream.timestamp, isHindi = isHindi)
     val metaLine = if (!dream.isAnonymous && dream.authorCity.isNotBlank()) "${dream.authorCity} · $timeLabel" else timeLabel
 
     Surface(
+        onClick = onCardClick,
         shape = RoundedCornerShape(20.dp),
-        color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
-        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+        color = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, colorScheme.outline),
+        shadowElevation = if (isDark) 0.dp else 2.dp,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onCardClick)
             .testTag("dream_card_${dream.dreamId}")
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -432,16 +233,22 @@ fun DreamConsultationCard(
                 val hasDrishti = dream.topSadhakComment != null
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (hasDrishti) colorScheme.secondaryContainer else colorScheme.surfaceVariant
+                    color = if (hasDrishti) colorScheme.secondaryContainer else colorScheme.primaryContainer,
+                    border = if (hasDrishti) {
+                        null
+                    } else {
+                        BorderStroke(1.dp, colorScheme.primary.copy(alpha = if (isDark) 0.4f else 0.25f))
+                    }
                 ) {
                     Text(
-                        text = if (hasDrishti) {
-                            if (isHindi) "दृष्टि प्राप्त" else "Drishti Added"
-                        } else {
-                            if (isHindi) "दृष्टि प्रतीक्षित" else "Awaiting Drishti"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (hasDrishti) colorScheme.onSecondaryContainer else colorScheme.onSurfaceVariant,
+                        text = context.localizedString(
+                            if (hasDrishti) R.string.dream_drishti_added else R.string.dream_drishti_awaiting,
+                            isHindi
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = if (hasDrishti) colorScheme.onSecondaryContainer else colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     )
                 }
@@ -525,15 +332,18 @@ fun DreamConsultationCard(
                 Spacer(modifier = Modifier.height(14.dp))
                 VerifiedSadhakDrishtiInset(
                     sadhakComment = dream.topSadhakComment,
-                    showDeepLink = false,
+                    showDeepLink = true,
                     isHindi = isHindi,
                     onDeepConsultClick = onConsultClick
                 )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = colorScheme.outlineVariant)
-            Spacer(modifier = Modifier.height(4.dp))
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = colorScheme.outline
+            )
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

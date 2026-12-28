@@ -11,8 +11,15 @@ data class TopicFaq(
     val topicId: String,
     val titleHi: String,
     val subtitleHi: String,
-    val items: List<TopicFaqItem>
-)
+    val items: List<TopicFaqItem>,
+    val titleEn: String,
+    val subtitleEn: String,
+    val itemsEn: List<TopicFaqItem>
+) {
+    fun title(isHindi: Boolean): String = if (isHindi) titleHi else titleEn
+    fun subtitle(isHindi: Boolean): String = if (isHindi) subtitleHi else subtitleEn
+    fun items(isHindi: Boolean): List<TopicFaqItem> = if (isHindi) items else itemsEn
+}
 
 object TopicFaqContent {
 
@@ -22,6 +29,10 @@ object TopicFaqContent {
     fun get(topicId: String): TopicFaq? = all[topicId]
 
     fun titleHi(topicId: String): String = all[topicId]?.titleHi ?: topicId
+
+    fun title(topicId: String, isHindi: Boolean): String = all[topicId]?.title(isHindi) ?: topicId
+    fun subtitle(topicId: String, isHindi: Boolean): String = all[topicId]?.subtitle(isHindi) ?: ""
+    fun items(topicId: String, isHindi: Boolean): List<TopicFaqItem> = all[topicId]?.items(isHindi) ?: emptyList()
 
     private val all: Map<String, TopicFaq> = mapOf(
         "family" to TopicFaq(
@@ -68,6 +79,50 @@ object TopicFaqContent {
                 TopicFaqItem(
                     "घर में झगड़े हिंसा तक पहुँच जाएँ तो क्या समझें?",
                     "मारपीट, धमकी या डर का माहौल किसी मान्यता का विषय नहीं, बल्कि सुरक्षा का सवाल है। ऐसी स्थिति में महिला हेल्पलाइन 181 या पुलिस 112 पर तुरंत संपर्क करें।"
+                )
+            ),
+            titleEn = "Family",
+            subtitleEn = "Domestic tension, discord, marriage, children",
+            itemsEn = listOf(
+                TopicFaqItem(
+                    "Why do daily arguments happen at home?",
+                    "Often rooted in lack of communication, unexpressed grievances, work pressure, and differing expectations from one another. Tradition also associates domestic unrest with the collective mood and environment of the family."
+                ),
+                TopicFaqItem(
+                    "What is the difference between daily friction and lingering discord (klesh)?",
+                    "Friction refers to arguments or heated debates that occur for a short time. Lingering discord (klesh) is the heavy feeling that remains in the mind long after an argument ends, such as silence, taunts, or avoiding each other."
+                ),
+                TopicFaqItem(
+                    "Why do debates escalate over small matters?",
+                    "When the mind is already tired, stressed, or hurt, even a small matter starts to feel large. Often, the real frustration stems from something else entirely, which surfaces as a minor argument."
+                ),
+                TopicFaqItem(
+                    "Why does distance grow in relationships a few years after marriage?",
+                    "Amid responsibilities, children, jobs, and financial worries, couples have less time for each other. Gradually, conversation gets limited to essential needs, and emotional distance increases."
+                ),
+                TopicFaqItem(
+                    "Why do disputes regarding money happen between spouses?",
+                    "Habits and priorities regarding spending and saving often differ. When financial decisions are not made together, questions of trust and mutual respect also arise."
+                ),
+                TopicFaqItem(
+                    "Why do conflicts increase due to in-laws' interference?",
+                    "When others in the family begin speaking too much in the private decisions of a couple, one person may feel their voice is not valued. The pressure of balancing two families then weighs on the relationship."
+                ),
+                TopicFaqItem(
+                    "Why do marriage proposals repeatedly break off near finalization?",
+                    "In folk tradition, this is associated with obstacles or familial blocks. Practically, differing family expectations, discussions on exchanges, or a lack of mutual trust are major reasons."
+                ),
+                TopicFaqItem(
+                    "Why do clashes happen between children and parents?",
+                    "Each generation has different thinking, needs, and worlds, so differences in perspective are natural. When attempts focus only on lecturing rather than listening, distance grows."
+                ),
+                TopicFaqItem(
+                    "Why do property disputes occur among siblings?",
+                    "Emotions, childhood comparisons, and old grievances like 'who got more' become attached to property. This is also a legal subject; this information is not legal advice."
+                ),
+                TopicFaqItem(
+                    "What should be understood if domestic arguments reach violence?",
+                    "Assault, threats, or an atmosphere of fear are not matters of tradition, but questions of safety. In such situations, contact women's helpline 181 or police 112 immediately."
                 )
             )
         ),
@@ -116,6 +171,50 @@ object TopicFaqContent {
                     "लक्ष्मी को \"चंचला\" क्यों कहा जाता है?",
                     "परंपरा में लक्ष्मी को चंचल यानी एक जगह न टिकने वाली माना गया है। इसका भाव यह है कि धन आता-जाता रहता है, और उसे संभालने के लिए समझ और संयम चाहिए।"
                 )
+            ),
+            titleEn = "Wealth",
+            subtitleEn = "Financial distress, debt, business, employment",
+            itemsEn = listOf(
+                TopicFaqItem(
+                    "I earn through hard work, yet why does money not stay?",
+                    "Often unexpected expenses, unplanned spending, and a lack of savings habits are the reasons. In tradition, this is referred to as 'Lakshmi not lingering'."
+                ),
+                TopicFaqItem(
+                    "Why do sudden large expenses keep recurring?",
+                    "Illness, repairs, or family needs arrive unannounced, and without emergency savings, every event hits hard. In folk tradition, this is also called running through a 'heavy time'."
+                ),
+                TopicFaqItem(
+                    "Why does debt not clear and instead keep growing?",
+                    "When interest grows faster than earnings or a second loan is taken to pay off the first, a debt cycle forms. This is not financial advice; speak with a professional regarding debt."
+                ),
+                TopicFaqItem(
+                    "Why is lent money never returned?",
+                    "Often, money lent on relationship trust without documentation is not prioritized for repayment by the other party. Tradition also notes that lending can distance relationships."
+                ),
+                TopicFaqItem(
+                    "Why do continuous losses happen in business?",
+                    "Changes in the market, wrong partners, selling too much on credit, or ignoring costs are common causes. In folk tradition, business being 'overlooked by the evil eye' is also considered a reason."
+                ),
+                TopicFaqItem(
+                    "Why do losses happen in partnerships?",
+                    "When responsibilities, accounting, and profit sharing are not clear from the start, doubts and disputes arise later. When trust breaks, relationships sour before business does."
+                ),
+                TopicFaqItem(
+                    "Why do people trust the wrong individuals and face deception?",
+                    "Greed for quick money, pressure, or urgency for help leads individuals to skip thorough verification. Promises like 'doubling money' and online scams are the most common paths of deception today."
+                ),
+                TopicFaqItem(
+                    "Why do jobs get lost repeatedly?",
+                    "Company conditions, work environment, lack of skill matching, or poor interpersonal coordination can be causes. In folk tradition, this is called 'lacking stability' or bad fortune."
+                ),
+                TopicFaqItem(
+                    "Salary is good, but why does household expense fall short?",
+                    "With rising earnings, expenses and EMIs often increase too, leaving little in hand. This is known as the 'good earnings, zero savings' condition."
+                ),
+                TopicFaqItem(
+                    "Why is Lakshmi called 'Chanchala' (unstable)?",
+                    "In tradition, Lakshmi is considered unstable or fleeting. The underlying sentiment is that wealth comes and goes, requiring wisdom and self-control to manage."
+                )
             )
         ),
         "negativity" to TopicFaq(
@@ -162,6 +261,50 @@ object TopicFaqContent {
                 TopicFaqItem(
                     "क्या ऊपरी बाधा और मानसिक बीमारी में फ़र्क होता है?",
                     "कई बार जिन लक्षणों को ऊपरी बाधा माना जाता है, वे मानसिक बीमारी के लक्षण होते हैं। अजीब व्यवहार, आवाज़ें सुनाई देना या तीव्र डर हो तो तुरंत डॉक्टर या मनोचिकित्सक से मिलना सबसे ज़रूरी है।"
+                )
+            ),
+            titleEn = "Negativity",
+            subtitleEn = "The evil eye, negative energy, fear, heaviness",
+            itemsEn = listOf(
+                TopicFaqItem(
+                    "What is the evil eye (nazar dosh)?",
+                    "According to tradition, when someone looks at another with envy or excessive praise, the resulting negative effect is called 'getting affected by the evil eye'. This is a folk belief with no scientific proof."
+                ),
+                TopicFaqItem(
+                    "Why does the evil eye happen?",
+                    "The belief is that jealousy arising in the mind upon seeing someone's progress, new home, business, or beautiful children reaches the other person as negative energy. Hence, talk of nazar is prominent on joyous occasions."
+                ),
+                TopicFaqItem(
+                    "Is the evil eye real or superstition?",
+                    "Opinions are divided: many families consider it real based on experience, while others consider it a mental illusion. There is no scientific proof for it."
+                ),
+                TopicFaqItem(
+                    "Why do children get affected by the evil eye quickly?",
+                    "The belief is that children are tender and attractive, drawing more attention. Note that a child's crying or fever may indicate illness, so consulting a doctor is essential."
+                ),
+                TopicFaqItem(
+                    "What are considered symptoms of the evil eye?",
+                    "Tradition associates sudden fatigue, headaches, loss of appetite, irritability, and unexplained sadness as symptoms. These symptoms also occur in many common illnesses, so consult a doctor if they persist."
+                ),
+                TopicFaqItem(
+                    "What is negative energy?",
+                    "In spiritual tradition, every person and place is believed to hold both positive and negative energies. Heavy feelings, restlessness, and causeless sadness are linked to negative energy."
+                ),
+                TopicFaqItem(
+                    "Why is a heavy feeling experienced immediately upon entering home?",
+                    "Tradition links this to accumulated negativity in the home environment. Scientifically, low lighting, poor ventilation, clutter, and household stress also increase fatigue and sadness."
+                ),
+                TopicFaqItem(
+                    "Why does talking to certain people cause fatigue?",
+                    "Spiritual belief considers some individuals as 'energy drainers'. Psychology also notes that constant complaining, criticism, or stressful conversations exhaust the mind."
+                ),
+                TopicFaqItem(
+                    "Why do causeless fear or restlessness persist?",
+                    "Folk belief connects this to external influence or negativity, but stress, sleep deprivation, or anxiety are usually behind it. Consult a doctor or mental health professional if it persists."
+                ),
+                TopicFaqItem(
+                    "What is the difference between spiritual disturbance and mental illness?",
+                    "Often, symptoms considered spiritual disturbances are actually signs of mental illness. If strange behavior, hearing voices, or intense fear occurs, consulting a doctor or psychiatrist immediately is vital."
                 )
             )
         ),
@@ -210,6 +353,50 @@ object TopicFaqContent {
                     "श्राद्ध और तर्पण का अर्थ क्या है?",
                     "\"श्राद्ध\" शब्द \"श्रद्धा\" से बना है, यानी पूर्वजों के लिए श्रद्धा से किया गया कर्म। \"तर्पण\" का अर्थ है \"तृप्त करना\", और यह पूर्वजों को याद करने की परंपरा का हिस्सा है।"
                 )
+            ),
+            titleEn = "Ancestral Disquiet",
+            subtitleEn = "Unrest related to ancestors",
+            itemsEn = listOf(
+                TopicFaqItem(
+                    "What is Pitr Dosh?",
+                    "\"Pitr\" means father and ancestors, and \"Dosh\" means deficiency or obstacle. The belief is that an unfulfilled duty or karmic debt related to ancestors manifests as unrest in the lineage."
+                ),
+                TopicFaqItem(
+                    "Who are Pitrs?",
+                    "In Hindu belief, the souls of departed ancestors are called Pitrs and are considered divine. In the tradition of Shradh, three generations—father, grandfather, and great-grandfather—are typically remembered."
+                ),
+                TopicFaqItem(
+                    "What is Pitr Rin (ancestral debt)?",
+                    "According to scriptures, every person is born with three debts: Deva Rin, Rishi Rin, and Pitr Rin. Pitr Rin is the debt we owe to our parents and ancestors for giving us life and values."
+                ),
+                TopicFaqItem(
+                    "Is Pitr Dosh a curse from ancestors?",
+                    "Folk tradition often terms it 'anger of ancestors'. However, Hindu tradition speaks of remembering ancestors through gratitude and love rather than fear."
+                ),
+                TopicFaqItem(
+                    "Is Pitr Dosh real or superstition?",
+                    "This is a matter of faith, so opinions are divided. Scholars also note that every family trouble should not be labeled as Pitr Dosh."
+                ),
+                TopicFaqItem(
+                    "Why does Pitr Dosh occur?",
+                    "It is believed that if an ancestor's wishes remained unfulfilled, suffered an untimely death, or lacked proper final rites, the effect carries forward in the family."
+                ),
+                TopicFaqItem(
+                    "Does untimely death cause Pitr Dosh?",
+                    "Folk tradition states that if someone in the family dies untimely or in an accident without ritual rites, it can cause Pitr Dosh. Garuda Purana also describes post-death conditions."
+                ),
+                TopicFaqItem(
+                    "Why is Pitr Dosh attributed to a single individual in a family?",
+                    "According to belief, its effect spans the lineage, but it appears more prominently in the life of the household head or a specific member, so experiences differ within the same home."
+                ),
+                TopicFaqItem(
+                    "What are considered symptoms of Pitr Dosh?",
+                    "Tradition cites recurring domestic discord, delays in marriage, obstacles in children, and work roadblocks as symptoms. These symptoms are common enough that any single one does not prove Pitr Dosh."
+                ),
+                TopicFaqItem(
+                    "What is the meaning of Shradh and Tarpana?",
+                    "The word \"Shradh\" derives from \"Shraddha\" (reverence), meaning actions done for ancestors with reverence. \"Tarpana\" means \"satisfying\" and is part of the tradition of remembering ancestors."
+                )
             )
         ),
         "health" to TopicFaq(
@@ -256,6 +443,50 @@ object TopicFaqContent {
                 TopicFaqItem(
                     "क्या आस्था इलाज की जगह ले सकती है?",
                     "नहीं। आस्था मन को सहारा दे सकती है, लेकिन जाँच और इलाज की जगह नहीं ले सकती; इलाज रोकना या टालना ख़तरनाक हो सकता है।"
+                )
+            ),
+            titleEn = "Health & Wellbeing",
+            subtitleEn = "Stress, insomnia, chronic illness",
+            itemsEn = listOf(
+                TopicFaqItem(
+                    "Why is there constant fatigue even without illness?",
+                    "Sleep deprivation, stress, poor diet, or anemia are common causes. Tradition connects this to mental heaviness, but persistent fatigue requires medical checkups."
+                ),
+                TopicFaqItem(
+                    "What is the connection between mind and body?",
+                    "Both Ayurveda and spiritual traditions hold that an unsettled mind affects the body. Modern science also confirms that prolonged stress weakens sleep, digestion, and immunity."
+                ),
+                TopicFaqItem(
+                    "How does stress affect the body?",
+                    "Long-term stress can increase headaches, blood pressure, digestive issues, and sleep disturbances. If stress persists, consult a doctor or counselor."
+                ),
+                TopicFaqItem(
+                    "Why does sleep not come at night?",
+                    "Worry, late-night phone use, irregular routine, and caffeine are common causes of sleeplessness. If insomnia lasts more than a few weeks, see a doctor."
+                ),
+                TopicFaqItem(
+                    "Why do nightmares occur repeatedly?",
+                    "Folk tradition connects this to negativity or external influence. Scientifically, stress, fear, past trauma, or certain medications can cause nightmares."
+                ),
+                TopicFaqItem(
+                    "Do Full Moon and New Moon affect mind and sleep?",
+                    "Tradition notes that the mind feels more restless or heavy on these days. Scientific research on this is limited and mixed; consult a doctor for persistent sleep or mood issues."
+                ),
+                TopicFaqItem(
+                    "What is believed behind falling sick repeatedly?",
+                    "Folk tradition links this to home negativity or the evil eye. Practically, weak immunity, nutritional deficiencies, or underlying conditions could be causes, so get tested."
+                ),
+                TopicFaqItem(
+                    "What do people believe when doctors cannot diagnose an illness?",
+                    "In such cases, many attribute it to external blockages or ancestral effects. However, some conditions take time to diagnose, making a second expert medical opinion essential."
+                ),
+                TopicFaqItem(
+                    "Is illness believed to result from past life karma?",
+                    "Karmic theory holds that life's joys and sorrows link to past actions. However, always consult a doctor to understand the true cause and treatment of any illness."
+                ),
+                TopicFaqItem(
+                    "Can faith replace medical treatment?",
+                    "No. Faith can provide emotional support, but cannot replace diagnosis and treatment; stopping or delaying medical care can be dangerous."
                 )
             )
         )

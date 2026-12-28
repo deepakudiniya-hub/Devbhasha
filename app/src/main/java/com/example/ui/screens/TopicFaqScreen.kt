@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.DevSheetDragHandle
+
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -58,18 +60,7 @@ fun TopicFaqScreen(
     }
     val coroutineScope = rememberCoroutineScope()
     val faq = remember(topicId) { TopicFaqContent.get(topicId) }
-    val topicTitle = if (isHindi) {
-        faq?.titleHi ?: TopicFaqContent.titleHi(topicId)
-    } else {
-        when (topicId) {
-            "family" -> "Family & Relationships"
-            "wealth" -> "Wealth & Career"
-            "negativity" -> "Negativity & Peace"
-            "pitrdosh" -> "Ancestors & Pitr"
-            "health" -> "Health & Wellbeing"
-            else -> faq?.titleHi ?: TopicFaqContent.titleHi(topicId)
-        }
-    }
+    val topicTitle = faq?.title(isHindi) ?: TopicFaqContent.title(topicId, isHindi)
 
     var expandedKey by remember(topicId) { mutableStateOf<String?>("faq_0") }
     var publicQuestions by remember(topicId) { mutableStateOf<List<PublicFaqQuestion>>(emptyList()) }
@@ -186,12 +177,14 @@ fun TopicFaqScreen(
                 }
             }
 
+            val faqItems = faq?.items(isHindi) ?: emptyList()
             // Section header
             item {
                 Column {
-                    if (faq != null && faq.subtitleHi.isNotBlank()) {
+                    val sub = faq?.subtitle(isHindi) ?: ""
+                    if (sub.isNotBlank()) {
                         Text(
-                            text = faq.subtitleHi,
+                            text = sub,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -204,7 +197,7 @@ fun TopicFaqScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = context.localizedString(R.string.faq_section_count, isHindi, faq?.items?.size ?: 0),
+                        text = context.localizedString(R.string.faq_section_count, isHindi, faqItems.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -213,7 +206,7 @@ fun TopicFaqScreen(
 
             // 10 local FAQ (verbatim content)
             itemsIndexed(
-                items = faq?.items ?: emptyList(),
+                items = faqItems,
                 key = { index, item -> "faq_${index}_${item.question.hashCode()}" }
             ) { index, item ->
                 val key = "faq_$index"
@@ -411,11 +404,7 @@ fun TopicFaqScreen(
             onDismissRequest = { showSubmittedSheet = false },
             sheetState = sheetState,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            dragHandle = {
-                BottomSheetDefaults.DragHandle(
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
-            },
+            dragHandle = { DevSheetDragHandle() },
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Column(

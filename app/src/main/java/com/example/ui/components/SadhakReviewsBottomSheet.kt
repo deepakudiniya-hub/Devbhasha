@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -177,15 +176,7 @@ fun SadhakReviewsBottomSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.extraLarge,
-        dragHandle = {
-            Surface(
-                shape = CircleShape,
-                color = colorScheme.outlineVariant,
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .size(width = 40.dp, height = 4.dp)
-            ) {}
-        },
+        dragHandle = { DevSheetDragHandle() },
         modifier = Modifier.testTag("sadhak_reviews_bottom_sheet")
     ) {
         Column(
@@ -259,29 +250,19 @@ fun SadhakReviewsBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = colorScheme.outlineVariant)
+            HorizontalDivider(thickness = 1.dp, color = colorScheme.outline)
             Spacer(modifier = Modifier.height(12.dp))
 
             when (val state = uiState) {
                 is ReviewsUiState.Loading -> {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 160.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(
-                                color = colorScheme.primary,
-                                strokeWidth = 2.5.dp,
-                                modifier = Modifier.size(28.dp)
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = context.localizedString(R.string.reviews_loading, isHindi),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant
-                            )
+                        repeat(3) {
+                            DevReviewCardSkeleton()
                         }
                     }
                 }
@@ -360,7 +341,7 @@ fun SadhakReviewsBottomSheet(
                                 Surface(
                                     shape = MaterialTheme.shapes.large,
                                     color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.7f),
-                                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                                    border = BorderStroke(1.dp, colorScheme.outline),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(

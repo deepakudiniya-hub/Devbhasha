@@ -264,7 +264,7 @@ fun ConsultationHistoryScreen(
                     Surface(
                         shape = CircleShape,
                         color = colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, colorScheme.outline),
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
@@ -329,7 +329,7 @@ fun ConsultationHistoryScreen(
                     Surface(
                         shape = CircleShape,
                         color = if (isSelected) colorScheme.primary else colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, if (isSelected) colorScheme.primary else colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, if (isSelected) colorScheme.primary else colorScheme.outline),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(CircleShape)

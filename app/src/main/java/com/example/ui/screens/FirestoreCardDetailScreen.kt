@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.DevDreamCardSkeleton
 import com.example.ui.models.SadhakItem
 import com.example.ui.theme.*
 import com.example.utils.CardContentRepository
@@ -222,16 +223,12 @@ fun FirestoreCardDetailScreen(
             ) {
             // Loading Indicator state
             if (isLoading) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp)
-                            .testTag("card_detail_loading"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = colors.primary)
-                    }
+                items(3, key = { "card_detail_skeleton_$it" }) { idx ->
+                    DevDreamCardSkeleton(
+                        modifier = Modifier.testTag(
+                            if (idx == 0) "card_detail_loading" else "card_detail_skeleton_$idx"
+                        )
+                    )
                 }
             }
 

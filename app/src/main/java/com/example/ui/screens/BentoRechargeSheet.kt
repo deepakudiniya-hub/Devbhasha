@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.DevSheetDragHandle
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -41,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -59,6 +64,8 @@ import com.example.R
 import com.example.ui.theme.online
 import com.example.utils.Constants
 import com.example.utils.PreferredPaymentMethod
+import com.example.utils.RazorpayPaymentManager
+import com.example.utils.WalletRepository
 import com.example.utils.localizedString
 
 /**
@@ -91,12 +98,20 @@ fun BentoEditorialRechargeSheet(
     val bonusInk = cs.online
     val bonusBg = cs.online.copy(alpha = 0.12f)
 
-    var selectedAmount by remember { mutableIntStateOf(199) }
+    var selectedAmount by remember { mutableIntStateOf(WalletRepository.FIRST_RECHARGE_MIN_RUPEES) }
     var isOtherSelected by remember { mutableStateOf(false) }
-    var customAmountText by remember { mutableStateOf("199") }
+    var customAmountText by remember { mutableStateOf(WalletRepository.FIRST_RECHARGE_MIN_RUPEES.toString()) }
     var pendingMethod by remember { mutableStateOf<PreferredPaymentMethod?>(null) }
     var showRefundPolicyDialog by remember { mutableStateOf(false) }
     val isHi = language == "hi"
+
+    LaunchedEffect(Unit) {
+        RazorpayPaymentManager.preloadCheckout(context)
+    }
+
+    val hasGpay = remember(context) { RazorpayPaymentManager.isGpayInstalled(context) }
+    val hasPhonePe = remember(context) { RazorpayPaymentManager.isPhonePeInstalled(context) }
+    val hasAnyUpi = remember(context) { RazorpayPaymentManager.hasAnyUpiAppInstalled(context) }
 
     val activeAmount = if (isOtherSelected) {
         customAmountText.toIntOrNull() ?: 0
@@ -105,8 +120,15 @@ fun BentoEditorialRechargeSheet(
     }
     val isAmountValid = activeAmount in 10..10000
 
-    val bonusAmount = if (isFirstRechargeEligible && activeAmount >= 199) 100 else 0
+    val bonusAmount = if (isFirstRechargeEligible && activeAmount >= WalletRepository.FIRST_RECHARGE_MIN_RUPEES) {
+        WalletRepository.FIRST_RECHARGE_BONUS_RUPEES
+    } else {
+        0
+    }
     val totalCredit = activeAmount + bonusAmount
+    val gstBreakdown = computeRechargeGstBreakdown(activeAmount)
+    val formattedGst = formatPaiseAmount(gstBreakdown.gstPaise)
+    val formattedPayable = formatPaiseAmount(gstBreakdown.payablePaise)
 
     fun triggerPay(method: PreferredPaymentMethod) {
         if (isCreatingOrder || !isAmountValid) return
@@ -122,15 +144,7 @@ fun BentoEditorialRechargeSheet(
         onDismissRequest = { if (!isCreatingOrder) onDismiss() },
         containerColor = sheetBg,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Surface(
-                shape = CircleShape,
-                color = borderCol,
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .size(width = 36.dp, height = 4.dp)
-            ) {}
-        }
+        dragHandle = { DevSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -257,7 +271,7 @@ fun BentoEditorialRechargeSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val chips = listOf(199, 299, 499)
+                val chips = listOf(100, 299, 499)
                 chips.forEach { amt ->
                     val isSel = !isOtherSelected && selectedAmount == amt
                     Surface(
@@ -289,7 +303,7 @@ fun BentoEditorialRechargeSheet(
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (isSel) onPrimaryCol else inkPrimary
                                 )
-                                if (isFirstRechargeEligible && amt >= 199) {
+                                if (isFirstRechargeEligible && amt >= WalletRepository.FIRST_RECHARGE_MIN_RUPEES) {
                                     Text(
                                         text = "+₹100",
                                         style = MaterialTheme.typography.labelSmall,
@@ -371,6 +385,8 @@ fun BentoEditorialRechargeSheet(
                 activeAmount = activeAmount,
                 bonusAmount = bonusAmount,
                 totalCredit = totalCredit,
+                formattedGst = formattedGst,
+                formattedPayable = formattedPayable,
                 isHi = isHi,
                 surfaceInset = surfaceInset,
                 borderCol = borderCol,
@@ -379,117 +395,252 @@ fun BentoEditorialRechargeSheet(
                 bonusInk = bonusInk
             )
 
-            // Payment method buttons: GPay & PhonePe quick buttons + Other methods
+            // Payment method buttons: dynamically show only installed UPI apps
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val isGpayLoading = isCreatingOrder && pendingMethod == PreferredPaymentMethod.UPI_GPAY
                 val isPhonePeLoading = isCreatingOrder && pendingMethod == PreferredPaymentMethod.UPI_PHONEPE
                 val isOtherLoading = isCreatingOrder &&
-                    (pendingMethod == PreferredPaymentMethod.OTHER || pendingMethod == null)
+                    (pendingMethod == PreferredPaymentMethod.OTHER ||
+                        pendingMethod == PreferredPaymentMethod.UPI_INTENT ||
+                        pendingMethod == null)
 
-                Button(
-                    onClick = { triggerPay(PreferredPaymentMethod.UPI_GPAY) },
-                    enabled = isAmountValid && !isCreatingOrder,
-                    shape = RoundedCornerShape(15.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = primaryCol,
-                        contentColor = onPrimaryCol
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp)
-                        .testTag("wallet_pay_gpay_button")
-                ) {
-                    if (isGpayLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = onPrimaryCol,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = context.localizedString(R.string.recharge_preparing, isHi),
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.AccountBalanceWallet,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = context.localizedString(R.string.recharge_pay_gpay, isHi, activeAmount),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                when {
+                    hasGpay -> {
+                        Button(
+                            onClick = { triggerPay(PreferredPaymentMethod.UPI_GPAY) },
+                            enabled = isAmountValid && !isCreatingOrder,
+                            shape = RoundedCornerShape(15.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = primaryCol,
+                                contentColor = onPrimaryCol
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .alpha(if (isCreatingOrder && !isGpayLoading) 0.45f else 1f)
+                                .testTag("wallet_pay_gpay_button")
+                        ) {
+                            if (isGpayLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = onPrimaryCol,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = context.localizedString(R.string.recharge_preparing, isHi),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = context.localizedString(R.string.recharge_pay_gpay, isHi, formattedPayable),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        if (hasPhonePe) {
+                            OutlinedButton(
+                                onClick = { triggerPay(PreferredPaymentMethod.UPI_PHONEPE) },
+                                enabled = isAmountValid && !isCreatingOrder,
+                                shape = RoundedCornerShape(15.dp),
+                                border = BorderStroke(1.dp, borderCol),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = surfaceInset,
+                                    contentColor = inkPrimary
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp)
+                                    .alpha(if (isCreatingOrder && !isPhonePeLoading) 0.45f else 1f)
+                                    .testTag("wallet_pay_phonepe_button")
+                            ) {
+                                if (isPhonePeLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = primaryCol,
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = context.localizedString(R.string.recharge_preparing, isHi),
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                } else {
+                                    Text(
+                                        text = context.localizedString(R.string.recharge_pay_phonepe, isHi, formattedPayable),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = { triggerPay(PreferredPaymentMethod.OTHER) },
+                            enabled = isAmountValid && !isCreatingOrder,
+                            shape = RoundedCornerShape(15.dp),
+                            border = BorderStroke(1.dp, borderCol),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = sheetBg,
+                                contentColor = inkPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .alpha(if (isCreatingOrder && !isOtherLoading) 0.45f else 1f)
+                                .testTag("wallet_confirm_recharge_button")
+                        ) {
+                            if (isOtherLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = primaryCol,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = context.localizedString(R.string.recharge_preparing, isHi),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            } else {
+                                Text(
+                                    text = context.localizedString(R.string.recharge_pay_other, isHi),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
                     }
-                }
 
-                OutlinedButton(
-                    onClick = { triggerPay(PreferredPaymentMethod.UPI_PHONEPE) },
-                    enabled = isAmountValid && !isCreatingOrder,
-                    shape = RoundedCornerShape(15.dp),
-                    border = BorderStroke(1.dp, borderCol),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = surfaceInset,
-                        contentColor = inkPrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp)
-                        .testTag("wallet_pay_phonepe_button")
-                ) {
-                    if (isPhonePeLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = primaryCol,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = context.localizedString(R.string.recharge_preparing, isHi),
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    } else {
-                        Text(
-                            text = context.localizedString(R.string.recharge_pay_phonepe, isHi, activeAmount),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    hasPhonePe -> {
+                        // Promote PhonePe to primary saffron CTA when GPay is not installed
+                        Button(
+                            onClick = { triggerPay(PreferredPaymentMethod.UPI_PHONEPE) },
+                            enabled = isAmountValid && !isCreatingOrder,
+                            shape = RoundedCornerShape(15.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = primaryCol,
+                                contentColor = onPrimaryCol
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .alpha(if (isCreatingOrder && !isPhonePeLoading) 0.45f else 1f)
+                                .testTag("wallet_pay_phonepe_button")
+                        ) {
+                            if (isPhonePeLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = onPrimaryCol,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = context.localizedString(R.string.recharge_preparing, isHi),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = context.localizedString(R.string.recharge_pay_phonepe, isHi, formattedPayable),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = { triggerPay(PreferredPaymentMethod.OTHER) },
+                            enabled = isAmountValid && !isCreatingOrder,
+                            shape = RoundedCornerShape(15.dp),
+                            border = BorderStroke(1.dp, borderCol),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = sheetBg,
+                                contentColor = inkPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .alpha(if (isCreatingOrder && !isOtherLoading) 0.45f else 1f)
+                                .testTag("wallet_confirm_recharge_button")
+                        ) {
+                            if (isOtherLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = primaryCol,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = context.localizedString(R.string.recharge_preparing, isHi),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            } else {
+                                Text(
+                                    text = context.localizedString(R.string.recharge_pay_other, isHi),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
                     }
-                }
 
-                OutlinedButton(
-                    onClick = { triggerPay(PreferredPaymentMethod.OTHER) },
-                    enabled = isAmountValid && !isCreatingOrder,
-                    shape = RoundedCornerShape(15.dp),
-                    border = BorderStroke(1.dp, borderCol),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = sheetBg,
-                        contentColor = inkPrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp)
-                        .testTag("wallet_confirm_recharge_button")
-                ) {
-                    if (isOtherLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = primaryCol,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = context.localizedString(R.string.recharge_preparing, isHi),
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    } else {
-                        Text(
-                            text = context.localizedString(R.string.recharge_pay_other, isHi),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium
-                        )
+                    else -> {
+                        val fallbackMethod = if (hasAnyUpi) {
+                            PreferredPaymentMethod.UPI_INTENT
+                        } else {
+                            PreferredPaymentMethod.OTHER
+                        }
+                        Button(
+                            onClick = { triggerPay(fallbackMethod) },
+                            enabled = isAmountValid && !isCreatingOrder,
+                            shape = RoundedCornerShape(15.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = primaryCol,
+                                contentColor = onPrimaryCol
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .testTag("wallet_confirm_recharge_button")
+                        ) {
+                            if (isCreatingOrder) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = onPrimaryCol,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = context.localizedString(R.string.recharge_preparing, isHi),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = context.localizedString(R.string.recharge_pay_all_methods, isHi, formattedPayable),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -500,6 +651,7 @@ fun BentoEditorialRechargeSheet(
                 inkMuted = inkMuted,
                 onOpenRefundPolicy = { showRefundPolicyDialog = true }
             )
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 

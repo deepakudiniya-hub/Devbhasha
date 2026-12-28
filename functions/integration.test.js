@@ -36,7 +36,7 @@ test('call timer starts only when both participants report connected',async()=>{
  await api.confirm(request('p',{sessionId:a.sessionId}));assert.equal((await db.doc(`sessions/${a.sessionId}`).get()).get('startedAt'),undefined);
  await api.confirm(request('u',{sessionId:a.sessionId}));assert.equal((await db.doc(`sessions/${a.sessionId}`).get()).get('status'),'active');
  await api.settle(a.sessionId,'u');assert.equal((await db.doc('users/u').get()).get('walletBalance'),9000);
- assert.equal((await db.doc('providers/p/wallet/summary').get()).get('balance'),600);
+ assert.equal((await db.doc('providers/p/wallet/summary').get()).get('balance'),500);
 });
 test('unapproved provider is rejected by backend',async()=>{
  await db.doc('providers/p').update({status:'PENDING'});await assert.rejects(start(),{code:'failed-precondition'});
@@ -46,7 +46,7 @@ test('duplicate concurrent settlements credit the provider once',async()=>{
  const a=await start();await api.accept(request('p',{sessionId:a.sessionId}));
  await Promise.all([api.settle(a.sessionId,'u'),api.settle(a.sessionId,'p')]);
  assert.equal((await db.doc('users/u').get()).get('walletBalance'),9000);
- assert.equal((await db.doc('providers/p/wallet/summary').get()).get('balance'),600);
+ assert.equal((await db.doc('providers/p/wallet/summary').get()).get('balance'),500);
 });
 test('pending seeker can send only one initial message and accepting activates chat',async()=>{
  const a=await start();

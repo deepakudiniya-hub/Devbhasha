@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.DevSheetDragHandle
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -107,7 +109,7 @@ fun PoochhoProblemConsultSheet(
     val sheetBg = colorScheme.surface
     val insetBg = colorScheme.surfaceContainerLow
     val mutedTintedBg = colorScheme.surfaceContainerHigh
-    val borderColor = colorScheme.outlineVariant
+    val borderColor = colorScheme.outline
     val primaryColor = colorScheme.primary
     val inkPrimary = colorScheme.onSurface
     val inkMuted = colorScheme.onSurfaceVariant
@@ -116,15 +118,7 @@ fun PoochhoProblemConsultSheet(
         onDismissRequest = onDismiss,
         containerColor = sheetBg,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Surface(
-                shape = CircleShape,
-                color = borderColor,
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .size(width = 36.dp, height = 4.dp)
-            ) {}
-        }
+        dragHandle = { DevSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier

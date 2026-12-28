@@ -32,8 +32,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,6 +83,9 @@ fun DreamFeedScreen(
     onBackClick: () -> Unit = {},
     onAskSadhakPrivate: (String) -> Unit = {},
     onRequestLogin: () -> Unit = {},
+    walletBalance: Double? = null,
+    onWalletClick: () -> Unit = {},
+    onProfileClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     showTopAppBar: Boolean = true,
     openComposerOnLaunch: Boolean = false,
@@ -186,45 +187,22 @@ fun DreamFeedScreen(
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(bottom = if (showTopAppBar) 16.dp else 172.dp)
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { showShareSheet = true },
-                icon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                text = {
-                    Text(
-                        text = context.localizedString(R.string.dream_share_fab, isHindi),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                    )
-                },
-                containerColor = colorScheme.primary,
-                contentColor = colorScheme.onPrimary,
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
-                shape = CircleShape,
-                modifier = Modifier
-                    .padding(bottom = if (showTopAppBar) 0.dp else 120.dp)
-                    .testTag("dreams_share_fab")
+                modifier = Modifier.padding(bottom = if (showTopAppBar) 16.dp else 120.dp)
             )
         },
         topBar = {
             if (showTopAppBar) {
                 DreamFeedTopBar(
-                    savedOnly = savedOnly,
                     isHindi = isHindi,
-                    onBackClick = onBackClick,
-                    onToggleSaved = {
-                        val next = !savedOnly
-                        savedOnly = next
-                        selectedTopic = if (next) DreamTopicFilter.SAVED else if (selectedTopic == DreamTopicFilter.SAVED) DreamTopicFilter.ALL else selectedTopic
-                    }
+                    onBackClick = onBackClick
+                )
+            } else {
+                EditorialHomeHeader(
+                    userName = userName,
+                    balanceAmount = walletBalance,
+                    isHindi = isHindi,
+                    onWalletClick = onWalletClick,
+                    onProfileClick = onProfileClick
                 )
             }
         }
@@ -265,24 +243,11 @@ fun DreamFeedScreen(
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
-                top = 14.dp,
-                bottom = 188.dp
+                top = if (showTopAppBar) 14.dp else 4.dp,
+                bottom = if (showTopAppBar) 32.dp else 148.dp
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            if (!showTopAppBar) {
-                item(key = "dreams_editorial_header") {
-                    DreamFeedEditorialHeader(
-                        effectiveSavedOnly = effectiveSavedOnly,
-                        isHindi = isHindi,
-                        onToggleSaved = {
-                            val next = !savedOnly
-                            savedOnly = next
-                            selectedTopic = if (next) DreamTopicFilter.SAVED else if (selectedTopic == DreamTopicFilter.SAVED) DreamTopicFilter.ALL else selectedTopic
-                        }
-                    )
-                }
-            }
 
             item(key = "dreams_search_bar") {
                 DreamFeedSearchBar(
@@ -328,6 +293,13 @@ fun DreamFeedScreen(
                 }
             }
 
+            item(key = "dreams_inline_share_prompt") {
+                DreamInlineSharePromptCard(
+                    isHindi = isHindi,
+                    onShareClick = { showShareSheet = true }
+                )
+            }
+
             uiState.feedLoadError?.let { feedError ->
                 item(key = "dreams_error_banner") {
                     DreamFeedErrorBanner(
@@ -342,6 +314,7 @@ fun DreamFeedScreen(
                 uiState.isLoading && uiState.dreams.isEmpty() -> {
                     item(key = "dreams_loading") {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            DevDreamCardSkeleton()
                             DevDreamCardSkeleton()
                             DevDreamCardSkeleton()
                         }

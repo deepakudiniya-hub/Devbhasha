@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 // ============================================================================
 // 1. Primary Palette — Burnished Temple Saffron
 // ============================================================================
-val SaffronPrimary = Color(0xFFB83B0A)
+val SaffronPrimary = Color(0xFFC2410C)
 val SaffronContainer = Color(0xFFFDF0E6)
 val SaffronDeep = Color(0xFF8F2B08)
 val SaffronDark = Color(0xFF6E2006)
@@ -15,7 +15,7 @@ val SaffronSoft = Color(0xFFF1E2CF)
 // Decorative accent only — never use for text or behind white text
 val AccentOrange = Color(0xFFE86A33)
 
-val PrimaryLight = Color(0xFFB83B0A)
+val PrimaryLight = Color(0xFFC2410C)
 val OnPrimaryLight = Color(0xFFFFFFFF)
 val PrimaryContainerLight = Color(0xFFFDF0E6)
 val OnPrimaryContainerLight = Color(0xFF6E2006)
@@ -74,11 +74,11 @@ val VerifiedGreen = SuccessGreen
 val OnlineGreen = SuccessGreen
 
 // Editorial Sunlit Parchment & Burnished Saffron explicit design tokens
-val IvoryBg = Color(0xFFF7F2EA)
+val IvoryBg = Color(0xFFFAF7F2)
 val CardSurface = Color(0xFFFFFDFB)
 val SoftContainer = Color(0xFFEFE7DA)
 val HairlineBorder = Color(0xFFE4D9CA)
-val DeepSaffron = Color(0xFFB83B0A)
+val DeepSaffron = Color(0xFFC2410C)
 val DeepSaffronAccent = Color(0xFF8F2B08)
 val SaffronTint = Color(0xFFFDF0E6)
 val PeachContainer = SaffronTint
@@ -227,4 +227,13 @@ val DreamCardIvory = CardSurface
 val DeepSaffronCta = DeepSaffron
 val SageAccentGreen = StatusOnlineDot
 
-
+// ============================================================================
+// 10. Sadhaks First Recharge Offer Luxury Banner Palette
+// ============================================================================
+val OfferCharcoalStart = Color(0xFF1C1917)
+val OfferTerracottaEnd = Color(0xFF3D1F14)
+val OfferAntiqueGold = Color(0xFFC9A25B)
+val OfferWarmGoldMuted = Color(0xFFD9C398)
+val OfferWarmIvory = Color(0xFFFAF7F2)
+val OfferSaffronStart = Color(0xFFC2410C)
+val OfferAmberGoldEnd = Color(0xFFD97706)
