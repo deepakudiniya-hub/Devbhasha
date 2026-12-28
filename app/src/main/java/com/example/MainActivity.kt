@@ -676,19 +676,23 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                             userId = currentUserIdState,
                                             appConfig = appConfig,
                                             onLogoutClick = {
-                                                val isGuestSession = currentUserIdState == "guest_explorer" ||
-                                                    FirebaseAuth.getInstance().currentUser == null
+                                                val isGuestSession = currentUserIdState == "guest_explorer"
+                                                val hasFirebaseUser = FirebaseAuth.getInstance().currentUser != null
                                                 if (!isGuestSession) {
-                                                    runCatching {
-                                                        // Kept on FCM registration tokens until Cloud Functions migrate to FID.
-                                                        @Suppress("DEPRECATION")
-                                                        com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken()
+                                                    if (hasFirebaseUser) {
+                                                        runCatching {
+                                                            // Kept on FCM registration tokens until Cloud Functions migrate to FID.
+                                                            @Suppress("DEPRECATION")
+                                                            com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken()
+                                                        }
                                                     }
                                                     com.example.utils.WalletRepository.clearOnLogout()
                                                     RazorpayPaymentManager.clearOnLogout()
                                                     com.example.utils.FavoriteSadhaksStore.clearOnLogout(this@MainActivity)
                                                     consultationGateVm.clearOnLogout()
-                                                    FirebaseAuth.getInstance().signOut()
+                                                    if (hasFirebaseUser) {
+                                                        FirebaseAuth.getInstance().signOut()
+                                                    }
                                                     userSession.clearSession()
                                                     CrashlyticsUtils.clearUserContext()
                                                 } else {

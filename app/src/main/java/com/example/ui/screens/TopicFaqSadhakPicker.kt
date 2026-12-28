@@ -210,7 +210,7 @@ internal fun TopicFaqSadhakPicker(
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
-                                text = stringResource(R.string.topic_faq_prefill_label),
+                                text = context.localizedString(R.string.topic_faq_prefill_label, isHindi),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -241,7 +241,7 @@ internal fun TopicFaqSadhakPicker(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = stringResource(R.string.topic_faq_no_verified_sadhaks),
+                            text = context.localizedString(R.string.topic_faq_no_verified_sadhaks, isHindi),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -269,7 +269,7 @@ internal fun TopicFaqSadhakPicker(
 
             item {
                 Text(
-                    text = stringResource(R.string.topic_faq_only_verified_note),
+                    text = context.localizedString(R.string.topic_faq_only_verified_note, isHindi),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
