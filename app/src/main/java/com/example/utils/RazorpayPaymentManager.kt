@@ -221,7 +221,7 @@ object RazorpayPaymentManager {
             digits.length == 10 -> digits
             digits.length == 12 && digits.startsWith("91") -> digits.substring(2)
             digits.length == 11 && digits.startsWith("0") -> digits.substring(1)
-            digits.length > 10 -> digits.takeLast(10)
+            digits.length > 10 -> digits.take(15)
             else -> null
         }
     }
