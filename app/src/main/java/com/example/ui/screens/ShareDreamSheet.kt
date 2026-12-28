@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -30,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -107,8 +115,26 @@ fun ShareDreamSheetContent(
     val colorScheme = MaterialTheme.colorScheme
 
     var dreamInput by rememberSaveable { mutableStateOf("") }
+    var voiceNotice by remember { mutableStateOf<String?>(null) }
     var isAnonymous by rememberSaveable { mutableStateOf(false) }
     var isInputFocused by remember { mutableStateOf(false) }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) {
+                val combined = if (dreamInput.isBlank()) spoken else "${dreamInput.trimEnd()} $spoken"
+                dreamInput = combined.take(MAX_DREAM_INPUT_CHARS)
+                voiceNotice = null
+            }
+        }
+    }
 
     val resolvedName = seekerName.trim()
         .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
@@ -258,7 +284,10 @@ fun ShareDreamSheetContent(
                     }
                     BasicTextField(
                         value = dreamInput,
-                        onValueChange = { dreamInput = it.take(MAX_DREAM_INPUT_CHARS) },
+                        onValueChange = {
+                            dreamInput = it.take(MAX_DREAM_INPUT_CHARS)
+                            if (voiceNotice != null) voiceNotice = null
+                        },
                         enabled = !isPosting,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurface),
                         cursorBrush = SolidColor(colorScheme.primary),
@@ -303,22 +332,71 @@ fun ShareDreamSheetContent(
                         Spacer(modifier = Modifier.width(1.dp))
                     }
 
-                    Text(
-                        text = context.localizedString(
-                            R.string.dream_share_char_count,
-                            isHindi,
-                            dreamInput.length,
-                            MAX_DREAM_INPUT_CHARS
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (dreamInput.length >= MAX_DREAM_INPUT_CHARS - 50) {
-                            colorScheme.error
-                        } else {
-                            colorScheme.onSurfaceVariant
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = context.localizedString(
+                                R.string.dream_share_char_count,
+                                isHindi,
+                                dreamInput.length,
+                                MAX_DREAM_INPUT_CHARS
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (dreamInput.length >= MAX_DREAM_INPUT_CHARS - 50) {
+                                colorScheme.error
+                            } else {
+                                colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        IconButton(
+                            onClick = {
+                                HapticFeedbackHelper.playLightTap(haptic)
+                                focusManager.clearFocus()
+                                val localeTag = if (isHindi) "hi-IN" else "en-IN"
+                                val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, context.localizedString(R.string.dream_voice_prompt, isHindi))
+                                }
+                                val canResolve = speechIntent.resolveActivity(context.packageManager) != null
+                                if (!canResolve) {
+                                    val msg = context.localizedString(R.string.dream_voice_unavailable, isHindi)
+                                    voiceNotice = msg
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    try {
+                                        speechLauncher.launch(speechIntent)
+                                    } catch (_: ActivityNotFoundException) {
+                                        val msg = context.localizedString(R.string.dream_voice_unavailable, isHindi)
+                                        voiceNotice = msg
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            enabled = !isPosting,
+                            modifier = Modifier.testTag("dream_voice_mic_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Mic,
+                                contentDescription = context.localizedString(R.string.dream_voice_mic_cd, isHindi),
+                                tint = if (isPosting) colorScheme.onSurfaceVariant.copy(alpha = 0.4f) else colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-                    )
+                    }
                 }
             }
+        }
+
+        voiceNotice?.let { notice ->
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("dream_voice_notice")
+            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -481,4 +559,3 @@ fun ShareDreamSheetContent(
         }
     }
 }
-
