@@ -1,8 +1,13 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,12 +26,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.utils.AppLocaleManager
 import com.example.utils.CommunityModerationManager
 import com.example.utils.CrashlyticsUtils
+import com.example.utils.DreamReminderSettings
 import com.example.utils.FirestoreProvider
+import com.example.utils.MorningDreamReminderManager
 import com.example.utils.PerformanceMonitor
 import com.example.utils.UserManager
 import com.example.utils.UserSession
@@ -216,6 +224,33 @@ fun SettingsScreen(
     var isWithdrawingConsent by remember { mutableStateOf(false) }
     var isSavingProfile by remember { mutableStateOf(false) }
     var dailyNotificationsEnabled by remember { mutableStateOf(userSession.getDailyNotificationsEnabled()) }
+    var dreamReminderState by remember { mutableStateOf(DreamReminderSettings()) }
+    var showDreamReminderTimePicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        dreamReminderState = MorningDreamReminderManager.loadSettings(context)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            coroutineScope.launch {
+                val updated = MorningDreamReminderManager.saveAndSchedule(
+                    context = context,
+                    enabled = true,
+                    hour = dreamReminderState.hour,
+                    minute = dreamReminderState.minute
+                )
+                dreamReminderState = updated
+                val formatted = MorningDreamReminderManager.formatTime(updated.hour, updated.minute, isHindiSettings)
+                showSnack(context.localizedString(R.string.dream_reminder_enabled_toast, isHindiSettings, formatted))
+            }
+        } else {
+            dreamReminderState = dreamReminderState.copy(enabled = false)
+            showSnack(context.localizedString(R.string.dream_reminder_permission_denied, isHindiSettings))
+        }
+    }
 
     val isProfileIncomplete = userName.isBlank() || phone.isBlank()
     BackHandler(enabled = onBackClick != null) { onBackClick?.invoke() }
@@ -296,6 +331,12 @@ fun SettingsScreen(
                         isDarkTheme = isDarkTheme,
                         currentLanguage = currentLanguage,
                         dailyNotificationsEnabled = dailyNotificationsEnabled,
+                        dreamReminderEnabled = dreamReminderState.enabled,
+                        dreamReminderTimeFormatted = MorningDreamReminderManager.formatTime(
+                            dreamReminderState.hour,
+                            dreamReminderState.minute,
+                            isHindiSettings
+                        ),
                         onThemeToggle = { enabled ->
                             onThemeToggle(enabled)
                             showSnack(
@@ -334,6 +375,47 @@ fun SettingsScreen(
                                     isHindiSettings
                                 )
                             )
+                        },
+                        onDreamReminderToggle = { enabled ->
+                            if (enabled) {
+                                val hasPerm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                } else {
+                                    true
+                                }
+                                if (!hasPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    coroutineScope.launch {
+                                        val updated = MorningDreamReminderManager.saveAndSchedule(
+                                            context = context,
+                                            enabled = true,
+                                            hour = dreamReminderState.hour,
+                                            minute = dreamReminderState.minute
+                                        )
+                                        dreamReminderState = updated
+                                        val formatted = MorningDreamReminderManager.formatTime(updated.hour, updated.minute, isHindiSettings)
+                                        showSnack(context.localizedString(R.string.dream_reminder_enabled_toast, isHindiSettings, formatted))
+                                    }
+                                }
+                            } else {
+                                coroutineScope.launch {
+                                    val updated = MorningDreamReminderManager.saveAndSchedule(
+                                        context = context,
+                                        enabled = false,
+                                        hour = dreamReminderState.hour,
+                                        minute = dreamReminderState.minute
+                                    )
+                                    dreamReminderState = updated
+                                    showSnack(context.localizedString(R.string.dream_reminder_disabled_toast, isHindiSettings))
+                                }
+                            }
+                        },
+                        onDreamReminderTimeClick = {
+                            showDreamReminderTimePicker = true
                         },
                         onOpenSupportDialog = { showSupportDialog = true },
                         onOpenTermsDialog = { showTermsDialog = true },
@@ -479,6 +561,72 @@ fun SettingsScreen(
             onDismissEditProfile = { showEditProfileDialog = false },
             showSnack = ::showSnack
         )
+
+        if (showDreamReminderTimePicker) {
+            DreamReminderTimePickerDialog(
+                initialHour = dreamReminderState.hour,
+                initialMinute = dreamReminderState.minute,
+                isHindi = isHindiSettings,
+                onDismiss = { showDreamReminderTimePicker = false },
+                onConfirm = { pickedHour, pickedMinute ->
+                    showDreamReminderTimePicker = false
+                    coroutineScope.launch {
+                        val updated = MorningDreamReminderManager.saveAndSchedule(
+                            context = context,
+                            enabled = dreamReminderState.enabled,
+                            hour = pickedHour,
+                            minute = pickedMinute
+                        )
+                        dreamReminderState = updated
+                        if (updated.enabled) {
+                            val formatted = MorningDreamReminderManager.formatTime(updated.hour, updated.minute, isHindiSettings)
+                            showSnack(context.localizedString(R.string.dream_reminder_enabled_toast, isHindiSettings, formatted))
+                        }
+                    }
+                }
+            )
+        }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DreamReminderTimePickerDialog(
+    initialHour: Int,
+    initialMinute: Int,
+    isHindi: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (hour: Int, minute: Int) -> Unit
+) {
+    val context = LocalContext.current
+    val timePickerState = rememberTimePickerState(
+        initialHour = initialHour,
+        initialMinute = initialMinute,
+        is24Hour = false
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = context.localizedString(R.string.dream_reminder_picker_title, isHindi),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            )
+        },
+        text = {
+            TimePicker(state = timePickerState)
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(timePickerState.hour, timePickerState.minute) }) {
+                Text(
+                    text = context.localizedString(R.string.dream_reminder_picker_confirm, isHindi),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = context.localizedString(R.string.dream_reminder_picker_cancel, isHindi))
+            }
+        }
+    )
+}

@@ -1197,4 +1197,22 @@
     <string name="dream_time_days_ago">%1$dd ago</string>
     <string name="wallet_time_today">Today, %1$s</string>
     <string name="wallet_time_yesterday">Yesterday, %1$s</string>
+
+    <!-- Dream Voice-to-Text & Morning Dream Reminder -->
+    <string name="dream_voice_mic_cd">Speak your dream</string>
+    <string name="dream_voice_prompt">Describe your dream calmly...</string>
+    <string name="dream_voice_unavailable">Voice typing is not available on this device.</string>
+    <string name="dream_reminder_title">Morning Dream Reminder</string>
+    <string name="dream_reminder_subtitle">Calm daily reminder to note your dream</string>
+    <string name="dream_reminder_time_label">Reminder time: %1$s</string>
+    <string name="dream_reminder_change_time">Change</string>
+    <string name="dream_reminder_enabled_toast">Morning dream reminder set for %1$s</string>
+    <string name="dream_reminder_disabled_toast">Morning dream reminder turned off</string>
+    <string name="dream_reminder_permission_denied">Please allow notifications in Settings to enable the morning dream reminder.</string>
+    <string name="dream_reminder_notif_title">Good morning from Devbhasha</string>
+    <string name="dream_reminder_notif_body">Remember last night\'s dream? Note it down before it fades.</string>
+    <string name="dream_reminder_channel_name">Morning Dream Reminder</string>
+    <string name="dream_reminder_picker_title">Select Reminder Time</string>
+    <string name="dream_reminder_picker_confirm">Save</string>
+    <string name="dream_reminder_picker_cancel">Cancel</string>
 </resources>

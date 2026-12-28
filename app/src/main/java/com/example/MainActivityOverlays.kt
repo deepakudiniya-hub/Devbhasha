@@ -60,6 +60,16 @@ internal fun handleTrustedNotificationLinkIntent(context: Context, targetIntent:
     }
 }
 
+internal fun handleNotificationTabIntent(targetIntent: Intent?, onOpenTab: (String) -> Unit) {
+    val tab = targetIntent?.getStringExtra(com.example.utils.MorningDreamReminderManager.EXTRA_OPEN_TAB)
+        ?.takeIf { it.isNotBlank() }
+        ?: return
+    targetIntent.removeExtra(com.example.utils.MorningDreamReminderManager.EXTRA_OPEN_TAB)
+    if (tab == com.example.utils.MorningDreamReminderManager.TAB_DREAMS) {
+        onOpenTab(tab)
+    }
+}
+
 internal fun openAppNotificationSettings(context: Context) {
     val primaryIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {

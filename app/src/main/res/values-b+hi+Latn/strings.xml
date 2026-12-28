@@ -1197,4 +1197,22 @@
     <string name="dream_time_days_ago">%1$dd pehle</string>
     <string name="wallet_time_today">Aaj, %1$s</string>
     <string name="wallet_time_yesterday">Kal, %1$s</string>
+
+    <!-- Dream Voice-to-Text & Morning Dream Reminder -->
+    <string name="dream_voice_mic_cd">Apna sapna bolkar likhein</string>
+    <string name="dream_voice_prompt">Apna sapna shanti se bolein...</string>
+    <string name="dream_voice_unavailable">Is device par voice typing uplabdh nahi hai.</string>
+    <string name="dream_reminder_title">Subah ka Sapna Reminder</string>
+    <string name="dream_reminder_subtitle">Apna sapna likhne ke liye daily reminder</string>
+    <string name="dream_reminder_time_label">Reminder samay: %1$s</string>
+    <string name="dream_reminder_change_time">Badlein</string>
+    <string name="dream_reminder_enabled_toast">Morning dream reminder %1$s ke liye set ho gaya</string>
+    <string name="dream_reminder_disabled_toast">Morning dream reminder band kar diya gaya</string>
+    <string name="dream_reminder_permission_denied">Morning dream reminder on karne ke liye please Settings mein notifications allow karein.</string>
+    <string name="dream_reminder_notif_title">Devbhasha ki taraf se Good Morning</string>
+    <string name="dream_reminder_notif_body">Kya raat ka sapna yaad hai? Bhoolne se pehle ise abhi note kar lein.</string>
+    <string name="dream_reminder_channel_name">Morning Dream Reminder</string>
+    <string name="dream_reminder_picker_title">Reminder Time Chunein</string>
+    <string name="dream_reminder_picker_confirm">Save karein</string>
+    <string name="dream_reminder_picker_cancel">Cancel</string>
 </resources>

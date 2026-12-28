@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Notifications
@@ -64,9 +65,13 @@ internal fun SettingsPreferencesCard(
     isDarkTheme: Boolean,
     currentLanguage: String,
     dailyNotificationsEnabled: Boolean,
+    dreamReminderEnabled: Boolean,
+    dreamReminderTimeFormatted: String,
     onThemeToggle: (Boolean) -> Unit,
     onLanguageSelect: (String, Int) -> Unit,
     onNotificationsToggle: (Boolean) -> Unit,
+    onDreamReminderToggle: (Boolean) -> Unit,
+    onDreamReminderTimeClick: () -> Unit,
     onOpenSupportDialog: () -> Unit,
     onOpenTermsDialog: () -> Unit,
     onOpenHelpFaq: () -> Unit
@@ -254,6 +259,86 @@ internal fun SettingsPreferencesCard(
                         checkedTrackColor = colorScheme.primary
                     )
                 )
+            }
+
+            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+            // Morning Dream Reminder (opt-in, default 7:00 AM, OFF by default)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Bedtime,
+                            contentDescription = stringResource(R.string.dream_reminder_title),
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = stringResource(R.string.dream_reminder_title),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.dream_reminder_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = dreamReminderEnabled,
+                        onCheckedChange = onDreamReminderToggle,
+                        modifier = Modifier.testTag("settings_dream_reminder_switch"),
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = colorScheme.onPrimary,
+                            checkedTrackColor = colorScheme.primary
+                        )
+                    )
+                }
+
+                Surface(
+                    onClick = onDreamReminderTimeClick,
+                    shape = RoundedCornerShape(12.dp),
+                    color = colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .padding(start = 32.dp, top = 4.dp, bottom = 4.dp)
+                        .testTag("settings_dream_reminder_time_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dream_reminder_time_label, dreamReminderTimeFormatted),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.dream_reminder_change_time),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colorScheme.primary
+                        )
+                    }
+                }
             }
 
             HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.6f))

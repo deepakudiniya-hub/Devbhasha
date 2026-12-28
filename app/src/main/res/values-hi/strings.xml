@@ -1197,5 +1197,23 @@
     <string name="dream_time_days_ago">%1$d दि पहले</string>
     <string name="wallet_time_today">आज, %1$s</string>
     <string name="wallet_time_yesterday">कल, %1$s</string>
+
+    <!-- Dream Voice-to-Text & Morning Dream Reminder -->
+    <string name="dream_voice_mic_cd">अपना सपना बोलकर लिखें</string>
+    <string name="dream_voice_prompt">अपना सपना शांति से बोलें...</string>
+    <string name="dream_voice_unavailable">इस डिवाइस पर वॉइस टाइपिंग उपलब्ध नहीं है।</string>
+    <string name="dream_reminder_title">प्रातः स्वप्न स्मरण</string>
+    <string name="dream_reminder_subtitle">अपना सपना लिखने के लिए शांत दैनिक स्मरण</string>
+    <string name="dream_reminder_time_label">स्मरण समय: %1$s</string>
+    <string name="dream_reminder_change_time">बदलें</string>
+    <string name="dream_reminder_enabled_toast">प्रातः स्वप्न स्मरण %1$s के लिए सेट किया गया</string>
+    <string name="dream_reminder_disabled_toast">प्रातः स्वप्न स्मरण बंद कर दिया गया</string>
+    <string name="dream_reminder_permission_denied">प्रातः स्वप्न स्मरण चालू करने के लिए कृपया सेटिंग्स में सूचनाओं की अनुमति दें।</string>
+    <string name="dream_reminder_notif_title">देवभाषा की ओर से सुप्रभात</string>
+    <string name="dream_reminder_notif_body">क्या रात का सपना याद है? भूलने से पहले इसे अभी लिख लें।</string>
+    <string name="dream_reminder_channel_name">प्रातः स्वप्न स्मरण</string>
+    <string name="dream_reminder_picker_title">स्मरण समय चुनें</string>
+    <string name="dream_reminder_picker_confirm">सहेजें</string>
+    <string name="dream_reminder_picker_cancel">रद्द करें</string>
 </resources>
 

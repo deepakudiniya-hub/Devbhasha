@@ -489,9 +489,14 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                         firebaseAnalytics?.logEvent(FirebaseAnalytics.Event.SCREEN_VIEW, bundle)
                     }.onFailure { Log.e("MainActivity", "Failed to log screen view", it) }
 
-                    // Handle notification link from launch intent
+                    // Handle notification link and tab deep-link from launch intent
                     runCatching { handleTrustedNotificationLinkIntent(this@MainActivity, intent) }
                         .onFailure { Log.e("MainActivity", "Failed to handle notification link intent", it) }
+                    runCatching {
+                        handleNotificationTabIntent(intent) { tab ->
+                            consultationGateVm.currentView = tab
+                        }
+                    }.onFailure { Log.e("MainActivity", "Failed to handle notification tab intent", it) }
                 }
 
                 val notifPromptKey = if (currentUserIdState.isNotBlank()) "notif_perm_prompted_$currentUserIdState" else "notif_perm_prompted_device"
@@ -796,6 +801,10 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         setIntent(intent)
         if (biometricUnlockedForIntents) {
             handleTrustedNotificationLinkIntent(this, intent)
+            val consultationGateVm = androidx.lifecycle.ViewModelProvider(this)[com.example.viewmodel.ConsultationViewModel::class.java]
+            handleNotificationTabIntent(intent) { tab ->
+                consultationGateVm.currentView = tab
+            }
         }
     }
 
