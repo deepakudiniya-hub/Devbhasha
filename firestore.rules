@@ -272,9 +272,18 @@ service cloud.firestore {
                       && isActiveUser()
                       && exists(/databases/$(database)/documents/sessions/$(chatId))
                       && sessionIsLive()
+                      && (get(/databases/$(database)/documents/sessions/$(chatId)).data.status == 'active'
+                          || (get(/databases/$(database)/documents/sessions/$(chatId)).data.status == 'pending'
+                              && messageId == 'initial'))
                       && request.resource.data.senderId == request.auth.uid
                       && (!('fromUser' in request.resource.data)
                           || request.resource.data.fromUser == (request.auth.uid == get(/databases/$(database)/documents/chats/$(chatId)).data.seekerId))
+                      && (!('isFromUser' in request.resource.data)
+                          || request.resource.data.isFromUser == (request.auth.uid == get(/databases/$(database)/documents/chats/$(chatId)).data.seekerId))
+                      && (!('senderName' in request.resource.data)
+                          || (request.resource.data.senderName is string && request.resource.data.senderName.size() <= 80))
+                      && (!('type' in request.resource.data)
+                          || (request.resource.data.type is string && request.resource.data.type in ['text', 'image', 'system']))
                       && (!('imageUrl' in request.resource.data)
                           || (request.resource.data.imageUrl is string
                               && (request.resource.data.imageUrl == ''
@@ -391,6 +400,12 @@ service cloud.firestore {
         && resource.data.get('blocked', false) != true
         && resource.data.get('disabled', false) != true
         && resource.data.get('deletionPending', false) != true
+        && changedKeys().hasOnly([
+             'name', 'displayName', 'bio', 'photo', 'photoUrl', 'photoPath', 'rate', 'availability', 'availabilityStatus',
+             'isAvailable', 'isOnline', 'lastActiveAt', 'lastHeartbeatAt', 'updatedAt',
+             'chatPricePerMin', 'callPricePerMin', 'sessionPrice30Min',
+             'expertise', 'spokenLanguages', 'experienceYears', 'consultationFee', 'pricePerCallMinute', 'pricePerQuestion'
+           ])
         && !changedKeys().hasAny(providerProtectedKeys())
         && request.resource.data.get('isVerified', false) == resource.data.get('isVerified', false)
         && request.resource.data.get('status', '') == resource.data.get('status', '')
@@ -555,8 +570,11 @@ service cloud.firestore {
             (resource.data.providerId == request.auth.uid
               && resource.data.status in ['pending', 'PENDING', 'REQUESTED', 'accepted']
               && request.resource.data.status in ['pending', 'accepted', 'answered', 'rejected', 'completed', 'cancelled']
+              && (!(request.resource.data.status in ['completed', 'answered'])
+                  || (request.resource.data.get('answer', '') is string && request.resource.data.get('answer', '').size() > 0))
               && changedKeys().hasOnly(['status', 'updatedAt', 'answer', 'answeredAt']))
             || (resource.data.userId == request.auth.uid
+              && resource.data.status in ['completed', 'answered']
               && !('hasReviewed' in resource.data && resource.data.hasReviewed == true)
               && !('rating' in resource.data)
               && changedKeys().hasOnly(['updatedAt', 'feedback', 'rating', 'tags', 'reviewedAt', 'hasReviewed']))
@@ -601,14 +619,14 @@ service cloud.firestore {
 
     match /remedies/{remedyId} {
       allow read: if isSignedIn() && (resource.data.providerId == request.auth.uid || resource.data.userId == request.auth.uid || isAdmin());
-      allow create: if isSignedIn() && request.resource.data.providerId == request.auth.uid
+      allow create: if isActiveUser() && request.resource.data.providerId == request.auth.uid
                     && exists(/databases/$(database)/documents/sadhaks/$(request.auth.uid))
                     && get(/databases/$(database)/documents/sadhaks/$(request.auth.uid)).data.get('status', '') == 'APPROVED'
                     && get(/databases/$(database)/documents/sadhaks/$(request.auth.uid)).data.get('isVerified', false) == true
                     && request.resource.data.keys().hasOnly(['id', 'providerId', 'userId', 'sessionId', 'devoteeName', 'remedyTitle', 'category', 'instruction', 'duration', 'status', 'timestamp'])
                     && request.resource.data.remedyTitle is string && request.resource.data.remedyTitle.size() <= 2000
                     && request.resource.data.instruction is string && request.resource.data.instruction.size() <= 2000;
-      allow update: if isSignedIn() && resource.data.providerId == request.auth.uid
+      allow update: if isActiveUser() && resource.data.providerId == request.auth.uid
                     && changedKeys().hasOnly(['status', 'instruction', 'duration', 'updatedAt'])
                     && (!('instruction' in request.resource.data) || (request.resource.data.instruction is string && request.resource.data.instruction.size() <= 2000));
       allow delete: if false;
@@ -689,14 +707,14 @@ service cloud.firestore {
         && validOptionalString(request.resource.data, 'providerId', 128)
         && validOptionalString(request.resource.data, 'sadhakName', 120)
         && (!('status' in request.resource.data) || request.resource.data.status in ['WAITING', 'waiting', 'PENDING', 'pending', 'CANCELLED', 'cancelled'] || (isAdmin() && request.resource.data.status in ['NOTIFIED', 'notified']))
-        && (!('requestedAt' in request.resource.data) || request.resource.data.requestedAt is timestamp)
+        && (!('requestedAt' in request.resource.data) || request.resource.data.requestedAt == request.time)
         && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp)
         && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp)
         && (
           request.resource.data.userId == request.auth.uid ||
           isAdmin()
         );
-      allow update: if isSignedIn()
+      allow update: if isActiveUser()
         && request.resource.data.keys().hasOnly(['userId', 'sadhakId', 'providerId', 'sadhakName', 'requestedAt', 'createdAt', 'updatedAt', 'status'])
         && request.resource.data.userId is string
         && request.resource.data.userId.size() <= 128
@@ -732,12 +750,15 @@ service cloud.firestore {
     match /public_dreams/{dreamId} {
       allow read: if true;
       allow create: if isActiveUser()
+        && notRateLimited()
         && request.resource.data.keys().hasOnly([
              'dreamId', 'userId', 'authorName', 'authorCity', 'dreamText', 'tags',
              'timestamp', 'createdAt', 'likeCount', 'commentCount', 'isAnonymous',
              'authorAvatarId', 'authorPhotoUrl'
            ])
         && request.resource.data.userId == request.auth.uid
+        && request.resource.data.get('isAnonymous', false) == false
+        && (!('authorName' in request.resource.data) || (request.resource.data.authorName is string && request.resource.data.authorName.size() <= 80))
         && request.resource.data.dreamText is string
         && request.resource.data.dreamText.size() > 0 && request.resource.data.dreamText.size() <= 5000
         && request.resource.data.createdAt == request.time
@@ -745,17 +766,18 @@ service cloud.firestore {
         && request.resource.data.get('likeCount', 0) == 0
         && request.resource.data.get('commentCount', 0) == 0
         && (!('authorAvatarId' in request.resource.data) || (request.resource.data.authorAvatarId is string && request.resource.data.authorAvatarId.size() <= 32))
-        && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://.*'))))
+        && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://(firebasestorage\\.googleapis\\.com|lh3\\.googleusercontent\\.com)/.*'))))
         && !('topSadhakComment' in request.resource.data);
       allow update: if isActiveUser()
         && resource.data.userId == request.auth.uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'likeCount', 'commentCount', 'topSadhakComment'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'likeCount', 'commentCount', 'topSadhakComment', 'createdAt', 'timestamp', 'isAnonymous'])
         && changedKeys().hasOnly(['dreamText', 'tags', 'authorName', 'authorCity', 'authorAvatarId', 'authorPhotoUrl', 'updatedAt'])
+        && (!('authorName' in request.resource.data) || (request.resource.data.authorName is string && request.resource.data.authorName.size() <= 80))
         && request.resource.data.dreamText is string
         && request.resource.data.dreamText.size() > 0
         && request.resource.data.dreamText.size() <= 5000
         && (!('authorAvatarId' in request.resource.data) || (request.resource.data.authorAvatarId is string && request.resource.data.authorAvatarId.size() <= 32))
-        && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://.*'))));
+        && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://(firebasestorage\\.googleapis\\.com|lh3\\.googleusercontent\\.com)/.*'))));
       allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
 
       match /likes/{likerId} {
@@ -770,10 +792,12 @@ service cloud.firestore {
       match /comments/{commentId} {
         allow read: if true;
         allow create: if isActiveUser()
+          && notRateLimited()
           && !exists(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/public_dreams/$(dreamId)).data.userId)/blocked/$(request.auth.uid))
           && request.resource.data.keys().hasOnly(['userId', 'authorName', 'authorRole', 'text', 'createdAt', 'timestamp', 'providerId', 'authorAvatarId', 'authorPhotoUrl'])
           && !request.resource.data.keys().hasAny(['isSadhak', 'authorId'])
           && request.resource.data.userId == request.auth.uid
+          && (!('authorName' in request.resource.data) || (request.resource.data.authorName is string && request.resource.data.authorName.size() <= 80))
           && request.resource.data.timestamp == request.time
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
@@ -783,15 +807,16 @@ service cloud.firestore {
           && (request.resource.data.get('authorRole', 'user') != 'sadhak' || approvedSadhak())
           && (!('providerId' in request.resource.data) || request.resource.data.providerId == request.auth.uid)
           && (!('authorAvatarId' in request.resource.data) || (request.resource.data.authorAvatarId is string && request.resource.data.authorAvatarId.size() <= 32))
-          && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://.*'))));
+          && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://(firebasestorage\\.googleapis\\.com|lh3\\.googleusercontent\\.com)/.*'))));
         allow update: if isActiveUser() && resource.data.userId == request.auth.uid
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'authorRole', 'providerId', 'isSadhak', 'authorId', 'timestamp'])
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'authorName', 'createdAt', 'authorAvatarId', 'authorPhotoUrl'])
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'authorRole', 'providerId', 'isSadhak', 'authorId', 'timestamp', 'createdAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'authorName', 'authorAvatarId', 'authorPhotoUrl'])
+          && (!('authorName' in request.resource.data) || (request.resource.data.authorName is string && request.resource.data.authorName.size() <= 80))
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 2000
           && (!('authorAvatarId' in request.resource.data) || (request.resource.data.authorAvatarId is string && request.resource.data.authorAvatarId.size() <= 32))
-          && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://.*'))));
+          && (!('authorPhotoUrl' in request.resource.data) || (request.resource.data.authorPhotoUrl is string && request.resource.data.authorPhotoUrl.size() <= 1024 && (request.resource.data.authorPhotoUrl == '' || request.resource.data.authorPhotoUrl.matches('^https://(firebasestorage\\.googleapis\\.com|lh3\\.googleusercontent\\.com)/.*'))));
         allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
       }
     }

@@ -211,7 +211,7 @@ module.exports = function sessions({db, FieldValue:F, Timestamp:T, HttpsError:E,
       if(!s.providerAccepted && claim?.get('sessionId')===sessionId)tx.delete(claim.ref);
       const status=s.providerAccepted?'ended':'cancelled_noshow';
       const sadhakShare = r.payout;
-      const platformFee = r.charged - r.payout;
+      const platformFee = Math.max(0, r.charged - r.payout);
       const nowMs = Date.now();
       const effectiveEnd = (Number.isFinite(overrideEndMs) && overrideEndMs > 0) ? Math.min(nowMs, overrideEndMs) : nowMs;
       const settledEndsAt = ms(s.endsAt) > effectiveEnd ? T.fromMillis(effectiveEnd) : s.endsAt;

@@ -35,7 +35,7 @@ test('approved KYC immutable, contact remains editable, unallowlisted user subco
  await assertFails(u.doc('users/u/arbitrary_sub/x1').set({evil:true}));
  await assertFails(u.doc('public_dreams/d1/comments/c1').set({userId:'u',text:'hi',isSadhak:true}));
  await assertFails(u.doc('public_dreams/d1/comments/c2').set({userId:'u',authorId:'u',text:'hi'}));
- await assertSucceeds(u.doc('public_dreams/d1/comments/c3').set({userId:'u',authorName:'U',authorRole:'user',text:'Valid'}));
+ await assertSucceeds(u.doc('public_dreams/d1/comments/c3').set({userId:'u',authorName:'U',authorRole:'user',text:'Valid',timestamp:serverTimestamp()}));
  await assertFails(u.doc('public_dreams/d1/comments/c3').update({isSadhak:true}));
 });
 test('wallet holds, calls, content versions and linked questions are server owned',async()=>{
@@ -81,8 +81,8 @@ test('cross-user provider scraping, waitlist hijacking and consultation reassign
  await assertFails(anon.doc('public_dreams/dr2').set({dreamId:'dr2',userId:'anon',dreamText:'Blocked',createdAt:serverTimestamp(),timestamp:serverTimestamp()}));
  await assertFails(u2.doc('public_dreams/dr3').set({dreamId:'dr3',userId:'u1',dreamText:'Spoofed owner',createdAt:serverTimestamp(),timestamp:serverTimestamp()}));
  await assertFails(anon.doc('public_dreams/dr1/comments/c1').set({userId:'anon',text:'Blocked',timestamp:serverTimestamp()}));
- await assertSucceeds(u1.doc('public_dreams/dr1/comments/c_ok').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Peaceful',authorAvatarId:'avatar_03',authorPhotoUrl:'https://example.com/a.jpg',timestamp:serverTimestamp()}));
- await assertFails(u1.doc('public_dreams/dr1/comments/c_long').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'x'.repeat(2001)}));
+ await assertSucceeds(u1.doc('public_dreams/dr1/comments/c_ok').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Peaceful',authorAvatarId:'avatar_03',authorPhotoUrl:'https://lh3.googleusercontent.com/a.jpg',timestamp:serverTimestamp()}));
+ await assertFails(u1.doc('public_dreams/dr1/comments/c_long').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'x'.repeat(2001),timestamp:serverTimestamp()}));
  await assertSucceeds(u1.doc('public_dreams/dr1/comments/c_ok').update({text:'Peaceful reply',authorAvatarId:'avatar_05',authorPhotoUrl:''}));
  await assertFails(u1.doc('public_dreams/dr1/comments/c_bad_url').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Bad',authorAvatarId:'',authorPhotoUrl:'http://example.com/a.jpg'}));
  await assertFails(u1.doc('public_dreams/dr1/comments/c_bad_id').set({userId:'u1',authorName:'Aarav',authorRole:'user',text:'Bad',authorAvatarId:'avatar_'+'x'.repeat(30),authorPhotoUrl:''}));

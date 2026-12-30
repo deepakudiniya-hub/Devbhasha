@@ -466,13 +466,9 @@ fun DreamFeedScreen(
                                 }
                             },
                             onShareClick = {
-                                val shareAuthor = if (dream.isAnonymous) {
-                                    context.localizedString(R.string.dream_anonymous_author, isHindi)
-                                } else {
-                                    dream.authorName.trim()
-                                        .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
-                                        ?: context.localizedString(R.string.dream_seeker_default, isHindi)
-                                }
+                                val shareAuthor = dream.authorName.trim()
+                                    .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
+                                    ?: context.localizedString(R.string.dream_seeker_default, isHindi)
                                 val drishti = dream.topSadhakComment
                                 val shareText = if (drishti != null && drishti.text.isNotBlank()) {
                                     context.localizedString(
@@ -548,7 +544,7 @@ fun DreamFeedScreen(
         deleteDreamId = deleteDreamId,
         deleteCommentTarget = deleteCommentTarget,
         onDismissShareSheet = { showShareSheet = false },
-        onShareDream = { text, isAnonymous, onClear ->
+        onShareDream = { text, onClear ->
             if (isGuest) {
                 showShareSheet = false
                 scope.launch {
@@ -560,7 +556,6 @@ fun DreamFeedScreen(
             } else {
                 viewModel.postDream(
                     dreamText = text,
-                    isAnonymous = isAnonymous,
                     onSuccess = {
                         onClear()
                         showShareSheet = false

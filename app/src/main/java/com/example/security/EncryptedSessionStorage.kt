@@ -225,7 +225,13 @@ class EncryptedSessionStorage(context: Context) {
             return try {
                 DecryptOutcome.Success(decryptWithKey(encryptedBase64, hardwareKey))
             } catch (e: KeyPermanentlyInvalidatedException) {
-                Log.w(TAG, "Hardware KeyStore key permanently invalidated.", e)
+                Log.w(TAG, "Hardware KeyStore key permanently invalidated; deleting alias for regeneration.", e)
+                runCatching {
+                    val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+                    if (keyStore.containsAlias(KEY_ALIAS)) {
+                        keyStore.deleteEntry(KEY_ALIAS)
+                    }
+                }
                 DecryptOutcome.PermanentFailure(e)
             } catch (e: AEADBadTagException) {
                 val fallbackPlain = runCatching {

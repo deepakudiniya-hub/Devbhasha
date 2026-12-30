@@ -89,7 +89,7 @@ async function backfillSessions() {
                      getMillis(sessionData.endedAt) ||
                      getMillis(sessionData.createdAt) ||
                      Date.now();
-      const sessionExpireAt = admin.firestore.Timestamp.fromMillis(baseMs + ONE_YEAR_MS);
+      const sessionExpireAt = admin.firestore.Timestamp.fromMillis(baseMs + 8 * ONE_YEAR_MS);
       updatedSessions++;
       if (isApply) {
         await sessionDoc.ref.set({ expireAt: sessionExpireAt }, { merge: true });

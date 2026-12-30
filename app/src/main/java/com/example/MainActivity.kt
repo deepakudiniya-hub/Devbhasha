@@ -160,7 +160,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         var currentUserNameState by mutableStateOf("Devotee")
         var currentUserIdState by mutableStateOf("")
         var currentScreenState by mutableStateOf<AppScreen?>(null)
-        splashScreen.setKeepOnScreenCondition { isResolvingStartupSession || currentScreenState == null || isAwaitingBiometric }
+        splashScreen.setKeepOnScreenCondition { isResolvingStartupSession || currentScreenState == null }
         splashScreen.setOnExitAnimationListener { splashScreenView ->
             splashScreenView.view.animate()
                 .alpha(0f)
@@ -698,11 +698,19 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                                                     if (hasFirebaseUser) {
                                                         FirebaseAuth.getInstance().signOut()
                                                     }
-                                                    userSession.clearSession()
+                                                    userSession.let { session ->
+                                                        lifecycleScope.launch(Dispatchers.IO) {
+                                                            session.clearSession()
+                                                        }
+                                                    }
                                                     CrashlyticsUtils.clearUserContext()
                                                 } else {
                                                     consultationGateVm.clearOnLogout()
                                                 }
+                                                biometricUnlockedForIntents = false
+                                                isBiometricUnlocked = false
+                                                isAwaitingBiometric = false
+                                                biometricGateError = null
                                                 currentUserIdState = ""
                                                 currentUserNameState = "Seeker"
                                                 currentScreenState = AppScreen.LOGIN

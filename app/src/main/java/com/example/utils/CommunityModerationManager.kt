@@ -171,6 +171,7 @@ object CommunityModerationManager {
         val listener = com.example.utils.FirestoreProvider.get().collection("users")
             .document(currentUid)
             .collection("blocked")
+            .limit(200)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     trySend(emptySet())

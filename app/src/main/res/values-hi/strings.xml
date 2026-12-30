@@ -600,7 +600,6 @@
     <string name="dream_delete_reply_body">यह उत्तर स्थायी रूप से हट जाएगा।</string>
     <string name="dream_seeker_default">साधक</string>
     <string name="dream_verified_sadhak">सत्यापित साधक</string>
-    <string name="dream_anonymous_author">साधक भक्त</string>
     <string name="dream_owner_title">%1$s का सपना</string>
     <string name="dream_close_cd">बंद करें</string>
     <string name="dream_replies_header">सामुदायिक उत्तर (%1$d)</string>
@@ -731,7 +730,6 @@
     <string name="recharge_custom_hint">राशि दर्ज करें (10 - 10000)</string>
     <string name="recharge_custom_error">₹10 से ₹10,000 के बीच राशि दर्ज करें</string>
     <string name="recharge_summary_amount">रिचार्ज राशि</string>
-    <string name="recharge_summary_gst">जीएसटी (18%)</string>
     <string name="recharge_summary_bonus">बोनस क्रेडिट</string>
     <string name="recharge_summary_you_pay">आप भुगतान करेंगे</string>
     <string name="recharge_summary_total_credit">कुल क्रेडिट: ₹%1$d</string>
@@ -1221,10 +1219,6 @@
     <string name="dream_share_cta_empty">सपना साझा करें</string>
     <string name="dream_read_more">और पढ़ें</string>
     <string name="dream_show_less">कम दिखाएं</string>
-    <string name="dream_share_anonymous_label">गुमनाम रूप से पोस्ट करें</string>
-    <string name="dream_share_anonymous_hint">आपका नाम और शहर छिपा रहेगा</string>
-    <string name="dream_share_post_anonymous_cta">गुमनाम रूप से पोस्ट करें</string>
-    <string name="dream_share_subtitle_anonymous">सार्वजनिक गुमनाम पोस्ट · सत्यापित साधक उत्तर सामान्यतः 24 घंटे में।</string>
     <string name="dream_share_min_hint">कम से कम 10 अक्षर और 2 शब्द लिखें</string>
     <string name="dream_share_clear_cd">ड्राफ्ट साफ़ करें</string>
     <string name="dream_share_char_count">%1$d/%2$d</string>

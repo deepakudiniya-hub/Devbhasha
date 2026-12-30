@@ -121,7 +121,7 @@ test("chats & messages: allow participant access with valid expireAt", async () 
     u1.collection("chats").doc("c1").collection("messages").add({
       senderId: "user1",
       text: "Namaste",
-      timestamp: now,
+      timestamp: serverTimestamp(),
       expireAt: validExpire
     })
   );
@@ -129,7 +129,7 @@ test("chats & messages: allow participant access with valid expireAt", async () 
     u1.collection("chats").doc("c1").collection("messages").add({
       senderId: "user1",
       text: "Invalid expire",
-      timestamp: now,
+      timestamp: serverTimestamp(),
       expireAt: new Date(now.getTime() + 1000)
     })
   );

@@ -154,6 +154,7 @@ fun ConsultationHistoryScreen(
         }
         db.collection("consultation_history")
             .whereEqualTo("userId", effectiveUid)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(50)
             .get()
             .addOnSuccessListener { historySnap ->
@@ -175,6 +176,7 @@ fun ConsultationHistoryScreen(
 
                 db.collection("consultation_requests")
                     .whereEqualTo("userId", effectiveUid)
+                    .orderBy("createdAt", Query.Direction.DESCENDING)
                     .limit(50)
                     .get()
                     .addOnSuccessListener { reqSnap ->
@@ -225,6 +227,8 @@ fun ConsultationHistoryScreen(
             db.collection("support_tickets")
                 .whereEqualTo("userId", effectiveUid)
                 .whereEqualTo("type", "dispute")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(50)
                 .get()
                 .addOnSuccessListener { snap ->
                     val statusMap = mutableMapOf<String, String>()

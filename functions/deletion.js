@@ -40,7 +40,7 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
       const lastPaymentId = !lastPaymentSnap.empty ? String(lastPaymentSnap.docs[0].get('paymentId') || lastPaymentSnap.docs[0].id) : '';
 
       if (seekerBalance > 0) {
-        tx.set(db.collection('refund_pending').doc(`del_${sha256(uid).slice(0,24)}_${Date.now()}`), {
+        tx.set(db.collection('refund_pending').doc(`del_${sha256(uid).slice(0,24)}`), {
           amountPaise: seekerBalance,
           uidHash: sha256(uid),
           lastPaymentId,
@@ -48,10 +48,18 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
           status: 'pending',
           createdAt: F.serverTimestamp(),
         });
+        tx.set(user.ref, {
+          walletBalance: 0,
+          reservedBalance: 0,
+          bonusBalance: 0,
+          deletionPending: true,
+        }, { merge: true });
+      } else if (user.exists) {
+        tx.set(user.ref, { deletionPending: true }, { merge: true });
       }
 
       if (p.exists && providerTotalBalance > 0) {
-        const finalReqRef = provider.collection('payout_requests').doc(`final_deletion_${Date.now()}`);
+        const finalReqRef = provider.collection('payout_requests').doc(`final_deletion_${uid}`);
         tx.set(finalReqRef, {
           id: finalReqRef.id,
           providerId: uid,
@@ -76,7 +84,6 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
 
       if(p.exists)tx.set(provider,{deletionPending:true,isOnline:false,isAvailable:false},{merge:true});
       if(s.exists)tx.set(s.ref,{deletionPending:true,isOnline:false,isAvailable:false},{merge:true});
-      if(user.exists)tx.set(user.ref,{deletionPending:true},{merge:true});
       tx.create(job,{status:'queued',role:p.exists?'provider':'seeker',requestedAt:F.serverTimestamp(),reason:String(request.data.reason||'').slice(0,500)});
     });
     return {accepted:true,status:'queued'};
@@ -159,11 +166,29 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
         bucket.deleteFiles({prefix:`verification/${uid}/`}),
         bucket.deleteFiles({prefix:`payout_slips/${uid}/`}),
       ]);
-      const pendingPayoutSnap = await provider.collection('payout_requests').where('status', '==', 'pending').limit(1).get();
+      // Always purge private KYC/PII subcollection documents immediately regardless of pending payout status.
+      for (const privDoc of ['contact', 'kyc', 'device']) {
+        await db.recursiveDelete(provider.collection('private').doc(privDoc));
+      }
+      const pendingPayoutSnap = await provider.collection('payout_requests').where('status', '==', 'pending').get();
       if (pendingPayoutSnap.empty) {
         await db.recursiveDelete(provider);
         await db.recursiveDelete(db.doc(`payout_destinations/${uid}`));
       } else {
+        // Store minimal non-PII tokenized payout ledger references for pending settlement, then purge provider doc PII.
+        const settleBatch = db.batch();
+        const uidToken = sha256(uid).slice(0, 24);
+        for (const pDoc of pendingPayoutSnap.docs) {
+          settleBatch.set(archive.collection('pending_payout_refs').doc(pDoc.id), {
+            requestId: pDoc.id,
+            providerToken: uidToken,
+            amountPaise: Number(pDoc.get('amountPaise') || 0),
+            grossPaise: Number(pDoc.get('grossPaise') || pDoc.get('amountPaise') || 0),
+            status: 'pending',
+            createdAt: pDoc.get('createdAt') || F.serverTimestamp(),
+          }, { merge: true });
+        }
+        await settleBatch.commit();
         await provider.set({
           deletionPending: true,
           deleted: true,
@@ -177,6 +202,10 @@ module.exports=({db,admin,FieldValue:F,Timestamp:T,HttpsError:E,requireUid})=>({
           photo: F.delete(),
           photoUrl: F.delete(),
           avatarUrl: F.delete(),
+          upiId: F.delete(),
+          panNumber: F.delete(),
+          bankDetails: F.delete(),
+          fcmToken: F.delete(),
         }, { merge: true });
       }
       await db.recursiveDelete(db.doc(`sadhaks/${uid}`));

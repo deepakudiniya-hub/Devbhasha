@@ -600,7 +600,6 @@
     <string name="dream_delete_reply_body">Yeh reply hamesha ke liye hat jayega.</string>
     <string name="dream_seeker_default">Seeker</string>
     <string name="dream_verified_sadhak">Verified Sadhak</string>
-    <string name="dream_anonymous_author">Anonymous Seeker</string>
     <string name="dream_owner_title">%1$s ka Sapna</string>
     <string name="dream_close_cd">Band karein</string>
     <string name="dream_replies_header">Community Replies (%1$d)</string>
@@ -731,7 +730,6 @@
     <string name="recharge_custom_hint">Amount daalein (10 - 10000)</string>
     <string name="recharge_custom_error">₹10 se ₹10,000 ke beech amount daalein</string>
     <string name="recharge_summary_amount">Recharge amount</string>
-    <string name="recharge_summary_gst">GST (18%)</string>
     <string name="recharge_summary_bonus">Bonus credit</string>
     <string name="recharge_summary_you_pay">Aap pay karenge</string>
     <string name="recharge_summary_total_credit">Total credit: ₹%1$d</string>
@@ -1221,10 +1219,6 @@
     <string name="dream_share_cta_empty">Sapna Share Karein</string>
     <string name="dream_read_more">Aur padhein</string>
     <string name="dream_show_less">Kam dikhayein</string>
-    <string name="dream_share_anonymous_label">Anonymous post karein</string>
-    <string name="dream_share_anonymous_hint">Aapka naam aur shehar chhupa rahega</string>
-    <string name="dream_share_post_anonymous_cta">Anonymous Post Karein</string>
-    <string name="dream_share_subtitle_anonymous">Public anonymous post · Verified Sadhak jawab aam taur par 24 ghante mein.</string>
     <string name="dream_share_min_hint">Kam se kam 10 akshar aur 2 shabd likhein</string>
     <string name="dream_share_clear_cd">Draft saaf karein</string>
     <string name="dream_share_char_count">%1$d/%2$d</string>

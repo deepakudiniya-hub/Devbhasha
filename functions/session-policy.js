@@ -25,13 +25,16 @@ function settlementBreakdown(s, now, overrideEndMs) {
   const rawStarted = ms(s.startedAt);
   const isCall = CALL_TYPES.includes(s.type);
   let started = rawStarted;
-  if (isCall && s.providerAccepted === true && acceptedAtMs > 0) {
+  const seekerJoinedAtMs = ms(s.seekerJoinedAt);
+  if (isCall && s.providerAccepted === true && acceptedAtMs > 0 && seekerJoinedAtMs > 0) {
     const capStart = acceptedAtMs + 30000;
     if (rawStarted > 0) {
       started = Math.min(rawStarted, capStart);
     } else if (now >= capStart) {
       started = capStart;
     }
+  } else if (isCall && seekerJoinedAtMs === 0) {
+    started = 0;
   }
   const endsAtMs = ms(s.endsAt);
   let effectiveNow = endsAtMs > started ? Math.min(now, endsAtMs) : now;
@@ -59,13 +62,13 @@ function settlementBreakdown(s, now, overrideEndMs) {
   let bonusCharged = 0;
   let paidCharged = 0;
   let payout = 0;
-  const share = Number.isInteger(s.sharePercent) && s.sharePercent >= 0 && s.sharePercent <= 100 ? s.sharePercent : 50;
+  const share = 50; // Hard lock: 50:50 revenue split
 
   if (isFixedSession) {
     charged = used ? Math.min(held, amountPaise) : 0;
     bonusCharged = Math.min(bonusHeld, charged);
     paidCharged = Math.max(0, charged - bonusCharged);
-    payout = Math.floor(paidCharged * share / 100);
+    payout = Math.floor(charged * share / 100);
   } else if (s.isFreeTrial) {
     const subsidy = used && s.seekerParticipated === true && s.providerParticipated === true ? 5000 : 0;
     const paidMinutes = Math.max(0, minutes - 5);

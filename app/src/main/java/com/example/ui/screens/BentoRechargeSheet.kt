@@ -305,7 +305,7 @@ fun BentoEditorialRechargeSheet(
                                 )
                                 if (isFirstRechargeEligible && amt >= WalletRepository.FIRST_RECHARGE_MIN_RUPEES) {
                                     Text(
-                                        text = "+₹100",
+                                        text = "+₹${WalletRepository.FIRST_RECHARGE_BONUS_RUPEES}",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isSel) onPrimaryCol.copy(alpha = 0.9f) else bonusInk

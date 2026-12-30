@@ -509,6 +509,16 @@ object RazorpayPaymentManager {
             result.onSuccess { orderResult ->
                 val orderId = orderResult.orderId
                 val keyId = orderResult.keyId
+                if (!Constants.GST_ENABLED && orderResult.gstPaise > 0L) {
+                    isCreatingOrder.set(false)
+                    _isCreatingOrderFlow.value = false
+                    Log.e(TAG, "Aborting checkout: server returned gstPaise=${orderResult.gstPaise} while GST is disabled")
+                    com.example.utils.CrashlyticsUtils.logNonFatal(
+                        IllegalStateException("Unexpected GST charge gstPaise=${orderResult.gstPaise} for order=$orderId")
+                    )
+                    onError(activity.getString(com.example.R.string.recharge_error_generic))
+                    return@onSuccess
+                }
                 Log.d(
                     TAG,
                     "Order created orderId=$orderId basePaise=${orderResult.amountPaise} gstPaise=${orderResult.gstPaise} payablePaise=${orderResult.payablePaise}"

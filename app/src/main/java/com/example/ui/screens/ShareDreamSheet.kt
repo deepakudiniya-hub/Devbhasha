@@ -103,7 +103,7 @@ fun ShareDreamSheetContent(
     seekerName: String,
     isPosting: Boolean,
     isHindi: Boolean,
-    onShareDream: (text: String, isAnonymous: Boolean, onSuccess: () -> Unit) -> Unit,
+    onShareDream: (text: String, onSuccess: () -> Unit) -> Unit,
     onAskSadhakPrivate: (text: String) -> Unit,
     onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -116,7 +116,6 @@ fun ShareDreamSheetContent(
 
     var dreamInput by rememberSaveable { mutableStateOf("") }
     var voiceNotice by remember { mutableStateOf<String?>(null) }
-    var isAnonymous by rememberSaveable { mutableStateOf(false) }
     var isInputFocused by remember { mutableStateOf(false) }
 
     val speechLauncher = rememberLauncherForActivityResult(
@@ -178,11 +177,7 @@ fun ShareDreamSheetContent(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = if (isAnonymous) {
-                        context.localizedString(R.string.dream_share_subtitle_anonymous, isHindi)
-                    } else {
-                        context.localizedString(R.string.dream_share_subtitle, isHindi, resolvedName)
-                    },
+                    text = context.localizedString(R.string.dream_share_subtitle, isHindi, resolvedName),
                     style = MaterialTheme.typography.bodySmall,
                     color = colorScheme.onSurfaceVariant
                 )
@@ -399,81 +394,6 @@ fun ShareDreamSheetContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        val anonLabel = context.localizedString(R.string.dream_share_anonymous_label, isHindi)
-        val anonHint = context.localizedString(R.string.dream_share_anonymous_hint, isHindi)
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = if (isAnonymous) {
-                colorScheme.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.7f)
-            } else {
-                cardBg
-            },
-            border = BorderStroke(1.dp, if (isAnonymous) colorScheme.primary else colorScheme.outline),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(enabled = !isPosting) {
-                    HapticFeedbackHelper.playLightTap(haptic)
-                    isAnonymous = !isAnonymous
-                }
-                .semantics(mergeDescendants = true) {
-                    role = Role.Switch
-                    toggleableState = if (isAnonymous) ToggleableState.On else ToggleableState.Off
-                    contentDescription = "$anonLabel. $anonHint"
-                }
-                .testTag("share_dream_anonymous_row")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isAnonymous) colorScheme.primary.copy(alpha = 0.14f) else colorScheme.surfaceVariant
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.VisibilityOff,
-                        contentDescription = null,
-                        tint = if (isAnonymous) colorScheme.primary else colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = anonLabel,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = colorScheme.onSurface
-                    )
-                    Text(
-                        text = anonHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = isAnonymous,
-                    onCheckedChange = null,
-                    enabled = !isPosting,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = colorScheme.onPrimary,
-                        checkedTrackColor = colorScheme.primary,
-                        uncheckedBorderColor = colorScheme.outline
-                    ),
-                    modifier = Modifier.testTag("share_dream_anonymous_switch")
-                )
-            }
-        }
-
         Spacer(modifier = Modifier.height(14.dp))
 
         Button(
@@ -481,10 +401,8 @@ fun ShareDreamSheetContent(
                 HapticFeedbackHelper.playLightTap(haptic)
                 focusManager.clearFocus()
                 val textToPost = dreamInput
-                val postAnonymously = isAnonymous
-                onShareDream(textToPost, postAnonymously) {
+                onShareDream(textToPost) {
                     dreamInput = ""
-                    isAnonymous = false
                 }
             },
             enabled = !isPosting && isValidToPost,
@@ -519,11 +437,7 @@ fun ShareDreamSheetContent(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isAnonymous) {
-                        context.localizedString(R.string.dream_share_post_anonymous_cta, isHindi)
-                    } else {
-                        context.localizedString(R.string.dream_post_as_cta, isHindi, resolvedName)
-                    },
+                    text = context.localizedString(R.string.dream_post_as_cta, isHindi, resolvedName),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                 )
             }

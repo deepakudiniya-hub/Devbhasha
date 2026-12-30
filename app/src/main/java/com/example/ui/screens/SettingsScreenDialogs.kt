@@ -214,7 +214,15 @@ internal fun SettingsScreenDialogsHost(
         SettingsTermsDialog(
             onViewLegal = {
                 onDismissTerms()
-                onOpenPrivacyPolicy()
+                runCatching {
+                    val intent = android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://devbhasha.com/terms/")
+                    )
+                    context.startActivity(intent)
+                }.onFailure {
+                    onOpenPrivacyPolicy()
+                }
             },
             onDismiss = onDismissTerms
         )
@@ -253,6 +261,12 @@ internal fun SettingsScreenDialogsHost(
                     onSavingProfileChange(false)
                     if (ok) {
                         onProfileSaved(cleanName, cleanPhone, cleanDob, cleanTime, cleanPlace, cleanGotra)
+                        userSession.saveUserSession(
+                            userName = cleanName,
+                            isLoggedIn = userSession.isLoggedIn(),
+                            userId = userSession.getUserId().ifBlank { effectiveUserId },
+                            phoneNumber = cleanPhone.ifBlank { userSession.getPhoneNumber() }
+                        )
                         userSession.setBirthDate(cleanDob)
                         userSession.setBirthTime(cleanTime)
                         userSession.setBirthPlace(cleanPlace)

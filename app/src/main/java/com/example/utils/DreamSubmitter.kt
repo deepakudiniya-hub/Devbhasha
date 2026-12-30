@@ -39,19 +39,6 @@ object DreamSubmitter {
 
     private suspend fun pickVerifiedSadhak(targetProviderId: String? = null): VerifiedSadhakInfo? {
         val db = FirestoreProvider.get()
-        if (!targetProviderId.isNullOrBlank()) {
-            val direct = runCatching { db.collection("sadhaks").document(targetProviderId).get().await() }.getOrNull()
-                ?.takeIf { it.exists() }
-                ?: runCatching { db.collection("providers").document(targetProviderId).get().await() }.getOrNull()
-                    ?.takeIf { it.exists() }
-            if (direct != null && direct.exists()) {
-                val name = direct.getString("name")
-                    ?: direct.getString("displayName")
-                    ?: direct.getString("nameHi")
-                    ?: "साधक"
-                return VerifiedSadhakInfo(id = direct.id, name = name)
-            }
-        }
         fun isEligible(doc: com.google.firebase.firestore.DocumentSnapshot): Boolean {
             return doc.getBoolean("blocked") != true &&
                 doc.getBoolean("disabled") != true &&
@@ -61,6 +48,19 @@ object DreamSubmitter {
                     doc.getBoolean("isVerified") == true ||
                     doc.getBoolean("approved") == true ||
                     doc.getBoolean("isApproved") == true)
+        }
+        if (!targetProviderId.isNullOrBlank()) {
+            val direct = runCatching { db.collection("sadhaks").document(targetProviderId).get().await() }.getOrNull()
+                ?.takeIf { it.exists() }
+                ?: runCatching { db.collection("providers").document(targetProviderId).get().await() }.getOrNull()
+                    ?.takeIf { it.exists() }
+            if (direct != null && direct.exists() && isEligible(direct)) {
+                val name = direct.getString("name")
+                    ?: direct.getString("displayName")
+                    ?: direct.getString("nameHi")
+                    ?: "साधक"
+                return VerifiedSadhakInfo(id = direct.id, name = name)
+            }
         }
         val docs = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
         runCatching {

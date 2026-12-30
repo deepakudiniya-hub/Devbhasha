@@ -330,21 +330,21 @@ fun ConsentScreen(
                         if (isAccountConsentChecked && !isSubmitting) {
                             isSubmitting = true
                             submitError = null
-                            userSession.setAnalyticsConsentEnabled(isAnalyticsOptIn)
-                            userSession.setNotificationsConsentEnabled(isNotificationsOptIn)
-                            runCatching {
-                                FirebaseAnalytics.getInstance(context)
-                                    .setAnalyticsCollectionEnabled(isAnalyticsOptIn)
-                            }
-                            runCatching {
-                                CrashlyticsUtils.setCrashlyticsCollectionEnabled(isAnalyticsOptIn && !BuildConfig.DEBUG)
-                            }
-                            runCatching {
-                                com.example.utils.PerformanceMonitor.setPerformanceCollectionEnabled(isAnalyticsOptIn)
-                            }
                             UserManager.recordConsent(effectiveUserId, Constants.CONSENT_VERSION) { ok ->
                                 isSubmitting = false
                                 if (ok) {
+                                    userSession.setAnalyticsConsentEnabled(isAnalyticsOptIn)
+                                    userSession.setNotificationsConsentEnabled(isNotificationsOptIn)
+                                    runCatching {
+                                        FirebaseAnalytics.getInstance(context)
+                                            .setAnalyticsCollectionEnabled(isAnalyticsOptIn)
+                                    }
+                                    runCatching {
+                                        CrashlyticsUtils.setCrashlyticsCollectionEnabled(isAnalyticsOptIn && !BuildConfig.DEBUG)
+                                    }
+                                    runCatching {
+                                        com.example.utils.PerformanceMonitor.setPerformanceCollectionEnabled(isAnalyticsOptIn)
+                                    }
                                     userSession.setGivenConsent(effectiveUserId, true)
                                     userSession.setAcceptedDisclaimer(
                                         effectiveUserId,

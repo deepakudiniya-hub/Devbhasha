@@ -91,7 +91,7 @@ internal fun DreamFeedOverlays(
     deleteDreamId: String?,
     deleteCommentTarget: Pair<String, String>?,
     onDismissShareSheet: () -> Unit,
-    onShareDream: (text: String, isAnonymous: Boolean, onClear: () -> Unit) -> Unit,
+    onShareDream: (text: String, onClear: () -> Unit) -> Unit,
     onAskSadhakPrivate: (String) -> Unit,
     onDismissComments: () -> Unit,
     onPostComment: (text: String, role: String, onClear: () -> Unit) -> Unit,

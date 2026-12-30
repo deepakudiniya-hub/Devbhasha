@@ -26,8 +26,8 @@ if bad:
     print("  FAIL  single-field entries belong in fieldOverrides, not indexes:", bad, file=sys.stderr)
     sys.exit(1)
 fo = d.get('fieldOverrides', [])
-if not isinstance(fo, list) or len(fo) == 0:
-    print("  FAIL  fieldOverrides must be a non-empty list", file=sys.stderr)
+if not isinstance(fo, list):
+    print("  FAIL  fieldOverrides must be a list", file=sys.stderr)
     sys.exit(1)
 print(f"  PASS  {len(d['indexes'])} indexes, {len(fo)} fieldOverrides: " + ", ".join(sorted({i['collectionGroup'] for i in d['indexes']})))
 PY

@@ -45,8 +45,8 @@ class SadhakSortOrderTest {
 
     @Test
     fun parseSadhakRatingScore_handlesValidBlankAndInvalidValues() {
-        assertEquals(4.8, parseSadhakRatingScore("4.8")!!, 0.001)
-        assertEquals(5.0, parseSadhakRatingScore(" 5 ")!!, 0.001)
+        assertEquals(4.8, requireNotNull(parseSadhakRatingScore("4.8")), 0.001)
+        assertEquals(5.0, requireNotNull(parseSadhakRatingScore(" 5 ")), 0.001)
         assertNull(parseSadhakRatingScore(""))
         assertNull(parseSadhakRatingScore("New"))
         assertNull(parseSadhakRatingScore("0"))

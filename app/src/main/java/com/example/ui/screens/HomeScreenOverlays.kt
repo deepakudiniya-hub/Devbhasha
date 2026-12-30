@@ -176,7 +176,11 @@ internal fun HomeModalOverlays(
             },
             initialCategory = selectedCategoryId?.let { categoryMap[it] },
             isHindi = isHindi,
-            language = language
+            language = language,
+            onLowBalance = {
+                onDismissPoochho()
+                onNavigate("wallet")
+            }
         )
     }
 

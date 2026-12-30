@@ -147,32 +147,33 @@ object WalletRepository {
      * Uses each order's minimum expected base recharge delta (excluding client-assumed bonus)
      * so webhook credits without bonus still clear the overlay instead of sticking at 2x.
      */
+    private fun toPaise(rupees: Double): Long = kotlin.math.round(rupees * 100.0).toLong()
+
     private fun applyServerBalanceLocked(serverBal: Double) {
         lastServerBalanceRupees = serverBal
         if (pendingCreditsByOrder.isNotEmpty()) {
-            val minBase = pendingCreditsByOrder.values.minOf { it.baseServerBalanceRupees }
-            var remainingDelta = (serverBal - minBase).coerceAtLeast(0.0)
+            val serverPaise = toPaise(serverBal)
+            val minBasePaise = pendingCreditsByOrder.values.minOf { toPaise(it.baseServerBalanceRupees) }
+            var remainingDeltaPaise = (serverPaise - minBasePaise).coerceAtLeast(0L)
             val clearedKeys = mutableListOf<String>()
-            // First pass: clear exact delta match so a larger concurrent recharge landing first
-            // does not mistakenly clear a smaller pending order.
             val exactMatch = pendingCreditsByOrder.entries.firstOrNull { (_, entry) ->
-                val needed = entry.minExpectedDeltaRupees
-                needed > 0.0 &&
-                    serverBal >= entry.baseServerBalanceRupees + needed - 0.01 &&
-                    kotlin.math.abs(remainingDelta - needed) < 0.01
+                val neededPaise = toPaise(entry.minExpectedDeltaRupees)
+                val basePaise = toPaise(entry.baseServerBalanceRupees)
+                neededPaise > 0L &&
+                    serverPaise >= basePaise + neededPaise &&
+                    remainingDeltaPaise == neededPaise
             }
             if (exactMatch != null) {
                 clearedKeys.add(exactMatch.key)
-                remainingDelta = (remainingDelta - exactMatch.value.minExpectedDeltaRupees).coerceAtLeast(0.0)
+                remainingDeltaPaise = (remainingDeltaPaise - toPaise(exactMatch.value.minExpectedDeltaRupees)).coerceAtLeast(0L)
             } else {
                 for ((orderId, entry) in pendingCreditsByOrder) {
-                    val needed = entry.minExpectedDeltaRupees
-                    if (needed <= 0.0) continue
-                    if (serverBal >= entry.baseServerBalanceRupees + needed - 0.01 &&
-                        remainingDelta >= needed - 0.01
-                    ) {
+                    val neededPaise = toPaise(entry.minExpectedDeltaRupees)
+                    val basePaise = toPaise(entry.baseServerBalanceRupees)
+                    if (neededPaise <= 0L) continue
+                    if (serverPaise >= basePaise + neededPaise && remainingDeltaPaise >= neededPaise) {
                         clearedKeys.add(orderId)
-                        remainingDelta = (remainingDelta - needed).coerceAtLeast(0.0)
+                        remainingDeltaPaise = (remainingDeltaPaise - neededPaise).coerceAtLeast(0L)
                     }
                 }
             }

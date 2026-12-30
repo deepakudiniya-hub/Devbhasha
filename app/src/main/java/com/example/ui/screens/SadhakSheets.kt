@@ -187,11 +187,13 @@ internal fun SadhakProfileSheetContent(
                     .weight(1f)
                     .testTag("sadhak_sheet_rating_chip")
             )
-            SheetMetricChip(
-                label = context.localizedString(R.string.sadhak_metric_languages, isHindi),
-                value = languagesText,
-                modifier = Modifier.weight(1f)
-            )
+            if (languagesText.isNotBlank()) {
+                SheetMetricChip(
+                    label = context.localizedString(R.string.sadhak_metric_languages, isHindi),
+                    value = languagesText,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         if (sadhak.bio.isNotBlank()) {
