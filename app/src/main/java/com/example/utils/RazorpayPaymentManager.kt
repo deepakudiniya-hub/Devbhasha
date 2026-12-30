@@ -509,10 +509,23 @@ object RazorpayPaymentManager {
             result.onSuccess { orderResult ->
                 val orderId = orderResult.orderId
                 val keyId = orderResult.keyId
-                Log.d(
-                    TAG,
-                    "Order created orderId=$orderId basePaise=${orderResult.amountPaise} gstPaise=${orderResult.gstPaise} payablePaise=${orderResult.payablePaise}"
-                )
+                if (Constants.GST_ENABLED) {
+                    Log.d(
+                        TAG,
+                        "Order created orderId=$orderId basePaise=${orderResult.amountPaise} gstPaise=${orderResult.gstPaise} payablePaise=${orderResult.payablePaise}"
+                    )
+                } else {
+                    Log.d(
+                        TAG,
+                        "Order created orderId=$orderId basePaise=${orderResult.amountPaise} payablePaise=${orderResult.amountPaise}"
+                    )
+                    if (orderResult.gstPaise > 0L || orderResult.payablePaise != orderResult.amountPaise) {
+                        Log.w(
+                            TAG,
+                            "GST is disabled in client (Constants.GST_ENABLED=false), but server order returned gstPaise=${orderResult.gstPaise} payablePaise=${orderResult.payablePaise}"
+                        )
+                    }
+                }
                 savePendingOrder(
                     context = activity,
                     orderId = orderId,

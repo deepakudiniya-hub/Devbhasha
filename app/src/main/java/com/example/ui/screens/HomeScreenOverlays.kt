@@ -192,6 +192,10 @@ internal fun HomeModalOverlays(
                 onDismissProfile()
                 onNavigate("profile")
             },
+            onConsultationHistory = {
+                onDismissProfile()
+                onNavigate("consultation_history")
+            },
             onSettingsClick = {
                 onDismissProfile()
                 onNavigate("settings")

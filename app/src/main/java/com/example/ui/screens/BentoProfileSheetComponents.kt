@@ -33,11 +33,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.models.AvatarOption
+import com.example.ui.theme.DeepSaffron
+import com.example.ui.theme.LocalDarkTheme
+import com.example.ui.theme.OnPrimaryLight
 import com.example.utils.localizedString
 
 @Composable
@@ -54,24 +60,33 @@ internal fun ProfileHeaderRow(
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
 
+    val isDark = LocalDarkTheme.current
+    val badgeBg = if (isDark) DeepSaffron else colorScheme.primary
+    val badgeFg = if (isDark) OnPrimaryLight else colorScheme.onPrimary
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.padding(bottom = 12.dp)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Box(
             modifier = Modifier
                 .size(62.dp)
-                .clickable(onClick = onAvatarClick)
+                .clip(CircleShape)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = context.localizedString(R.string.profile_sheet_edit_avatar_cd, isHi),
+                    onClick = onAvatarClick
+                )
                 .testTag("profile_header_avatar_button"),
             contentAlignment = Alignment.Center
         ) {
             Surface(
                 shape = CircleShape,
                 color = if (hasSelectedAvatar) avatar.bgColor else colorScheme.primaryContainer,
-                border = BorderStroke(2.dp, colorScheme.primary),
-                shadowElevation = 2.dp,
-                modifier = Modifier.size(58.dp)
+                border = BorderStroke(1.5.dp, colorScheme.primary),
+                shadowElevation = 0.dp,
+                modifier = Modifier.size(56.dp)
             ) {
                 if (hasSelectedAvatar) {
                     Image(
@@ -88,7 +103,7 @@ internal fun ProfileHeaderRow(
                             text = cleanInitial,
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = colorScheme.primary
+                                color = colorScheme.onPrimaryContainer
                             )
                         )
                     }
@@ -97,9 +112,9 @@ internal fun ProfileHeaderRow(
             if (showEditBadge) {
                 Surface(
                     shape = CircleShape,
-                    color = colorScheme.primary,
-                    border = BorderStroke(1.5.dp, colorScheme.surface),
-                    shadowElevation = 2.dp,
+                    color = badgeBg,
+                    border = BorderStroke(1.5.dp, colorScheme.background),
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .size(22.dp)
@@ -108,7 +123,7 @@ internal fun ProfileHeaderRow(
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = context.localizedString(R.string.profile_sheet_edit_avatar_cd, isHi),
-                            tint = colorScheme.onPrimary,
+                            tint = badgeFg,
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -124,7 +139,8 @@ internal fun ProfileHeaderRow(
                         color = colorScheme.onBackground
                     ),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() }
                 )
             }
             Text(
@@ -152,16 +168,21 @@ internal fun ProfileStatBox(
     onClick: (() -> Unit)? = null
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = LocalDarkTheme.current
+    val cardBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
     val isBadgeValue = badgeContainerColor != null && badgeContentColor != null
+    val pillBg = if (isDark) DeepSaffron else colorScheme.primary
+    val pillFg = if (isDark) OnPrimaryLight else colorScheme.onPrimary
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = colorScheme.surfaceContainerLow,
+        color = cardBg,
         border = BorderStroke(1.dp, colorScheme.outline),
+        shadowElevation = 0.dp,
         modifier = modifier.then(
             if (onClick != null) {
                 Modifier
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable { onClick() }
+                    .clickable(role = Role.Button) { onClick() }
             } else {
                 Modifier
             }
@@ -170,10 +191,20 @@ internal fun ProfileStatBox(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 12.dp, horizontal = 10.dp),
+                .padding(vertical = 12.dp, horizontal = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(6.dp))
             if (isBadgeValue) {
                 Surface(
                     shape = CircleShape,
@@ -188,46 +219,40 @@ internal fun ProfileStatBox(
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                     )
                 }
             } else {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.titleMedium.copy(
+                    style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold,
                         color = colorScheme.onSurface
-                    )
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        color = colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (!actionHint.isNullOrBlank()) {
+            }
+            if (!actionHint.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = pillBg,
+                    modifier = if (actionHintTestTag != null) {
+                        Modifier.testTag(actionHintTestTag)
+                    } else {
+                        Modifier
+                    }
+                ) {
                     Text(
                         text = actionHint,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = colorScheme.primary,
+                            color = pillFg,
                             fontWeight = FontWeight.Bold
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = if (actionHintTestTag != null) {
-                            Modifier.testTag(actionHintTestTag)
-                        } else {
-                            Modifier
-                        }
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -243,25 +268,26 @@ internal fun ProfileMenuRow(
     onClick: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = LocalDarkTheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable { onClick() }
+            .clickable(role = Role.Button) { onClick() }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
             shape = CircleShape,
-            color = if (isDestructive) colorScheme.errorContainer else colorScheme.primaryContainer.copy(alpha = 0.65f),
+            color = if (isDestructive) colorScheme.errorContainer else colorScheme.primaryContainer.copy(alpha = if (isDark) 0.85f else 0.7f),
             modifier = Modifier.size(34.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isDestructive) colorScheme.error else colorScheme.primary,
+                    tint = if (isDestructive) colorScheme.onErrorContainer else colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(17.dp)
                 )
             }

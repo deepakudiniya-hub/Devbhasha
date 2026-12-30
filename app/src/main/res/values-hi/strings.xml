@@ -406,6 +406,10 @@
     <string name="home_cat_marriage">विवाह एवं संबंध</string>
     <string name="home_cat_health">स्वास्थ्य एवं शांति</string>
     <string name="sadhak_showing_count">%1$d साधक</string>
+    <string name="sadhak_search_placeholder">नाम या विषय खोजें (वास्तु, टैरो, कुंडली)</string>
+    <string name="sadhak_search_clear_cd">खोज साफ़ करें</string>
+    <string name="sadhak_status_online_cd">ऑनलाइन</string>
+    <string name="sadhak_status_offline_cd">ऑफ़लाइन</string>
     <string name="sadhak_offline_banner">आप ऑफ़लाइन हैं। लाइव उपलब्धता के लिए इंटरनेट जांचें।</string>
     <string name="sadhak_offer_badge">प्रथम रिचार्ज ऑफ़र</string>
     <string name="sadhak_offer_title">₹100 तुरंत बोनस पाएं</string>
@@ -768,6 +772,7 @@
     <string name="poochho_step_of">चरण %1$d / 2</string>
     <string name="poochho_continue_to_sadhak">साधक चुनें</string>
     <string name="poochho_edit_question">प्रश्न बदलें</string>
+    <string name="poochho_no_online_note">अभी कोई साधक ऑनलाइन नहीं हैं। आप अगले चरण में उपलब्ध साधक के साथ स्लॉट बुक कर सकते हैं।</string>
     <!-- Post Consultation Review Dialog Strings -->
     <string name="review_dialog_title">परामर्श की समीक्षा दें</string>
     <string name="review_dialog_subtitle">आपका अनुभव हमारे लिए मूल्यवान है</string>
@@ -1272,5 +1277,42 @@
     <string name="swapna_cat_experience">अनुभव</string>
     <string name="swapna_cat_ancestors">पूर्वज</string>
     <string name="swapna_cat_daily_life">दैनिक जीवन</string>
+    <!-- Chat & Voice Call Redesign Strings -->
+    <string name="chat_empty_privacy_note">निजी व सुरक्षित आध्यात्मिक परामर्श</string>
+    <string name="chat_empty_starter_label">शुरुआत के लिए कोई प्रश्न चुनें</string>
+    <string name="chat_empty_share_birth_cta">जन्म विवरण साझा करें</string>
+    <string name="chat_rate_per_min">₹%1$d/मिनट</string>
+    <string name="chat_connecting_shimmer_cd">परामर्श संदेश लोड हो रहे हैं</string>
+    <string name="call_connecting_shimmer_label">सुरक्षित वॉइस रूम तैयार हो रहा है…</string>
+    <string name="call_state_muted">म्यूट है</string>
+    <string name="call_state_unmuted">माइक्रोफ़ोन चालू है</string>
+    <string name="call_state_speaker_on">स्पीकर चालू है</string>
+    <string name="call_state_speaker_off">ईयरपीस चालू है</string>
+    <!-- Home Today & Life Topics Redesign Strings -->
+    <string name="home_life_topics_title">जीवन विषय से खोजें</string>
+    <string name="home_life_topics_clear_cd">चुना गया विषय हटाएं</string>
+    <string name="home_sadhaks_loading_cd">सत्यापित साधक लोड हो रहे हैं</string>
+    <string name="home_search_empty_hint">कोई विषय या साधक नाम आज़माएं, या खोज साफ़ करें।</string>
+    <string name="home_search_browse_sadhaks_cta">साधक देखें</string>
+    <!-- Profile, User Profile & Consultation History Redesign Strings -->
+    <string name="profile_section_personal">व्यक्तिगत विवरण</string>
+    <string name="profile_section_birth">जन्म विवरण</string>
+    <string name="profile_section_location">पता विवरण</string>
+    <string name="profile_discard_title">बदलाव सहेजे बिना वापस जाएं?</string>
+    <string name="profile_discard_body">आपके प्रोफ़ाइल बदलाव अभी सहेजे नहीं गए हैं। वापस जाने पर ये हट जाएंगे।</string>
+    <string name="profile_discard_confirm">वापस जाएं</string>
+    <string name="profile_discard_cancel">यहीं रहें</string>
+    <string name="hist_loading_cd">परामर्श इतिहास लोड हो रहा है</string>
+    <string name="hist_error_title">इतिहास लोड नहीं हो सका</string>
+    <string name="hist_error_subtitle">कृपया अपना कनेक्शन जांचें और पुनः प्रयास करें।</string>
+    <!-- Thank You Modal Cards -->
+    <string name="thank_you_check_cd">सफल</string>
+    <string name="thank_you_session_title">धन्यवाद, मार्गदर्शन लेने के लिए</string>
+    <string name="thank_you_session_body">आशा है आज के संवाद से आपको स्पष्टता और शांति मिली होगी। आपका विश्वास हमारे लिए अमूल्य है।</string>
+    <string name="thank_you_session_primary">मुख्य पृष्ठ पर जाएँ</string>
+    <string name="thank_you_session_secondary">अनुभव साझा करें</string>
+    <string name="thank_you_recharge_title">रिचार्ज सफल रहा, धन्यवाद</string>
+    <string name="thank_you_recharge_body">आपकी राशि वॉलेट में सुरक्षित जुड़ गई है। अब आप जब चाहें शांतिपूर्वक अपना प्रश्न पूछ सकते हैं।</string>
+    <string name="thank_you_recharge_primary">आगे बढ़ें</string>
 </resources>
 

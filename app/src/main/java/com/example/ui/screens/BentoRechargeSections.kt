@@ -39,10 +39,13 @@ internal data class RechargeGstBreakdown(
     val payablePaise: Long
 )
 
-internal fun computeRechargeGstBreakdown(activeAmountRupees: Int): RechargeGstBreakdown {
+internal fun computeRechargeGstBreakdown(
+    activeAmountRupees: Int,
+    gstEnabled: Boolean = Constants.GST_ENABLED
+): RechargeGstBreakdown {
     val safeRupees = activeAmountRupees.coerceAtLeast(0)
     val basePaise = safeRupees * 100L
-    val gstPaise = kotlin.math.round(basePaise * 0.18).toLong()
+    val gstPaise = if (gstEnabled) kotlin.math.round(basePaise * 0.18).toLong() else 0L
     val payablePaise = basePaise + gstPaise
     return RechargeGstBreakdown(
         basePaise = basePaise,
@@ -74,7 +77,8 @@ internal fun RechargeSummaryCard(
     borderCol: Color,
     inkPrimary: Color,
     inkMuted: Color,
-    bonusInk: Color
+    bonusInk: Color,
+    showGst: Boolean = Constants.GST_ENABLED
 ) {
     val context = LocalContext.current
     Surface(
@@ -103,22 +107,24 @@ internal fun RechargeSummaryCard(
                     color = inkPrimary
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = context.localizedString(R.string.recharge_summary_gst, isHi),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = inkMuted
-                )
-                Text(
-                    text = "+₹$formattedGst",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = inkPrimary,
-                    modifier = Modifier.testTag("recharge_summary_gst_value")
-                )
+            if (showGst) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = context.localizedString(R.string.recharge_summary_gst, isHi),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = inkMuted
+                    )
+                    Text(
+                        text = "+₹$formattedGst",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = inkPrimary,
+                        modifier = Modifier.testTag("recharge_summary_gst_value")
+                    )
+                }
             }
             if (bonusAmount > 0) {
                 Row(

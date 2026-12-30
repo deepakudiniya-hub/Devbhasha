@@ -232,8 +232,13 @@ val SageAccentGreen = StatusOnlineDot
 // ============================================================================
 val OfferCharcoalStart = Color(0xFF1C1917)
 val OfferTerracottaEnd = Color(0xFF3D1F14)
+val OfferEspressoStart = Color(0xFF351D13)
+val OfferTerracottaWarmMid = Color(0xFF5C2816)
+val OfferTerracottaWarmEnd = Color(0xFF452014)
 val OfferAntiqueGold = Color(0xFFC9A25B)
+val OfferAntiqueGoldBright = Color(0xFFE8CA8A)
 val OfferWarmGoldMuted = Color(0xFFD9C398)
+val OfferWarmSubtitle = Color(0xFFEAD9BA)
 val OfferWarmIvory = Color(0xFFFAF7F2)
 val OfferSaffronStart = Color(0xFFC2410C)
 val OfferAmberGoldEnd = Color(0xFFD97706)

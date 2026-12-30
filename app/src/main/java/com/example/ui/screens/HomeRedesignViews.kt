@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +69,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,7 +133,7 @@ internal fun rememberPressScaleModifier(
 
 /**
  * 1. Compact Editorial Header: sacred emblem + greeting / user first name,
- * right-aligned Wallet chip, Notification bell icon, and Profile avatar (48.dp touch targets).
+ * right-aligned Wallet chip and Profile avatar (48.dp touch targets, flat 1dp borders).
  */
 @Composable
 fun EditorialHomeHeader(
@@ -171,6 +175,9 @@ fun EditorialHomeHeader(
     val borderColor = colorScheme.outline
     val inkPrimary = colorScheme.onBackground
     val inkMuted = colorScheme.onSurfaceVariant
+    val balanceText = balanceAmount?.let { "₹${it.toInt()}" } ?: if (!isAuthenticated) "₹0" else "—"
+    val walletCd = "${context.localizedString(R.string.home_redesign_wallet_cd, isHindi)} $balanceText"
+    val profileCd = context.localizedString(R.string.home_redesign_profile_cd, isHindi)
 
     Column(
         modifier = modifier
@@ -181,26 +188,25 @@ fun EditorialHomeHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.testTag("home_brand_logo")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(primaryColor.copy(alpha = if (isDark) 0.16f else 0.09f))
-                )
                 Surface(
                     shape = CircleShape,
                     color = cardBg,
-                    border = BorderStroke(1.25.dp, primaryColor.copy(alpha = 0.25f)),
-                    shadowElevation = if (isDark) 0.dp else 2.dp,
-                    modifier = Modifier.size(40.dp)
+                    border = BorderStroke(1.dp, borderColor),
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .testTag("home_brand_logo")
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_devbhasha_new_logo),
@@ -211,46 +217,68 @@ fun EditorialHomeHeader(
                             .clip(CircleShape)
                     )
                 }
+
+                Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Text(
+                        text = context.localizedString(R.string.home_redesign_greeting, isHindi),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = inkMuted,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = displayUserLabel,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = inkPrimary,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(CircleShape)
+                        .semantics { contentDescription = walletCd }
                         .then(rememberPressScaleModifier(onClick = onWalletClick))
                         .testTag("home_wallet_chip"),
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = if (isDark) colorScheme.surfaceContainer else colorScheme.surfaceContainerLowest,
+                        color = cardBg,
                         border = BorderStroke(
-                            width = 1.25.dp,
-                            color = primaryColor.copy(alpha = if (isDark) 0.45f else 0.30f)
+                            width = 1.dp,
+                            color = if (isDark) colorScheme.outline else borderColor
                         ),
-                        shadowElevation = if (isDark) 0.dp else 2.dp,
-                        modifier = Modifier.height(38.dp)
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.height(36.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.AccountBalanceWallet,
-                                contentDescription = context.localizedString(R.string.home_redesign_wallet_cd, isHindi),
+                                contentDescription = null,
                                 tint = primaryColor,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = balanceAmount?.let { "₹${it.toInt()}" } ?: if (!isAuthenticated) "₹0" else "—",
+                                text = balanceText,
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = inkPrimary
+                                    color = colorScheme.onSurface
                                 ),
                                 maxLines = 1
                             )
@@ -262,6 +290,7 @@ fun EditorialHomeHeader(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
+                        .semantics { contentDescription = profileCd }
                         .then(rememberPressScaleModifier(onClick = onProfileClick))
                         .testTag("home_profile_button"),
                     contentAlignment = Alignment.Center
@@ -269,14 +298,15 @@ fun EditorialHomeHeader(
                     Surface(
                         shape = CircleShape,
                         color = colorScheme.primaryContainer,
-                        border = BorderStroke(1.5.dp, primaryColor),
+                        border = BorderStroke(1.25.dp, primaryColor),
+                        shadowElevation = 0.dp,
                         modifier = Modifier.size(36.dp)
                     ) {
                         if (hasSelectedAvatar) {
                             val avatarRes = remember(currentAvatarId) { getAvatarDrawableRes(currentAvatarId) }
                             Image(
                                 painter = painterResource(id = avatarRes),
-                                contentDescription = context.localizedString(R.string.home_redesign_profile_cd, isHindi),
+                                contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -288,7 +318,7 @@ fun EditorialHomeHeader(
                                     text = displayUserLabel.take(1).uppercase(Locale.ENGLISH),
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.Bold,
-                                        color = primaryColor
+                                        color = colorScheme.onPrimaryContainer
                                     )
                                 )
                             }
@@ -297,11 +327,15 @@ fun EditorialHomeHeader(
                 }
             }
         }
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = borderColor.copy(alpha = if (isDark) 0.55f else 0.72f)
+        )
     }
 }
 
 /**
- * 2. Search Pill filtering topics & live Sadhaks with Clear control.
+ * 2. Search Pill filtering topics & live Sadhaks with Clear control (flat 1dp border).
  */
 @Composable
 fun EditorialSearchPill(
@@ -318,14 +352,15 @@ fun EditorialSearchPill(
     val inkMuted = colorScheme.onSurfaceVariant
     val primaryColor = colorScheme.primary
     val borderColor = colorScheme.outline
+    val hasQuery = query.isNotBlank()
 
     Surface(
-        shape = MaterialTheme.shapes.small,
+        shape = RoundedCornerShape(14.dp),
         color = containerColor,
-        shadowElevation = if (isDark) 0.dp else 2.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(
-            1.dp,
-            if (query.isNotBlank()) primaryColor.copy(alpha = 0.55f) else borderColor
+            width = if (hasQuery) 1.25.dp else 1.dp,
+            color = if (hasQuery) primaryColor else borderColor
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -336,14 +371,14 @@ fun EditorialSearchPill(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 6.dp),
+                .padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Outlined.Search,
                 contentDescription = context.localizedString(R.string.home_redesign_search_cd, isHindi),
-                tint = if (query.isNotBlank()) primaryColor else inkMuted,
-                modifier = Modifier.size(20.dp)
+                tint = if (hasQuery) primaryColor else inkMuted,
+                modifier = Modifier.size(19.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Box(

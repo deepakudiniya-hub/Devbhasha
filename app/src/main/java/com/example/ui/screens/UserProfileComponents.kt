@@ -73,6 +73,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -82,6 +84,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.ui.theme.LocalDarkTheme
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -171,6 +174,8 @@ internal fun EditProfileScaffold(
     val submitInteractionSource = remember { MutableInteractionSource() }
     val isSubmitPressed by submitInteractionSource.collectIsPressedAsState()
     val colors = MaterialTheme.colorScheme
+    val isDark = LocalDarkTheme.current
+    val cardBg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     val submitContainerColor by animateColorAsState(
         targetValue = when {
             !isSubmitEnabled -> colors.surfaceContainerHigh
@@ -219,7 +224,7 @@ internal fun EditProfileScaffold(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
-                    .padding(horizontal = 20.dp, vertical = 24.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 EditProfileAvatarHeader(
                     avatarUrl = avatarUrl,
@@ -231,188 +236,239 @@ internal fun EditProfileScaffold(
                     onAvatarUploadClick = onAvatarUploadClick
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-                // 1. Name* (required, inline error if blank)
-                UnderlineTextField(
-                    label = label(R.string.profile_label_name),
-                    required = true,
-                    value = form.name,
-                    placeholder = label(R.string.profile_placeholder_name),
-                    errorText = if (showNameError) label(R.string.profile_error_name_required) else null,
-                    enabled = !isSaving,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Words,
-                        imeAction = ImeAction.Next
-                    ),
-                    onValueChange = { onFormChange(form.copy(name = it), true) },
-                    fieldTestTag = "profile_name_input"
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // 2. Gender (horizontal radio row: Male, Female, Other with #D9631A ring/fill)
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = label(R.string.profile_label_gender),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Medium
+                // Section 1: Personal Details
+                ProfileFormSectionCard(
+                    title = label(R.string.profile_section_personal),
+                    cardBg = cardBg
+                ) {
+                    // 1. Name* (required, inline error if blank)
+                    UnderlineTextField(
+                        label = label(R.string.profile_label_name),
+                        required = true,
+                        value = form.name,
+                        placeholder = label(R.string.profile_placeholder_name),
+                        errorText = if (showNameError) label(R.string.profile_error_name_required) else null,
+                        enabled = !isSaving,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next
                         ),
-                        color = colors.onSurfaceVariant
+                        onValueChange = { onFormChange(form.copy(name = it), true) },
+                        fieldTestTag = "profile_name_input"
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        GenderOption.entries.forEach { option ->
-                            val selected = form.gender.equals(option.canonicalValue, ignoreCase = true)
-                            Row(
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .selectable(
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 2. Gender (horizontal radio row)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = label(R.string.profile_label_gender),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = colors.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            GenderOption.entries.forEach { option ->
+                                val selected = form.gender.equals(option.canonicalValue, ignoreCase = true)
+                                Row(
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .selectable(
+                                            selected = selected,
+                                            enabled = !isSaving,
+                                            role = Role.RadioButton,
+                                            onClick = {
+                                                onFormChange(
+                                                    form.copy(gender = option.canonicalValue),
+                                                    false
+                                                )
+                                            }
+                                        )
+                                        .padding(end = 8.dp)
+                                        .testTag(option.tag),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
                                         selected = selected,
+                                        onClick = null,
                                         enabled = !isSaving,
-                                        role = Role.RadioButton,
-                                        onClick = {
-                                            onFormChange(
-                                                form.copy(gender = option.canonicalValue),
-                                                false
-                                            )
-                                        }
+                                        colors = RadioButtonDefaults.colors(
+                                            selectedColor = colors.primary,
+                                            unselectedColor = colors.onSurfaceVariant
+                                        )
                                     )
-                                    .padding(end = 8.dp)
-                                    .testTag(option.tag),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = selected,
-                                    onClick = null,
-                                    enabled = !isSaving,
-                                    colors = RadioButtonDefaults.colors(
-                                        selectedColor = colors.primary,
-                                        unselectedColor = colors.onSurfaceVariant.copy(alpha = 0.65f)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = label(option.labelRes),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.onSurface
                                     )
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = label(option.labelRes),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.onSurface
-                                )
+                                }
                             }
                         }
                     }
-                    HorizontalDivider(color = colors.outlineVariant, thickness = 1.dp)
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Section 2: Birth Details
+                ProfileFormSectionCard(
+                    title = label(R.string.profile_section_birth),
+                    cardBg = cardBg
+                ) {
+                    // 3. Date of Birth (read-only clickable row opening DatePickerDialog)
+                    UnderlineClickableField(
+                        label = label(R.string.profile_label_dob),
+                        value = form.dateOfBirth,
+                        placeholder = label(R.string.profile_placeholder_dob),
+                        trailingIcon = Icons.Outlined.CalendarToday,
+                        trailingIconCd = label(R.string.profile_calendar_cd),
+                        enabled = !isSaving,
+                        onClick = onDobClick,
+                        fieldTestTag = "profile_dob_field"
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 4. Time of Birth (read-only clickable row opening TimePickerDialog)
+                    UnderlineClickableField(
+                        label = label(R.string.profile_label_tob),
+                        value = form.timeOfBirth,
+                        placeholder = label(R.string.profile_placeholder_tob),
+                        trailingIcon = Icons.Outlined.Schedule,
+                        trailingIconCd = label(R.string.profile_clock_cd),
+                        enabled = !isSaving,
+                        onClick = onTobClick,
+                        fieldTestTag = "profile_tob_field"
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 5. Place of Birth
+                    UnderlineTextField(
+                        label = label(R.string.profile_label_pob),
+                        value = form.placeOfBirth,
+                        placeholder = label(R.string.profile_placeholder_pob),
+                        enabled = !isSaving,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next
+                        ),
+                        onValueChange = { onFormChange(form.copy(placeOfBirth = it), false) },
+                        fieldTestTag = "profile_pob_input"
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Section 3: Location Details
+                ProfileFormSectionCard(
+                    title = label(R.string.profile_section_location),
+                    cardBg = cardBg
+                ) {
+                    // 6. Current Address
+                    UnderlineTextField(
+                        label = label(R.string.profile_label_current_address),
+                        value = form.currentAddress,
+                        placeholder = label(R.string.profile_placeholder_current_address),
+                        enabled = !isSaving,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next
+                        ),
+                        onValueChange = { onFormChange(form.copy(currentAddress = it), false) },
+                        fieldTestTag = "profile_address_input"
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 7. City, State, Country
+                    UnderlineTextField(
+                        label = label(R.string.profile_label_city_state_country),
+                        value = form.cityStateCountry,
+                        placeholder = label(R.string.profile_placeholder_city_state_country),
+                        enabled = !isSaving,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next
+                        ),
+                        onValueChange = { onFormChange(form.copy(cityStateCountry = it), false) },
+                        fieldTestTag = "profile_city_state_country_input"
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 8. Pincode (6-digit numeric validation)
+                    UnderlineTextField(
+                        label = label(R.string.profile_label_pincode),
+                        value = form.pincode,
+                        placeholder = label(R.string.profile_placeholder_pincode),
+                        errorText = if (isPincodeInvalid) label(R.string.profile_error_pincode_invalid) else null,
+                        enabled = !isSaving,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (isSubmitEnabled) onSubmitClick()
+                            }
+                        ),
+                        onValueChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }.take(6)
+                            onFormChange(form.copy(pincode = digits), false)
+                        },
+                        fieldTestTag = "profile_pincode_input"
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
-
-                // 3. Date of Birth (read-only clickable row opening DatePickerDialog, dd-MMMM-yyyy)
-                UnderlineClickableField(
-                    label = label(R.string.profile_label_dob),
-                    value = form.dateOfBirth,
-                    placeholder = label(R.string.profile_placeholder_dob),
-                    trailingIcon = Icons.Outlined.CalendarToday,
-                    trailingIconCd = label(R.string.profile_calendar_cd),
-                    enabled = !isSaving,
-                    onClick = onDobClick,
-                    fieldTestTag = "profile_dob_field"
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // 4. Time of Birth (read-only clickable row opening TimePickerDialog, hh:mm a)
-                UnderlineClickableField(
-                    label = label(R.string.profile_label_tob),
-                    value = form.timeOfBirth,
-                    placeholder = label(R.string.profile_placeholder_tob),
-                    trailingIcon = Icons.Outlined.Schedule,
-                    trailingIconCd = label(R.string.profile_clock_cd),
-                    enabled = !isSaving,
-                    onClick = onTobClick,
-                    fieldTestTag = "profile_tob_field"
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // 5. Place of Birth
-                UnderlineTextField(
-                    label = label(R.string.profile_label_pob),
-                    value = form.placeOfBirth,
-                    placeholder = label(R.string.profile_placeholder_pob),
-                    enabled = !isSaving,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Words,
-                        imeAction = ImeAction.Next
-                    ),
-                    onValueChange = { onFormChange(form.copy(placeOfBirth = it), false) },
-                    fieldTestTag = "profile_pob_input"
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // 6. Current Address
-                UnderlineTextField(
-                    label = label(R.string.profile_label_current_address),
-                    value = form.currentAddress,
-                    placeholder = label(R.string.profile_placeholder_current_address),
-                    enabled = !isSaving,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Words,
-                        imeAction = ImeAction.Next
-                    ),
-                    onValueChange = { onFormChange(form.copy(currentAddress = it), false) },
-                    fieldTestTag = "profile_address_input"
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // 7. City, State, Country
-                UnderlineTextField(
-                    label = label(R.string.profile_label_city_state_country),
-                    value = form.cityStateCountry,
-                    placeholder = label(R.string.profile_placeholder_city_state_country),
-                    enabled = !isSaving,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Words,
-                        imeAction = ImeAction.Next
-                    ),
-                    onValueChange = { onFormChange(form.copy(cityStateCountry = it), false) },
-                    fieldTestTag = "profile_city_state_country_input"
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // 8. Pincode (6-digit numeric validation)
-                UnderlineTextField(
-                    label = label(R.string.profile_label_pincode),
-                    value = form.pincode,
-                    placeholder = label(R.string.profile_placeholder_pincode),
-                    errorText = if (isPincodeInvalid) label(R.string.profile_error_pincode_invalid) else null,
-                    enabled = !isSaving,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (isSubmitEnabled) onSubmitClick()
-                        }
-                    ),
-                    onValueChange = { raw ->
-                        val digits = raw.filter { it.isDigit() }.take(6)
-                        onFormChange(form.copy(pincode = digits), false)
-                    },
-                    fieldTestTag = "profile_pincode_input"
-                )
-
-                Spacer(modifier = Modifier.height(28.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun ProfileFormSectionCard(
+    title: String,
+    cardBg: androidx.compose.ui.graphics.Color,
+    content: @Composable () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, colors.outline),
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = colors.primary,
+                modifier = Modifier
+                    .padding(bottom = 12.dp)
+                    .semantics { heading() }
+            )
+            content()
         }
     }
 }

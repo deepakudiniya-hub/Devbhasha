@@ -30,6 +30,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.ui.components.PostConsultationReviewDialog
+import com.example.ui.components.ThankYouModalCard
 import com.example.ui.components.rememberSessionController
 import com.example.ui.components.sessionErrorText
 import com.example.ui.models.SadhakItem
@@ -81,6 +82,7 @@ fun LiveAudioCallScreen(
     var callDurationSeconds by rememberSaveable(sadhak.id) { mutableIntStateOf(0) }
     var isMuted by rememberSaveable(sadhak.id) { mutableStateOf(false) }
     var isSpeakerOn by rememberSaveable(sadhak.id) { mutableStateOf(true) }
+    var showPostSessionThankYou by rememberSaveable(sadhak.id) { mutableStateOf(false) }
     var showReviewDialog by rememberSaveable(sadhak.id) { mutableStateOf(false) }
     var isLocalEndInitiated by rememberSaveable(sadhak.id) { mutableStateOf(false) }
     var callError by remember { mutableStateOf<String?>(null) }
@@ -176,7 +178,7 @@ fun LiveAudioCallScreen(
                     db.collection("active_calls").document(cid).update("status", "ENDED")
                         .addOnFailureListener {}
                 }
-                showReviewDialog = true
+                showPostSessionThankYou = true
             }
         }
     )
@@ -194,7 +196,7 @@ fun LiveAudioCallScreen(
             db.collection("active_calls").document(activeId).update("status", "ENDED")
                 .addOnFailureListener {}
         }
-        showReviewDialog = true
+        showPostSessionThankYou = true
     }
 
     fun abortCallWithoutReview() {
@@ -242,7 +244,7 @@ fun LiveAudioCallScreen(
                         }
                     }
                     "ENDED" -> {
-                        if (!isLocalEndInitiated && !showReviewDialog) {
+                        if (!isLocalEndInitiated && !showReviewDialog && !showPostSessionThankYou) {
                             sessionController.end()
                             AgoraVoiceManager.leave()
                             CallForegroundService.stop(context)
@@ -484,6 +486,31 @@ fun LiveAudioCallScreen(
         val minutes = callDurationSeconds / 60
         val seconds = callDurationSeconds % 60
         String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+    }
+
+    if (showPostSessionThankYou) {
+        val finishToHome = {
+            showPostSessionThankYou = false
+            sessionController.end()
+            currentCallDocId?.let { cid ->
+                db.collection("active_calls").document(cid).update("status", "ENDED")
+            }
+            onEndCall()
+        }
+        ThankYouModalCard(
+            title = context.localizedString(R.string.thank_you_session_title, isHindi),
+            body = context.localizedString(R.string.thank_you_session_body, isHindi),
+            primaryLabel = context.localizedString(R.string.thank_you_session_primary, isHindi),
+            onPrimaryClick = finishToHome,
+            onDismiss = finishToHome,
+            secondaryLabel = context.localizedString(R.string.thank_you_session_secondary, isHindi),
+            onSecondaryClick = {
+                showPostSessionThankYou = false
+                showReviewDialog = true
+            },
+            isHindi = isHindi,
+            cardTestTag = "post_session_thank_you_card"
+        )
     }
 
     if (showReviewDialog) {

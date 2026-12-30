@@ -141,6 +141,7 @@ internal fun LoginHeroSection(
     val colorScheme = MaterialTheme.colorScheme
     val currentLanguageLabel = loginText(selectedLanguage.labelRes, selectedLanguage)
     val languageToggleCd = loginText(R.string.login_language_toggle_cd, selectedLanguage, currentLanguageLabel)
+    val pillBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
 
     Column(
         modifier = Modifier
@@ -152,10 +153,10 @@ internal fun LoginHeroSection(
                 )
             )
             .padding(
-                start = 24.dp,
-                end = 20.dp,
-                top = 10.dp,
-                bottom = if (isKeyboardVisible) 10.dp else 18.dp
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = if (isKeyboardVisible) 8.dp else 16.dp
             ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -169,9 +170,9 @@ internal fun LoginHeroSection(
                     onClick = { languageMenuExpanded = true },
                     enabled = !isSubmitting,
                     shape = CircleShape,
-                    color = colorScheme.surfaceContainerLowest,
+                    color = pillBg,
                     border = BorderStroke(1.dp, colorScheme.outline),
-                    shadowElevation = if (isDark) 0.dp else 1.dp,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .semantics { contentDescription = languageToggleCd }
@@ -237,10 +238,10 @@ internal fun LoginHeroSection(
             painter = painterResource(id = R.drawable.login_logo),
             contentDescription = loginText(R.string.login_logo_cd, selectedLanguage),
             contentScale = ContentScale.Fit,
-            modifier = Modifier.height(if (isKeyboardVisible) 76.dp else 96.dp)
+            modifier = Modifier.height(if (isKeyboardVisible) 64.dp else 88.dp)
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(if (isKeyboardVisible) 8.dp else 12.dp))
 
         Text(
             text = loginText(R.string.login_brand_name, selectedLanguage),
@@ -448,15 +449,22 @@ internal fun LoginLegalNotice(
         }
     }
 
-    Text(
-        text = legalAnnotatedText,
-        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
-        color = mutedInk,
-        textAlign = TextAlign.Center,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxWidth()
-            .testTag("login_legal_notice")
-    )
+            .heightIn(min = 48.dp)
+    ) {
+        Text(
+            text = legalAnnotatedText,
+            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+            color = mutedInk,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("login_legal_notice")
+        )
+    }
 }
 
 @Composable

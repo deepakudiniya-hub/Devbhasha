@@ -130,7 +130,8 @@ const QUESTION_PRICE_PAISE = 5100;
 
 const SESSION_TYPES = ["DREAM_CHAT", "DREAM_CALL", "CHAT_PER_MIN", "CALL_PER_MIN", "SESSION_30"];
 const CALL_TYPES = ["DREAM_CALL", "CALL_PER_MIN", "SESSION_30"]; // types that may get an Agora token
-const GST_RATE_PERCENT = 18; // Exclusive 18% GST charged on wallet recharges
+const GST_ENABLED = false; // Disabled until GSTIN is registered
+const GST_RATE_PERCENT = 18; // Exclusive 18% GST charged on wallet recharges when GST_ENABLED is true
 const MIN_RECHARGE_PAISE = 10000; // ₹100 minimum recharge
 const MAX_RECHARGE_PAISE = 500000; // ₹5,000 cap per recharge
 const FIRST_RECHARGE_MIN_PAISE = 10000; // ₹100 minimum recharge for first-recharge cashback
@@ -281,7 +282,8 @@ function channelFor(sessionId) {
 exports.createRazorpayOrder = onCall({ secrets: RAZORPAY_SECRETS }, async (request) => {
   const uid = requireUid(request);
   const amountPaise = requireRechargePaise(request.data && request.data.amountPaise);
-  const gstPaise = Math.round(amountPaise * GST_RATE_PERCENT / 100);
+  const effectiveGstRatePercent = GST_ENABLED ? GST_RATE_PERCENT : 0;
+  const gstPaise = GST_ENABLED ? Math.round(amountPaise * GST_RATE_PERCENT / 100) : 0;
   const payablePaise = amountPaise + gstPaise;
 
   const userSnap = await db.collection("users").doc(uid).get();
@@ -297,7 +299,7 @@ exports.createRazorpayOrder = onCall({ secrets: RAZORPAY_SECRETS }, async (reque
       uid,
       baseAmountPaise: String(amountPaise),
       gstPaise: String(gstPaise),
-      gstRatePercent: String(GST_RATE_PERCENT),
+      gstRatePercent: String(effectiveGstRatePercent),
     },
   });
 
@@ -305,7 +307,7 @@ exports.createRazorpayOrder = onCall({ secrets: RAZORPAY_SECRETS }, async (reque
     uid,
     amountPaise,
     gstPaise,
-    gstRatePercent: GST_RATE_PERCENT,
+    gstRatePercent: effectiveGstRatePercent,
     payablePaise,
     status: "created",
     createdAt: FieldValue.serverTimestamp(),

@@ -84,7 +84,8 @@ internal fun rememberIsNetworkOffline(context: Context): Boolean {
 internal fun HomeRazorpayEffects(
     userDisplayName: String,
     isHindi: Boolean,
-    showToast: (String) -> Unit
+    showToast: (String) -> Unit,
+    onWalletRechargeSuccess: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -133,7 +134,7 @@ internal fun HomeRazorpayEffects(
                             }
                         }
                     } else {
-                        showToast(context.localizedString(R.string.home_payment_success_wallet, isHindi))
+                        onWalletRechargeSuccess()
                     }
                 }
                 is PaymentResultEvent.PendingSync -> {

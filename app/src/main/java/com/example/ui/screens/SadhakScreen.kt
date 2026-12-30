@@ -1,14 +1,19 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -29,11 +34,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.models.SadhakItem
 import com.example.utils.AnalyticsHelper
 import com.example.utils.FavoriteSadhaksStore
+import com.example.utils.Pricing
 import com.example.utils.localizedString
 import com.google.firebase.auth.FirebaseAuth
 
@@ -72,6 +79,7 @@ fun SadhakScreen(
     }
     val favoriteIds by FavoriteSadhaksStore.favoriteIds.collectAsStateWithLifecycle()
 
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedFilter by rememberSaveable { mutableStateOf(SadhakDirectoryFilter.ALL) }
     var selectedSort by rememberSaveable { mutableStateOf(SadhakSortOrder.ONLINE) }
     var selectedLanguage by rememberSaveable { mutableStateOf(SadhakLanguageFilter.ALL) }
@@ -103,6 +111,36 @@ fun SadhakScreen(
             onCallClick(target)
         } else if (!granted) {
             permissionNotice = context.localizedString(R.string.sadhak_mic_permission_required, isHindi)
+            if (selectedSadhak == null) {
+                Toast.makeText(
+                    context,
+                    context.localizedString(R.string.sadhak_mic_permission_required, isHindi),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    val handleDirectCall: (SadhakItem) -> Unit = { sadhak ->
+        val minCall = Pricing.displayCallRate(sadhak).toDouble()
+        val currentBalance = walletBalance
+        when {
+            currentBalance == null -> {
+                Toast.makeText(
+                    context,
+                    context.localizedString(R.string.sadhak_wallet_loading_toast, isHindi),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            currentBalance < minCall -> onAddBalance()
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED -> onCallClick(sadhak)
+            else -> {
+                pendingCallSadhak = sadhak
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
         }
     }
 
@@ -111,12 +149,12 @@ fun SadhakScreen(
     }
 
     val filteredList = remember(
-        sortedList, selectedFilter, favoriteIds,
+        sortedList, searchQuery, selectedFilter, favoriteIds,
         selectedLanguage, selectedPrice, selectedRating
     ) {
         filterSadhaksDirectory(
             sadhaks = sortedList,
-            searchQuery = "",
+            searchQuery = searchQuery,
             selectedFilter = selectedFilter,
             favoriteIds = favoriteIds,
             selectedLanguage = selectedLanguage,
@@ -131,10 +169,12 @@ fun SadhakScreen(
         selectedRating != SadhakRatingFilter.ALL
     ).count { it }
 
-    val hasAnyActiveFilter = selectedFilter != SadhakDirectoryFilter.ALL ||
+    val hasAnyActiveFilter = searchQuery.isNotBlank() ||
+        selectedFilter != SadhakDirectoryFilter.ALL ||
         sheetFilterCount > 0
 
     val clearAllFilters: () -> Unit = {
+        searchQuery = ""
         selectedFilter = SadhakDirectoryFilter.ALL
         selectedLanguage = SadhakLanguageFilter.ALL
         selectedPrice = SadhakPriceFilter.ALL
@@ -180,17 +220,18 @@ fun SadhakScreen(
                 .weight(1f)
                 .testTag("sadhaks_pull_to_refresh")
         ) {
+            val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("sadhaks_lazy_column"),
                 contentPadding = PaddingValues(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 4.dp,
-                    bottom = 140.dp
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 6.dp,
+                    bottom = 140.dp + navBarBottomPadding
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
 
             if (isOffline) {
@@ -206,6 +247,14 @@ fun SadhakScreen(
                         onClaimClick = onClaimFirstRecharge
                     )
                 }
+            }
+
+            item(key = "sadhaks_search_bar") {
+                SadhakSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    isHindi = isHindi
+                )
             }
 
             item(key = "sadhaks_filter_chips") {
@@ -307,7 +356,9 @@ fun SadhakScreen(
                             isFavorite = sadhak.id in favoriteIds,
                             onToggleFavorite = { FavoriteSadhaksStore.toggle(context, sadhak.id) },
                             onOpenSheet = { selectedSadhak = sadhak },
-                            onReviewsClick = { openReviewsFor(sadhak) }
+                            onReviewsClick = { openReviewsFor(sadhak) },
+                            onChatClick = { onChatClick(sadhak) },
+                            onCallClick = { handleDirectCall(sadhak) }
                         )
                     }
                 }

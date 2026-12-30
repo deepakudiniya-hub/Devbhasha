@@ -406,6 +406,10 @@
     <string name="home_cat_marriage">Shaadi &amp; Rishte</string>
     <string name="home_cat_health">Sehat &amp; Shanti</string>
     <string name="sadhak_showing_count">%1$d Sadhaks</string>
+    <string name="sadhak_search_placeholder">Naam ya specialty khojein (Vastu, Tarot, Kundli)</string>
+    <string name="sadhak_search_clear_cd">Search clear karein</string>
+    <string name="sadhak_status_online_cd">Online</string>
+    <string name="sadhak_status_offline_cd">Offline</string>
     <string name="sadhak_offline_banner">Aap offline lag rahe hain. Live status dekhne ke liye reconnect karein.</string>
     <string name="sadhak_offer_badge">FIRST RECHARGE OFFER</string>
     <string name="sadhak_offer_title">₹100 Instant Bonus Paayein</string>
@@ -768,6 +772,7 @@
     <string name="poochho_step_of">Step %1$d / 2</string>
     <string name="poochho_continue_to_sadhak">Sadhak chunein</string>
     <string name="poochho_edit_question">Sawaal badlein</string>
+    <string name="poochho_no_online_note">Abhi koi Sadhak online nahi hain. Aap agle step mein available Sadhak ke saath slot book kar sakte hain.</string>
     <!-- Post Consultation Review Dialog Strings -->
     <string name="review_dialog_title">Consultation ko Rate Karein</string>
     <string name="review_dialog_subtitle">Aapka feedback community ki madad karta hai</string>
@@ -1272,4 +1277,41 @@
     <string name="swapna_cat_experience">Anubhav</string>
     <string name="swapna_cat_ancestors">Purvaj</string>
     <string name="swapna_cat_daily_life">Dainik Jeevan</string>
+    <!-- Chat & Voice Call Redesign Strings -->
+    <string name="chat_empty_privacy_note">Niji aur surakshit aadhyatmik paramarsh</string>
+    <string name="chat_empty_starter_label">Shuruat ke liye koi prashna chunein</string>
+    <string name="chat_empty_share_birth_cta">Janm vivaran saajha karein</string>
+    <string name="chat_rate_per_min">₹%1$d/min</string>
+    <string name="chat_connecting_shimmer_cd">Paramarsh sandesh load ho rahe hain</string>
+    <string name="call_connecting_shimmer_label">Surakshit voice room taiyaar ho raha hai…</string>
+    <string name="call_state_muted">Muted hai</string>
+    <string name="call_state_unmuted">Microphone chalu hai</string>
+    <string name="call_state_speaker_on">Speaker chalu hai</string>
+    <string name="call_state_speaker_off">Earpiece chalu hai</string>
+    <!-- Home Today & Life Topics Redesign Strings -->
+    <string name="home_life_topics_title">Jeevan vishay se khojein</string>
+    <string name="home_life_topics_clear_cd">Chuna gaya vishay hatayein</string>
+    <string name="home_sadhaks_loading_cd">Verified Sadhak load ho rahe hain</string>
+    <string name="home_search_empty_hint">Koi vishay ya Sadhak naam try karein, ya search clear karein.</string>
+    <string name="home_search_browse_sadhaks_cta">Sadhaks dekhein</string>
+    <!-- Profile, User Profile & Consultation History Redesign Strings -->
+    <string name="profile_section_personal">Vyaktigat vivaran</string>
+    <string name="profile_section_birth">Janm vivaran</string>
+    <string name="profile_section_location">Pata vivaran</string>
+    <string name="profile_discard_title">Bina save kiye wapas jayein?</string>
+    <string name="profile_discard_body">Aapke profile badlav abhi save nahi hue hain. Wapas jaane par ye hat jayenge.</string>
+    <string name="profile_discard_confirm">Discard karein</string>
+    <string name="profile_discard_cancel">Edit jaari rakhein</string>
+    <string name="hist_loading_cd">Consultation history load ho rahi hai</string>
+    <string name="hist_error_title">History load nahi ho saki</string>
+    <string name="hist_error_subtitle">Apna connection check karein aur phir try karein.</string>
+    <!-- Thank You Modal Cards -->
+    <string name="thank_you_check_cd">Safal</string>
+    <string name="thank_you_session_title">Connect karne ke liye dhanyavaad</string>
+    <string name="thank_you_session_body">Aasha hai aaj ke margdarshan se aapko clarity aur shanti mili hogi. Aapka vishwas hamare liye bahut khaas hai.</string>
+    <string name="thank_you_session_primary">Home par jayein</string>
+    <string name="thank_you_session_secondary">Feedback share karein</string>
+    <string name="thank_you_recharge_title">Recharge safal raha, dhanyavaad</string>
+    <string name="thank_you_recharge_body">Aapki rashi wallet mein surakshit jud gayi hai. Ab aap jab chahein shanti se margdarshan le sakte hain.</string>
+    <string name="thank_you_recharge_primary">Aage badhein</string>
 </resources>

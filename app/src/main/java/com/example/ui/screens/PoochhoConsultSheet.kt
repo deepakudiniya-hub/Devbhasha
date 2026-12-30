@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,7 +84,9 @@ import com.example.ui.components.DevSheetDragHandle
 import com.example.ui.components.SadhakAvatar
 import com.example.ui.components.formatSadhakRating
 import com.example.ui.models.SadhakItem
+import com.example.ui.theme.DeepSaffron
 import com.example.ui.theme.LocalDarkTheme
+import com.example.ui.theme.OnPrimaryLight
 import com.example.ui.theme.online
 import com.example.utils.HapticFeedbackHelper
 import com.example.utils.Pricing
@@ -132,11 +135,15 @@ fun PoochhoProblemConsultSheet(
     val colorScheme = MaterialTheme.colorScheme
     val sheetBg = colorScheme.background
     val cardBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
+    val elevatedFieldBg = if (isDark) colorScheme.surfaceContainer else Color.White
     val borderColor = colorScheme.outline
     val topEdgeBorder = if (isDark) colorScheme.outline else colorScheme.outline.copy(alpha = 0.9f)
-    val primaryColor = colorScheme.primary
+    val primaryColor = if (isDark) DeepSaffron else colorScheme.primary
+    val primaryFg = if (isDark) OnPrimaryLight else colorScheme.onPrimary
+    val primaryAccentText = colorScheme.primary
     val inkPrimary = colorScheme.onSurface
     val inkMuted = colorScheme.onSurfaceVariant
+    val hasOnlineSadhak = remember(sadhaks) { sadhaks.any { it.isOnline } }
 
     val inputBorderColor by animateColorAsState(
         targetValue = if (isInputFocused) primaryColor else borderColor,
@@ -144,13 +151,14 @@ fun PoochhoProblemConsultSheet(
         label = "poochho_input_border"
     )
 
-    val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = sheetBg,
+        scrimColor = Color.Black.copy(alpha = 0.45f),
         tonalElevation = 0.dp,
         shape = sheetShape,
         dragHandle = null
@@ -165,7 +173,7 @@ fun PoochhoProblemConsultSheet(
                     // Crisp 1dp hairline border along the top rounded corners and sides
                     val strokePx = 1.dp.toPx()
                     val half = strokePx / 2f
-                    val radius = 20.dp.toPx()
+                    val radius = 24.dp.toPx()
                     val path = Path().apply {
                         moveTo(half, size.height)
                         lineTo(half, radius + half)
@@ -220,7 +228,7 @@ fun PoochhoProblemConsultSheet(
                     Text(
                         text = context.localizedString(R.string.poochho_step_of, isHi, currentStep),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = primaryColor,
+                        color = primaryAccentText,
                         maxLines = 1,
                         modifier = Modifier.testTag("poochho_step_indicator")
                     )
@@ -293,11 +301,15 @@ fun PoochhoProblemConsultSheet(
                         selectedCategory = selectedCategory,
                         problemText = problemText,
                         isInputFocused = isInputFocused,
+                        hasOnlineSadhak = hasOnlineSadhak,
                         isHi = isHi,
-                        cardBg = cardBg,
+                        isDark = isDark,
+                        elevatedFieldBg = elevatedFieldBg,
                         borderColor = borderColor,
                         inputBorderColor = inputBorderColor,
                         primaryColor = primaryColor,
+                        primaryFg = primaryFg,
+                        primaryAccentText = primaryAccentText,
                         inkPrimary = inkPrimary,
                         inkMuted = inkMuted,
                         onSelectCategory = { cat ->
@@ -329,6 +341,8 @@ fun PoochhoProblemConsultSheet(
                         cardBg = cardBg,
                         borderColor = borderColor,
                         primaryColor = primaryColor,
+                        primaryFg = primaryFg,
+                        primaryAccentText = primaryAccentText,
                         inkPrimary = inkPrimary,
                         inkMuted = inkMuted,
                         onEditQuestion = {
@@ -362,11 +376,15 @@ private fun PoochaStepOneContent(
     selectedCategory: String,
     problemText: String,
     isInputFocused: Boolean,
+    hasOnlineSadhak: Boolean,
     isHi: Boolean,
-    cardBg: Color,
+    isDark: Boolean,
+    elevatedFieldBg: Color,
     borderColor: Color,
     inputBorderColor: Color,
     primaryColor: Color,
+    primaryFg: Color,
+    primaryAccentText: Color,
     inkPrimary: Color,
     inkMuted: Color,
     onSelectCategory: (String) -> Unit,
@@ -378,9 +396,10 @@ private fun PoochaStepOneContent(
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
     val canContinue = problemText.trim().isNotEmpty()
+    val disabledBg = if (isDark) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainer
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // Compact horizontal category chips
+        // Horizontal topic chips with crisp 1dp border on unselected state & 48dp touch targets
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(horizontal = 20.dp),
@@ -388,10 +407,8 @@ private fun PoochaStepOneContent(
         ) {
             items(quickProblems, key = { it }) { cat ->
                 val isSelected = selectedCategory == cat
-                Surface(
-                    shape = CircleShape,
-                    color = if (isSelected) primaryColor else cardBg,
-                    border = BorderStroke(1.dp, if (isSelected) primaryColor else borderColor),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(CircleShape)
@@ -402,33 +419,41 @@ private fun PoochaStepOneContent(
                         }
                         .testTag("poochho_cat_chip_${quickProblems.indexOf(cat)}")
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = cat,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) colorScheme.onPrimary else inkPrimary,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSelected) primaryColor else elevatedFieldBg,
+                        border = BorderStroke(1.dp, if (isSelected) primaryColor else borderColor),
+                        shadowElevation = if (isDark || isSelected) 0.dp else 1.dp
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = cat,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) primaryFg else inkPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Crisp 1dp-bordered white question input card (12dp radius)
+        // Crisp 1dp warm-bordered elevated white question input container
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = cardBg,
+            shape = RoundedCornerShape(14.dp),
+            color = elevatedFieldBg,
             border = BorderStroke(if (isInputFocused) 1.5.dp else 1.dp, inputBorderColor),
+            shadowElevation = if (isDark) 0.dp else 1.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
         ) {
-            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
                 OutlinedTextField(
                     value = problemText,
                     onValueChange = onProblemTextChange,
@@ -451,7 +476,7 @@ private fun PoochaStepOneContent(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 84.dp, max = 160.dp)
+                        .heightIn(min = 96.dp, max = 160.dp)
                         .onFocusChanged { onFocusChanged(it.isFocused) }
                         .testTag("poochho_problem_input")
                 )
@@ -459,30 +484,36 @@ private fun PoochaStepOneContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+                        .padding(start = 10.dp, end = 12.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (problemText.isNotBlank()) {
-                        Text(
-                            text = context.localizedString(R.string.poochho_clear, isHi),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = primaryColor,
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { onClearText() }
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .clickable(role = Role.Button) { onClearText() }
                                 .testTag("poochho_clear_button")
-                        )
+                        ) {
+                            Text(
+                                text = context.localizedString(R.string.poochho_clear, isHi),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = primaryAccentText,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
                     } else {
                         Spacer(modifier = Modifier.width(1.dp))
                     }
 
                     Text(
                         text = "${problemText.length}/500",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Medium
+                        ),
                         color = inkMuted,
                         modifier = Modifier.testTag("poochho_char_counter")
                     )
@@ -490,24 +521,56 @@ private fun PoochaStepOneContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        if (!hasOnlineSadhak) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = colorScheme.secondaryContainer.copy(alpha = if (isDark) 0.30f else 0.50f),
+                border = BorderStroke(1.dp, borderColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .testTag("poochho_offline_notice")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = primaryAccentText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = context.localizedString(R.string.poochho_no_online_note, isHi),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = inkMuted
+                    )
+                }
+            }
+        }
 
-        // Full-width primary "Continue to Sadhak" button
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Full-width primary "Continue to Sadhak" button with distinct muted disabled state
         Button(
             onClick = onContinue,
             enabled = canContinue,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
+            border = if (canContinue) null else BorderStroke(1.dp, borderColor),
             colors = ButtonDefaults.buttonColors(
                 containerColor = primaryColor,
-                contentColor = colorScheme.onPrimary,
-                disabledContainerColor = colorScheme.surfaceVariant,
+                contentColor = primaryFg,
+                disabledContainerColor = disabledBg,
                 disabledContentColor = inkMuted
             ),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .heightIn(min = 50.dp)
+                .heightIn(min = 52.dp)
                 .testTag("poochho_continue_button")
         ) {
             Text(
@@ -535,6 +598,8 @@ private fun PoochaStepTwoContent(
     cardBg: Color,
     borderColor: Color,
     primaryColor: Color,
+    primaryFg: Color,
+    primaryAccentText: Color,
     inkPrimary: Color,
     inkMuted: Color,
     onEditQuestion: () -> Unit,
@@ -564,7 +629,7 @@ private fun PoochaStepTwoContent(
                 Text(
                     text = selectedCategory,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = primaryColor,
+                    color = primaryAccentText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -581,14 +646,14 @@ private fun PoochaStepTwoContent(
                 Icon(
                     imageVector = Icons.Outlined.Edit,
                     contentDescription = null,
-                    tint = primaryColor,
+                    tint = primaryAccentText,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = context.localizedString(R.string.poochho_edit_question, isHi),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = primaryColor,
+                    color = primaryAccentText,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -692,8 +757,10 @@ private fun PoochaStepTwoContent(
                                 initialTextColor = inkPrimary,
                                 initialFontSize = MaterialTheme.typography.labelLarge.fontSize,
                                 showOnlineBadge = true,
-                                onlineBadgeSize = 9.dp,
+                                showOfflineBadge = true,
+                                onlineBadgeSize = 10.dp,
                                 onlineBadgeColor = colorScheme.online,
+                                offlineBadgeColor = borderColor,
                                 onlineBadgeBorderWidth = 1.5.dp
                             )
 
@@ -790,7 +857,7 @@ private fun PoochaStepTwoContent(
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.Chat,
                             contentDescription = null,
-                            tint = colorScheme.onPrimary,
+                            tint = primaryFg,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -801,7 +868,7 @@ private fun PoochaStepTwoContent(
                                 Pricing.displayChatRate(active)
                             ),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = colorScheme.onPrimary,
+                            color = primaryFg,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -830,7 +897,7 @@ private fun PoochaStepTwoContent(
                         Icon(
                             imageVector = Icons.Outlined.Phone,
                             contentDescription = null,
-                            tint = primaryColor,
+                            tint = primaryAccentText,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -841,7 +908,7 @@ private fun PoochaStepTwoContent(
                                 Pricing.displayCallRate(active)
                             ),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = primaryColor,
+                            color = primaryAccentText,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis

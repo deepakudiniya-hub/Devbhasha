@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.ui.components.ThankYouModalCard
 import com.example.ui.models.AppConfig
 import com.example.ui.models.SadhakItem
 import com.example.ui.models.WalletTransaction
@@ -112,6 +113,7 @@ fun HomeScreen(
     // Sheets & Dialogs
     var showProfileSheet by remember { mutableStateOf(false) }
     var showRechargeSheet by remember { mutableStateOf(false) }
+    var showPostRechargeThankYou by remember { mutableStateOf(false) }
     var showPoochhoSheet by remember { mutableStateOf(false) }
     var selectedCategoryId by consultationState.selectedCategoryId
     var selectedCardId by consultationState.selectedCardId
@@ -186,7 +188,11 @@ fun HomeScreen(
     HomeRazorpayEffects(
         userDisplayName = userDisplayName,
         isHindi = isHindi,
-        showToast = ::showToast
+        showToast = ::showToast,
+        onWalletRechargeSuccess = {
+            showRechargeSheet = false
+            showPostRechargeThankYou = true
+        }
     )
 
     // Call / Chat Session Starter. Price, balance check and debit happen on the
@@ -476,4 +482,16 @@ fun HomeScreen(
         onLogoutClick = onLogoutClick,
         showToast = { msg -> showToast(msg) }
     )
+
+    if (showPostRechargeThankYou) {
+        ThankYouModalCard(
+            title = context.localizedString(R.string.thank_you_recharge_title, isHindi),
+            body = context.localizedString(R.string.thank_you_recharge_body, isHindi),
+            primaryLabel = context.localizedString(R.string.thank_you_recharge_primary, isHindi),
+            onPrimaryClick = { showPostRechargeThankYou = false },
+            onDismiss = { showPostRechargeThankYou = false },
+            isHindi = isHindi,
+            cardTestTag = "post_recharge_thank_you_card"
+        )
+    }
 }

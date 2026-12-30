@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,8 +72,10 @@ internal fun SadhakProfileSheetContent(
     val colorScheme = MaterialTheme.colorScheme
     val onlineColor = colorScheme.online
 
-    val name = if (isHindi) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi }
-    val specialty = if (isHindi) sadhak.titleHi.ifBlank { sadhak.titleEn } else sadhak.titleEn.ifBlank { sadhak.titleHi }
+    val rawName = if (isHindi) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi }
+    val name = remember(rawName) { formatSadhakDisplayName(rawName) }
+    val rawSpecialty = if (isHindi) sadhak.titleHi.ifBlank { sadhak.titleEn } else sadhak.titleEn.ifBlank { sadhak.titleHi }
+    val specialty = remember(rawSpecialty) { resolveSadhakSpecialty(rawSpecialty) }
     val exp = if (isHindi) sadhak.experienceHi.ifBlank { sadhak.experienceEn } else sadhak.experienceEn.ifBlank { sadhak.experienceHi }
     val chatRate = Pricing.displayChatRate(sadhak)
     val callRate = Pricing.displayCallRate(sadhak)
@@ -97,14 +100,16 @@ internal fun SadhakProfileSheetContent(
                 sadhak = sadhak,
                 isHindi = isHindi,
                 size = 64.dp,
-                borderColor = if (sadhak.isOnline) onlineColor else colorScheme.outlineVariant,
+                borderColor = if (sadhak.isOnline) onlineColor else colorScheme.outline,
                 borderWidth = 2.dp,
                 backgroundColor = colorScheme.primaryContainer,
-                initialTextColor = colorScheme.primary,
+                initialTextColor = colorScheme.onPrimaryContainer,
                 initialFontSize = MaterialTheme.typography.titleLarge.fontSize,
                 showOnlineBadge = true,
+                showOfflineBadge = true,
                 onlineBadgeSize = 15.dp,
                 onlineBadgeColor = onlineColor,
+                offlineBadgeColor = colorScheme.outline,
                 onlineBadgeBorderWidth = 2.dp
             )
             Spacer(modifier = Modifier.width(14.dp))
@@ -116,14 +121,16 @@ internal fun SadhakProfileSheetContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = specialty.ifBlank { context.localizedString(R.string.sadhak_default_specialty, isHindi) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (specialty.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = specialty,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Spacer(modifier = Modifier.height(6.dp))
                 if (sadhak.isVerified) {
                     Surface(

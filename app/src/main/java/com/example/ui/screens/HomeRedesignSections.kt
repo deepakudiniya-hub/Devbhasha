@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,26 +50,28 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.DevShimmerBox
 import com.example.ui.components.SadhakAvatar
+import com.example.ui.components.devShimmerBrush
 import com.example.ui.components.formatSadhakRating
 import com.example.ui.models.SadhakItem
 import com.example.ui.theme.LocalDarkTheme
-import com.example.ui.theme.OfferGradientEnd
-import com.example.ui.theme.OfferGradientStart
-import com.example.ui.theme.OnPrimaryContainerDark
-import com.example.ui.theme.SaffronContainer
 import com.example.ui.theme.online
 import com.example.utils.HapticFeedbackHelper
 import com.example.utils.Pricing
 import com.example.utils.localizedString
 
 /**
- * 4. Verified Sadhaks Horizontal Carousel with live online status badge or compact empty state.
+ * 4. Verified Sadhaks Horizontal Carousel with Warm Ivory shimmer, error retry, or empty state.
  */
 @Composable
 fun EditorialOnlineSadhaksSection(
@@ -77,6 +80,9 @@ fun EditorialOnlineSadhaksSection(
     onChatClick: (SadhakItem) -> Unit,
     onCallClick: (SadhakItem) -> Unit = onChatClick,
     onSeeAllClick: () -> Unit,
+    isLoading: Boolean = false,
+    loadError: String? = null,
+    onRetryClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -95,7 +101,7 @@ fun EditorialOnlineSadhaksSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(start = 16.dp, end = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -107,14 +113,16 @@ fun EditorialOnlineSadhaksSection(
                 Text(
                     text = context.localizedString(R.string.home_redesign_verified_sadhaks_title, isHindi),
                     style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
                         color = inkPrimary
                     ),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() }
                 )
                 if (onlineSadhaks.isNotEmpty()) {
                     Surface(
-                        shape = MaterialTheme.shapes.small,
+                        shape = RoundedCornerShape(8.dp),
                         color = onlineColor.copy(alpha = if (isDark) 0.18f else 0.12f)
                     ) {
                         Row(
@@ -153,130 +161,283 @@ fun EditorialOnlineSadhaksSection(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
-        if (onlineSadhaks.isEmpty()) {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = cardBg,
-                border = BorderStroke(1.dp, colorScheme.outline),
-                shadowElevation = if (isDark) 0.dp else 1.5.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .testTag("home_online_sadhaks_empty_card")
-            ) {
-                Column(
+        when {
+            isLoading && sadhaks.isEmpty() -> {
+                EditorialOnlineSadhaksShimmerRow(
+                    isHindi = isHindi,
+                    cardBg = cardBg,
+                    borderColor = borderColor
+                )
+            }
+
+            !loadError.isNullOrBlank() && sadhaks.isEmpty() -> {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, borderColor),
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp)
+                        .padding(horizontal = 16.dp)
+                        .testTag("home_online_sadhaks_error_card")
                 ) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
-                                .background(colorScheme.primaryContainer),
+                                .background(colorScheme.errorContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.SelfImprovement,
+                                imageVector = Icons.Outlined.CloudOff,
                                 contentDescription = null,
-                                tint = primaryColor,
-                                modifier = Modifier.size(22.dp)
+                                tint = colorScheme.onErrorContainer,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = context.localizedString(R.string.home_redesign_no_sadhaks_online, isHindi),
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = inkPrimary
-                                ),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = context.localizedString(R.string.home_redesign_browse_sadhaks_hint, isHindi),
-                                style = MaterialTheme.typography.bodySmall.copy(color = inkMuted),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                HapticFeedbackHelper.playLightTap(haptic)
-                                onSeeAllClick()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = primaryColor,
-                                contentColor = colorScheme.onPrimary
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("home_sadhaks_browse_button")
-                        ) {
-                            Text(
-                                text = context.localizedString(R.string.home_redesign_browse_sadhaks_cta, isHindi),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
+                        Text(
+                            text = context.localizedString(R.string.home_sadhaks_load_error, isHindi),
+                            style = MaterialTheme.typography.bodySmall.copy(color = inkMuted),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                         OutlinedButton(
                             onClick = {
                                 HapticFeedbackHelper.playLightTap(haptic)
-                                onSeeAllClick()
+                                onRetryClick()
                             },
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.65f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryColor),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            border = BorderStroke(1.dp, primaryColor),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                             modifier = Modifier
-                                .weight(1f)
                                 .heightIn(min = 48.dp)
-                                .testTag("home_sadhaks_book_slot_button")
+                                .testTag("home_sadhaks_retry_button")
                         ) {
                             Text(
-                                text = context.localizedString(R.string.home_redesign_book_slot_cta, isHindi),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = context.localizedString(R.string.settings_retry, isHindi),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryColor
+                                ),
+                                maxLines = 1
                             )
                         }
                     }
                 }
             }
-        } else {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.testTag("home_online_sadhaks_row")
+
+            onlineSadhaks.isEmpty() -> {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, borderColor),
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("home_online_sadhaks_empty_card")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.SelfImprovement,
+                                    contentDescription = null,
+                                    tint = primaryColor,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = context.localizedString(R.string.home_redesign_no_sadhaks_online, isHindi),
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.onSurface
+                                    ),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = context.localizedString(R.string.home_redesign_browse_sadhaks_hint, isHindi),
+                                    style = MaterialTheme.typography.bodySmall.copy(color = inkMuted),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    HapticFeedbackHelper.playLightTap(haptic)
+                                    onSeeAllClick()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = primaryColor,
+                                    contentColor = colorScheme.onPrimary
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("home_sadhaks_browse_button")
+                            ) {
+                                Text(
+                                    text = context.localizedString(R.string.home_redesign_browse_sadhaks_cta, isHindi),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    HapticFeedbackHelper.playLightTap(haptic)
+                                    onSeeAllClick()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.72f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryColor),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("home_sadhaks_book_slot_button")
+                            ) {
+                                Text(
+                                    text = context.localizedString(R.string.home_redesign_book_slot_cta, isHindi),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.testTag("home_online_sadhaks_row")
+                ) {
+                    items(onlineSadhaks, key = { it.id }) { sadhak ->
+                        EditorialSadhakCarouselCard(
+                            sadhak = sadhak,
+                            isHindi = isHindi,
+                            onChatClick = { onChatClick(sadhak) },
+                            onCallClick = { onCallClick(sadhak) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorialOnlineSadhaksShimmerRow(
+    isHindi: Boolean,
+    cardBg: Color,
+    borderColor: Color
+) {
+    val context = LocalContext.current
+    val loadingCd = context.localizedString(R.string.home_sadhaks_loading_cd, isHindi)
+    val shimmerBrush = devShimmerBrush()
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        userScrollEnabled = false,
+        modifier = Modifier
+            .semantics { contentDescription = loadingCd }
+            .testTag("home_online_sadhaks_shimmer")
+    ) {
+        items(2) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, borderColor),
+                shadowElevation = 0.dp,
+                modifier = Modifier.width(246.dp)
             ) {
-                items(onlineSadhaks, key = { it.id }) { sadhak ->
-                    EditorialSadhakCarouselCard(
-                        sadhak = sadhak,
-                        isHindi = isHindi,
-                        onChatClick = { onChatClick(sadhak) },
-                        onCallClick = { onCallClick(sadhak) }
-                    )
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(shimmerBrush)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            DevShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.72f)
+                                    .height(14.dp),
+                                cornerRadius = 6.dp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            DevShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.48f)
+                                    .height(11.dp),
+                                cornerRadius = 5.dp
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = borderColor.copy(alpha = 0.55f))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DevShimmerBox(
+                            modifier = Modifier
+                                .width(104.dp)
+                                .height(24.dp),
+                            cornerRadius = 999.dp
+                        )
+                        DevShimmerBox(
+                            modifier = Modifier
+                                .width(78.dp)
+                                .height(36.dp),
+                            cornerRadius = 12.dp
+                        )
+                    }
                 }
             }
         }
@@ -308,9 +469,9 @@ private fun EditorialSadhakCarouselCard(
         shape = RoundedCornerShape(16.dp),
         color = cardBg,
         border = BorderStroke(1.dp, borderColor),
-        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier
-            .width(248.dp)
+            .width(246.dp)
             .clip(RoundedCornerShape(16.dp))
             .then(rememberPressScaleModifier(onClick = onChatClick))
             .testTag("home_sadhak_card_${sadhak.id}")
@@ -327,7 +488,7 @@ private fun EditorialSadhakCarouselCard(
                     borderColor = primaryColor.copy(alpha = 0.65f),
                     borderWidth = 1.5.dp,
                     backgroundColor = colorScheme.primaryContainer,
-                    initialTextColor = primaryColor,
+                    initialTextColor = colorScheme.onPrimaryContainer,
                     initialFontSize = MaterialTheme.typography.titleMedium.fontSize,
                     showOnlineBadge = true,
                     onlineBadgeSize = 12.dp,
@@ -368,7 +529,7 @@ private fun EditorialSadhakCarouselCard(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = borderColor.copy(alpha = if (isDark) 0.6f else 0.8f))
+            HorizontalDivider(color = borderColor.copy(alpha = if (isDark) 0.55f else 0.78f))
             Spacer(modifier = Modifier.height(8.dp))
 
             Row(
@@ -417,15 +578,15 @@ private fun EditorialSadhakCarouselCard(
                 }
 
                 Surface(
-                    shape = MaterialTheme.shapes.medium,
+                    shape = RoundedCornerShape(12.dp),
                     color = primaryColor,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .clip(MaterialTheme.shapes.medium)
-                        .clickable(onClick = onCallClick)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button, onClick = onCallClick)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {

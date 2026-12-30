@@ -2,14 +2,19 @@ package com.example.ui.screens
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,8 +33,6 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,9 +49,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.LocalDarkTheme
+import com.example.ui.theme.online
 import com.example.utils.localizedString
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -68,6 +75,7 @@ internal fun formatConsultationDuration(context: Context, seconds: Int, isHindi:
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ConsultationHistoryCard(
     record: ConsultationRecord,
@@ -82,110 +90,137 @@ internal fun ConsultationHistoryCard(
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
-    Card(
+    val isDark = LocalDarkTheme.current
+    val cardBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
+    val dividerColor = colorScheme.outline.copy(alpha = if (isDark) 0.55f else 0.72f)
+    val accentColor = if (record.rating > 0) colorScheme.online else colorScheme.primary
+
+    Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("history_record_${record.id}"),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, colorScheme.outline)
+        shape = RoundedCornerShape(16.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, colorScheme.outline),
+        shadowElevation = 0.dp
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .background(accentColor)
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(14.dp)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.primaryContainer,
-                    modifier = Modifier.size(42.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (record.type.lowercase() == "chat") Icons.AutoMirrored.Outlined.Chat else Icons.Outlined.Phone,
-                            contentDescription = null,
-                            tint = colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                    Surface(
+                        shape = CircleShape,
+                        color = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.85f else 0.7f),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (record.type.lowercase() == "chat") Icons.AutoMirrored.Outlined.Chat else Icons.Outlined.Phone,
+                                contentDescription = null,
+                                tint = colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = record.sadhakName.ifBlank { "Sadhak #${record.providerId.take(6)}" },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = record.sadhakTitle.ifBlank { record.type.uppercase() },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colorScheme.surfaceContainerHigh
+                    ) {
+                        Text(
+                            text = record.type.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = record.sadhakName.ifBlank { "Sadhak #${record.providerId.take(6)}" },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.onSurface
-                    )
-                    Text(
-                        text = record.sadhakTitle.ifBlank { record.type.uppercase() },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant
-                    )
+                Spacer(modifier = Modifier.height(10.dp))
+                val durationLabel = formatConsultationDuration(context, record.durationSeconds, isHindi)
+                val amountLabel = record.amountRupees?.let { amt ->
+                    if (amt % 1.0 == 0.0) "₹${amt.toInt()}" else String.format(Locale.US, "₹%.2f", amt)
                 }
-
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = colorScheme.surfaceContainerHigh
-                ) {
-                    Text(
-                        text = record.type.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            val durationLabel = formatConsultationDuration(context, record.durationSeconds, isHindi)
-            val amountLabel = record.amountRupees?.let { amt ->
-                if (amt % 1.0 == 0.0) "₹${amt.toInt()}" else String.format(Locale.US, "₹%.2f", amt)
-            }
-            if (durationLabel.isNotBlank() || !amountLabel.isNullOrBlank()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (durationLabel.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, colorScheme.outline)
-                        ) {
-                            Text(
-                                text = context.localizedString(R.string.hist_duration_chip, isHindi, durationLabel),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                if (durationLabel.isNotBlank() || !amountLabel.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (durationLabel.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isDark) colorScheme.surfaceContainer else colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, colorScheme.outline)
+                            ) {
+                                Text(
+                                    text = context.localizedString(R.string.hist_duration_chip, isHindi, durationLabel),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
-                    }
-                    if (!amountLabel.isNullOrBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = colorScheme.primaryContainer.copy(alpha = 0.5f),
-                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.25f))
-                        ) {
-                            Text(
-                                text = context.localizedString(R.string.hist_charged_chip, isHindi, amountLabel),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                        if (!amountLabel.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.45f),
+                                border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = if (isDark) 0.4f else 0.25f))
+                            ) {
+                                Text(
+                                    text = context.localizedString(R.string.hist_charged_chip, isHindi, amountLabel),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
                 }
-            }
-            HorizontalDivider(color = colorScheme.outlineVariant)
-            Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = dividerColor)
+                Spacer(modifier = Modifier.height(10.dp))
 
             if (record.rating > 0) {
                 Row(
@@ -222,8 +257,9 @@ internal fun ConsultationHistoryCard(
 
                 if (record.tags.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         record.tags.take(3).forEach { tag ->
@@ -246,7 +282,7 @@ internal fun ConsultationHistoryCard(
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = colorScheme.surfaceContainerLow,
+                        color = if (isDark) colorScheme.surfaceContainer else colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, colorScheme.outline),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -299,7 +335,7 @@ internal fun ConsultationHistoryCard(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = colorScheme.outlineVariant)
+            HorizontalDivider(color = dividerColor)
             Spacer(modifier = Modifier.height(6.dp))
 
             Row(
@@ -357,7 +393,7 @@ internal fun ConsultationHistoryCard(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onReportProblemClick)
+                        .clickable(role = Role.Button, onClick = onReportProblemClick)
                         .padding(horizontal = 6.dp)
                 ) {
                     Text(
@@ -367,6 +403,7 @@ internal fun ConsultationHistoryCard(
                         color = colorScheme.primary
                     )
                 }
+            }
             }
         }
     }
@@ -384,8 +421,12 @@ internal fun ConsultationDisputeDialog(
     onSubmit: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = LocalDarkTheme.current
+    val cardBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = cardBg,
         title = {
             Text(
                 stringResource(R.string.history_dispute_title),
@@ -398,7 +439,7 @@ internal fun ConsultationDisputeDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     stringResource(R.string.history_dispute_select_reason),
@@ -411,10 +452,11 @@ internal fun ConsultationDisputeDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .clickable { onSelectReason(reason) }
-                            .padding(vertical = 2.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.RadioButton) { onSelectReason(reason) }
+                            .padding(vertical = 2.dp, horizontal = 4.dp)
                     ) {
-                        RadioButton(selected = selectedReason == reason, onClick = { onSelectReason(reason) })
+                        RadioButton(selected = selectedReason == reason, onClick = null)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(localizeReason(reason), style = MaterialTheme.typography.bodyMedium)
                     }
@@ -445,13 +487,17 @@ internal fun ConsultationDisputeDialog(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colorScheme.primary,
                     contentColor = colorScheme.onPrimary
-                )
+                ),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text(stringResource(R.string.history_dispute_submit))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text(stringResource(R.string.history_dispute_cancel))
             }
         }

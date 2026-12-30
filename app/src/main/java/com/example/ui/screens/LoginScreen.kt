@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -69,7 +71,9 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import com.airbnb.lottie.compose.rememberLottieDynamicProperties
 import com.airbnb.lottie.compose.rememberLottieDynamicProperty
 import com.example.R
+import com.example.ui.theme.DeepSaffron
 import com.example.ui.theme.LocalDarkTheme
+import com.example.ui.theme.OnPrimaryLight
 import com.example.utils.LocalFeedbackHandler
 import kotlinx.coroutines.delay
 
@@ -116,6 +120,20 @@ fun LoginScreen(
         }
     }
 
+    val isDark = LocalDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val canvasBg = colorScheme.background
+    val cardBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
+    val inputBg = if (isDark) colorScheme.surfaceContainer else colorScheme.surfaceContainerLowest
+    val googleButtonBg = if (isDark) colorScheme.surfaceContainer else colorScheme.surfaceContainerLowest
+    val cardBorder = colorScheme.outline
+    val inputBorder = colorScheme.outline
+    val dividerColor = colorScheme.outline.copy(alpha = if (isDark) 0.55f else 0.72f)
+    val titleInk = colorScheme.onSurface
+    val mutedInk = colorScheme.onSurfaceVariant
+    val primarySaffron = if (isDark) DeepSaffron else colorScheme.primary
+    val activeOtpContent = if (isDark) OnPrimaryLight else colorScheme.onPrimary
+
     val otpSuccessComposition by rememberLottieComposition(
         LottieCompositionSpec.RawRes(R.raw.lottie_otp_success)
     )
@@ -125,11 +143,11 @@ fun LoginScreen(
         iterations = 1,
         restartOnPlay = true
     )
-    val onPrimaryArgb = MaterialTheme.colorScheme.onPrimary.toArgb()
+    val activeOtpContentArgb = activeOtpContent.toArgb()
     val otpSuccessDynamicProperties = rememberLottieDynamicProperties(
         rememberLottieDynamicProperty(
             property = LottieProperty.STROKE_COLOR,
-            value = onPrimaryArgb,
+            value = activeOtpContentArgb,
             "**"
         )
     )
@@ -192,19 +210,8 @@ fun LoginScreen(
 
     val density = LocalDensity.current
     val isKeyboardVisible = WindowInsets.ime.getBottom(density) > 0
-    val cardSectionSpacing = if (isKeyboardVisible) 14.dp else 18.dp
-    val cardPaddingVertical = if (isKeyboardVisible) 18.dp else 24.dp
-
-    val isDark = LocalDarkTheme.current
-    val colorScheme = MaterialTheme.colorScheme
-    val canvasBg = colorScheme.background
-    val cardBg = colorScheme.surfaceContainerLowest
-    val cardBorder = colorScheme.outline
-    val inputBorder = colorScheme.outline
-    val dividerColor = colorScheme.outline.copy(alpha = 0.7f)
-    val titleInk = colorScheme.onSurface
-    val mutedInk = colorScheme.onSurfaceVariant
-    val primarySaffron = colorScheme.primary
+    val cardSectionSpacing = if (isKeyboardVisible) 12.dp else 16.dp
+    val cardPaddingVertical = if (isKeyboardVisible) 16.dp else 22.dp
 
     Scaffold(
         modifier = modifier
@@ -242,14 +249,20 @@ fun LoginScreen(
                 }
             },
         containerColor = canvasBg,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime),
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.imePadding()
+            )
+        }
     ) { innerPadding ->
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
+                .imePadding()
         ) {
             val minViewportHeight = maxHeight
 
@@ -279,13 +292,13 @@ fun LoginScreen(
                     )
 
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = cardBg,
                         border = BorderStroke(1.dp, cardBorder),
-                        shadowElevation = if (isDark) 0.dp else 2.dp,
+                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
+                            .padding(horizontal = 16.dp)
                             .animateContentSize(
                                 animationSpec = spring(
                                     dampingRatio = Spring.DampingRatioNoBouncy,
@@ -297,7 +310,7 @@ fun LoginScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = 20.dp,
+                                    horizontal = 18.dp,
                                     vertical = cardPaddingVertical
                                 )
                         ) {
@@ -315,7 +328,7 @@ fun LoginScreen(
                                 phoneDigits = state.phoneDigits,
                                 isError = hasPhoneError,
                                 enabled = !isBusy,
-                                inputBg = cardBg,
+                                inputBg = inputBg,
                                 inputBorder = inputBorder,
                                 titleInk = titleInk,
                                 mutedInk = mutedInk,
@@ -354,6 +367,7 @@ fun LoginScreen(
                                 isInspectionMode = isInspectionMode,
                                 selectedLanguage = state.selectedLanguage,
                                 primarySaffron = primarySaffron,
+                                activeContentColor = activeOtpContent,
                                 otpSuccessComposition = otpSuccessComposition,
                                 otpSuccessProgress = otpSuccessProgress,
                                 otpSuccessDynamicProperties = otpSuccessDynamicProperties,
@@ -378,6 +392,7 @@ fun LoginScreen(
                                 isBusy = isBusy,
                                 selectedLanguage = state.selectedLanguage,
                                 cardBg = cardBg,
+                                googleButtonBg = googleButtonBg,
                                 outlineColor = inputBorder,
                                 titleInk = titleInk,
                                 mutedInk = mutedInk,
@@ -400,7 +415,10 @@ fun LoginScreen(
                         mutedInk = mutedInk,
                         onTermsClick = { onEvent(LoginEvent.TermsLinkClicked) },
                         onPrivacyClick = { onEvent(LoginEvent.PrivacyLinkClicked) },
-                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 18.dp)
+                        modifier = Modifier.padding(
+                            horizontal = 20.dp,
+                            vertical = if (isKeyboardVisible) 10.dp else 14.dp
+                        )
                     )
 
                     Spacer(modifier = Modifier.weight(1f))
@@ -408,7 +426,10 @@ fun LoginScreen(
                     LoginSecurityFooter(
                         selectedLanguage = state.selectedLanguage,
                         mutedInk = mutedInk,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp)
+                        modifier = Modifier.padding(
+                            horizontal = 20.dp,
+                            vertical = if (isKeyboardVisible) 12.dp else 16.dp
+                        )
                     )
                 }
             }

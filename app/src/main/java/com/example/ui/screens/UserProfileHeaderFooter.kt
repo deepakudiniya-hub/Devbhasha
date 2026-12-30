@@ -45,9 +45,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.ui.components.devShimmerBrush
+import com.example.ui.theme.LocalDarkTheme
 
 @Composable
 internal fun EditProfileTopBar(
@@ -59,7 +64,7 @@ internal fun EditProfileTopBar(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        color = colors.surface,
+        color = colors.background,
         shadowElevation = 0.dp
     ) {
         Column(
@@ -100,6 +105,7 @@ internal fun EditProfileTopBar(
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 8.dp)
+                        .semantics { heading() }
                 )
 
                 if (onOpenSettings != null) {
@@ -119,7 +125,7 @@ internal fun EditProfileTopBar(
                     Spacer(modifier = Modifier.width(12.dp))
                 }
             }
-            HorizontalDivider(color = colors.outlineVariant, thickness = 1.dp)
+            HorizontalDivider(color = colors.outline, thickness = 1.dp)
         }
     }
 }
@@ -136,8 +142,8 @@ internal fun EditProfileBottomBar(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        color = colors.surface,
-        shadowElevation = 2.dp
+        color = colors.background,
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -145,11 +151,11 @@ internal fun EditProfileBottomBar(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            HorizontalDivider(color = colors.outlineVariant, thickness = 1.dp)
+            HorizontalDivider(color = colors.outline, thickness = 1.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Button(
@@ -204,6 +210,8 @@ internal fun EditProfileAvatarHeader(
     onAvatarUploadClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val isDark = LocalDarkTheme.current
+    val cardBg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -217,12 +225,18 @@ internal fun EditProfileAvatarHeader(
                 color = colors.primaryContainer,
                 border = BorderStroke(
                     width = 1.5.dp,
-                    color = if (avatarUrl.isNotBlank() || presetAvatarRes != null) colors.primary else colors.outlineVariant
+                    color = if (avatarUrl.isNotBlank() || presetAvatarRes != null) colors.primary else colors.outline
                 ),
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .size(92.dp)
                     .clip(CircleShape)
-                    .clickable(enabled = !isUploadingAvatar, onClick = onAvatarUploadClick)
+                    .clickable(
+                        enabled = !isUploadingAvatar,
+                        role = Role.Button,
+                        onClickLabel = uploadCd,
+                        onClick = onAvatarUploadClick
+                    )
                     .testTag("profile_avatar_image")
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -253,7 +267,7 @@ internal fun EditProfileAvatarHeader(
                             Icon(
                                 imageVector = Icons.Outlined.Person,
                                 contentDescription = avatarCd,
-                                tint = colors.primary,
+                                tint = colors.onPrimaryContainer,
                                 modifier = Modifier.size(40.dp)
                             )
                         }
@@ -263,13 +277,13 @@ internal fun EditProfileAvatarHeader(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(colors.scrim.copy(alpha = 0.45f)),
+                                .background(devShimmerBrush()),
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(
-                                color = colors.onPrimary,
+                                color = colors.primary,
                                 strokeWidth = 2.dp,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -280,8 +294,11 @@ internal fun EditProfileAvatarHeader(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size(48.dp)
+                    .clip(CircleShape)
                     .clickable(
                         enabled = !isUploadingAvatar,
+                        role = Role.Button,
+                        onClickLabel = uploadCd,
                         onClick = onAvatarUploadClick
                     )
                     .testTag("profile_avatar_upload_button"),
@@ -289,9 +306,9 @@ internal fun EditProfileAvatarHeader(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.outlineVariant),
-                    shadowElevation = 2.dp,
+                    color = cardBg,
+                    border = BorderStroke(1.dp, colors.outline),
+                    shadowElevation = 0.dp,
                     modifier = Modifier.size(32.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {

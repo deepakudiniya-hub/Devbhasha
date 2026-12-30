@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,17 +20,21 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,24 +46,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.theme.DeepSaffron
 import com.example.ui.theme.LocalDarkTheme
-import com.example.ui.theme.OfferAmberGoldEnd
 import com.example.ui.theme.OfferAntiqueGold
-import com.example.ui.theme.OfferCharcoalStart
-import com.example.ui.theme.OfferSaffronStart
-import com.example.ui.theme.OfferTerracottaEnd
-import com.example.ui.theme.OfferWarmGoldMuted
+import com.example.ui.theme.OfferAntiqueGoldBright
+import com.example.ui.theme.OfferEspressoStart
+import com.example.ui.theme.OfferTerracottaWarmEnd
+import com.example.ui.theme.OfferTerracottaWarmMid
 import com.example.ui.theme.OfferWarmIvory
+import com.example.ui.theme.OfferWarmSubtitle
+import com.example.ui.theme.OnPrimaryLight
 import com.example.ui.theme.online
 import com.example.utils.HapticFeedbackHelper
 import com.example.utils.localizedString
@@ -106,7 +117,7 @@ internal fun SadhakFirstRechargeOfferBanner(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(18.dp)
 
     Surface(
         onClick = {
@@ -114,9 +125,9 @@ internal fun SadhakFirstRechargeOfferBanner(
             onClaimClick()
         },
         shape = cardShape,
-        color = OfferCharcoalStart,
-        border = BorderStroke(1.dp, OfferAntiqueGold.copy(alpha = 0.55f)),
-        shadowElevation = 3.dp,
+        color = OfferEspressoStart,
+        border = BorderStroke(1.dp, OfferAntiqueGold.copy(alpha = 0.42f)),
+        shadowElevation = 2.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("sadhaks_first_recharge_banner")
@@ -126,20 +137,26 @@ internal fun SadhakFirstRechargeOfferBanner(
                 .fillMaxWidth()
                 .background(
                     Brush.linearGradient(
-                        colors = listOf(OfferCharcoalStart, OfferTerracottaEnd)
+                        colors = listOf(
+                            OfferEspressoStart,
+                            OfferTerracottaWarmMid,
+                            OfferTerracottaWarmEnd
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
                     )
                 )
         ) {
-            // Subtle sacred lotus / mandala line-art watermark on the right side
+            // Subtle warm antique-gold mandala & sparkle watermark (8–12% opacity) behind the Claim CTA
             Canvas(modifier = Modifier.matchParentSize()) {
-                val center = Offset(x = size.width * 0.88f, y = size.height * 0.52f)
+                val center = Offset(x = size.width * 0.87f, y = size.height * 0.50f)
                 val outerRadius = size.height * 0.72f
-                val innerRadius = size.height * 0.42f
-                val stroke = Stroke(width = 1.dp.toPx())
-                val softGold = OfferAntiqueGold.copy(alpha = 0.14f)
-                val softerGold = OfferAntiqueGold.copy(alpha = 0.10f)
+                val innerRadius = size.height * 0.40f
+                val stroke = Stroke(width = 0.9.dp.toPx())
+                val motifGold = OfferAntiqueGold.copy(alpha = 0.11f)
+                val softerGold = OfferAntiqueGold.copy(alpha = 0.08f)
 
-                drawCircle(color = softGold, radius = outerRadius, center = center, style = stroke)
+                drawCircle(color = motifGold, radius = outerRadius, center = center, style = stroke)
                 drawCircle(color = softerGold, radius = innerRadius, center = center, style = stroke)
 
                 val petalCount = 12
@@ -160,21 +177,31 @@ internal fun SadhakFirstRechargeOfferBanner(
                             center.x,
                             center.y - innerRadius * 0.35f
                         )
-                        drawPath(path = petalPath, color = softGold, style = stroke)
+                        drawPath(path = petalPath, color = motifGold, style = stroke)
                     }
                 }
 
-                drawCircle(
-                    color = OfferAntiqueGold.copy(alpha = 0.2f),
-                    radius = 3.dp.toPx(),
-                    center = center
-                )
+                // Subtle 4-point sparkle accents near the mandala
+                fun drawSparkle(cx: Float, cy: Float, r: Float, alpha: Float) {
+                    val spark = Path().apply {
+                        moveTo(cx, cy - r)
+                        quadraticTo(cx, cy, cx + r, cy)
+                        quadraticTo(cx, cy, cx, cy + r)
+                        quadraticTo(cx, cy, cx - r, cy)
+                        quadraticTo(cx, cy, cx, cy - r)
+                        close()
+                    }
+                    drawPath(path = spark, color = OfferAntiqueGoldBright.copy(alpha = alpha))
+                }
+                drawSparkle(size.width * 0.72f, size.height * 0.24f, 5.dp.toPx(), 0.12f)
+                drawSparkle(size.width * 0.94f, size.height * 0.20f, 3.5.dp.toPx(), 0.10f)
+                drawSparkle(size.width * 0.76f, size.height * 0.78f, 3.dp.toPx(), 0.09f)
             }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -184,8 +211,8 @@ internal fun SadhakFirstRechargeOfferBanner(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = OfferAntiqueGold.copy(alpha = 0.14f),
-                        border = BorderStroke(0.75.dp, OfferAntiqueGold.copy(alpha = 0.5f))
+                        color = OfferAntiqueGoldBright.copy(alpha = 0.16f),
+                        border = BorderStroke(0.75.dp, OfferAntiqueGoldBright.copy(alpha = 0.62f))
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -195,7 +222,7 @@ internal fun SadhakFirstRechargeOfferBanner(
                             Icon(
                                 imageVector = Icons.Outlined.AutoAwesome,
                                 contentDescription = null,
-                                tint = OfferAntiqueGold,
+                                tint = OfferAntiqueGoldBright,
                                 modifier = Modifier.size(11.dp)
                             )
                             Text(
@@ -204,7 +231,7 @@ internal fun SadhakFirstRechargeOfferBanner(
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.6.sp
                                 ),
-                                color = OfferAntiqueGold,
+                                color = OfferAntiqueGoldBright,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -224,43 +251,137 @@ internal fun SadhakFirstRechargeOfferBanner(
                     Text(
                         text = context.localizedString(R.string.sadhak_offer_subtitle, isHindi),
                         style = MaterialTheme.typography.bodySmall,
-                        color = OfferWarmGoldMuted,
+                        color = OfferWarmSubtitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
+                // Comfortable 48dp touch target around the vibrant Deep Saffron pill CTA
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(CircleShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(OfferSaffronStart, OfferAmberGoldEnd)
-                            )
+                        .clickable(
+                            role = Role.Button,
+                            onClick = {
+                                HapticFeedbackHelper.playLightTap(haptic)
+                                onClaimClick()
+                            }
                         )
                         .testTag("sadhaks_offer_claim_button")
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                    Surface(
+                        shape = CircleShape,
+                        color = DeepSaffron,
+                        shadowElevation = 2.dp,
+                        modifier = Modifier.height(38.dp)
                     ) {
-                        Text(
-                            text = context.localizedString(R.string.sadhak_offer_claim_cta, isHindi),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = OfferWarmIvory,
-                            maxLines = 1
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            tint = OfferWarmIvory,
-                            modifier = Modifier.size(13.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        ) {
+                            Text(
+                                text = context.localizedString(R.string.sadhak_offer_claim_cta, isHindi),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = OnPrimaryLight,
+                                maxLines = 1
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = OnPrimaryLight,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SadhakSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    isHindi: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val isDark = LocalDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val isActive = query.isNotBlank()
+    val cardBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cardBg,
+        border = BorderStroke(
+            width = if (isActive) 1.25.dp else 1.dp,
+            color = if (isActive) colorScheme.primary else colorScheme.outline
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("sadhaks_search_bar")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = if (query.isNotEmpty()) 2.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = null,
+                tint = if (isActive) colorScheme.primary else colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = context.localizedString(R.string.sadhak_search_placeholder, isHindi),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sadhaks_search_input")
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier.testTag("sadhaks_search_clear_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = context.localizedString(R.string.sadhak_search_clear_cd, isHindi),
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -305,18 +426,21 @@ internal fun SadhakFilterChipsAndSortRow(
                 } else {
                     context.localizedString(filter.labelRes, isHindi)
                 }
+                val selectedBg = if (isDark) DeepSaffron else colorScheme.primary
+                val selectedFg = if (isDark) OnPrimaryLight else colorScheme.onPrimary
                 Surface(
                     shape = CircleShape,
-                    color = if (isSelected) colorScheme.primary else chipBg,
+                    color = if (isSelected) selectedBg else chipBg,
                     border = BorderStroke(
                         1.dp,
-                        if (isSelected) colorScheme.primary else colorScheme.outline
+                        if (isSelected) selectedBg else colorScheme.outline
                     ),
                     shadowElevation = if (isDark || isSelected) 0.dp else 1.dp,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(CircleShape)
-                        .clickable { onSelectFilter(filter) }
+                        .semantics { selected = isSelected }
+                        .clickable(role = Role.Button) { onSelectFilter(filter) }
                         .testTag("sadhak_filter_${filter.id}")
                 ) {
                     Row(
@@ -335,7 +459,7 @@ internal fun SadhakFilterChipsAndSortRow(
                             Icon(
                                 imageVector = if (isSelected || favoriteCount > 0) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                                 contentDescription = null,
-                                tint = if (isSelected) colorScheme.onPrimary else colorScheme.primary,
+                                tint = if (isSelected) selectedFg else colorScheme.primary,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -344,7 +468,7 @@ internal fun SadhakFilterChipsAndSortRow(
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),
-                            color = if (isSelected) colorScheme.onPrimary else colorScheme.onSurface,
+                            color = if (isSelected) selectedFg else colorScheme.onSurface,
                             maxLines = 1,
                             softWrap = false
                         )

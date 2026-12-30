@@ -406,6 +406,10 @@
     <string name="home_cat_marriage">Marriage &amp; Relationships</string>
     <string name="home_cat_health">Health &amp; Peace</string>
     <string name="sadhak_showing_count">%1$d Sadhaks</string>
+    <string name="sadhak_search_placeholder">Search name or specialty (Vastu, Tarot, Kundli)</string>
+    <string name="sadhak_search_clear_cd">Clear search</string>
+    <string name="sadhak_status_online_cd">Online</string>
+    <string name="sadhak_status_offline_cd">Offline</string>
     <string name="sadhak_offline_banner">You appear offline. Reconnect to refresh live availability.</string>
     <string name="sadhak_offer_badge">FIRST RECHARGE OFFER</string>
     <string name="sadhak_offer_title">Get ₹100 Instant Bonus</string>
@@ -768,6 +772,7 @@
     <string name="poochho_step_of">Step %1$d of 2</string>
     <string name="poochho_continue_to_sadhak">Continue to Sadhak</string>
     <string name="poochho_edit_question">Edit question</string>
+    <string name="poochho_no_online_note">No Sadhaks are online right now. You can book a slot with an available Sadhak in the next step.</string>
     <!-- Post Consultation Review Dialog Strings -->
     <string name="review_dialog_title">Rate Consultation</string>
     <string name="review_dialog_subtitle">Your feedback helps the spiritual community</string>
@@ -1272,4 +1277,41 @@
     <string name="swapna_cat_experience">Experience</string>
     <string name="swapna_cat_ancestors">Ancestors</string>
     <string name="swapna_cat_daily_life">Daily Life</string>
+    <!-- Chat & Voice Call Redesign Strings -->
+    <string name="chat_empty_privacy_note">Private &amp; encrypted spiritual consultation</string>
+    <string name="chat_empty_starter_label">Tap a starter question to begin</string>
+    <string name="chat_empty_share_birth_cta">Share Birth Details</string>
+    <string name="chat_rate_per_min">₹%1$d/min</string>
+    <string name="chat_connecting_shimmer_cd">Loading consultation messages</string>
+    <string name="call_connecting_shimmer_label">Preparing secure voice room…</string>
+    <string name="call_state_muted">Muted</string>
+    <string name="call_state_unmuted">Microphone active</string>
+    <string name="call_state_speaker_on">Speaker on</string>
+    <string name="call_state_speaker_off">Earpiece active</string>
+    <!-- Home Today & Life Topics Redesign Strings -->
+    <string name="home_life_topics_title">Explore by Life Topic</string>
+    <string name="home_life_topics_clear_cd">Clear selected topic</string>
+    <string name="home_sadhaks_loading_cd">Loading verified Sadhaks</string>
+    <string name="home_search_empty_hint">Try a topic, Sadhak name, or clear your search.</string>
+    <string name="home_search_browse_sadhaks_cta">Browse Sadhaks</string>
+    <!-- Profile, User Profile & Consultation History Redesign Strings -->
+    <string name="profile_section_personal">Personal Details</string>
+    <string name="profile_section_birth">Birth Details</string>
+    <string name="profile_section_location">Location Details</string>
+    <string name="profile_discard_title">Leave without saving?</string>
+    <string name="profile_discard_body">Your profile edits have not been saved yet and will be lost if you go back.</string>
+    <string name="profile_discard_confirm">Discard</string>
+    <string name="profile_discard_cancel">Keep editing</string>
+    <string name="hist_loading_cd">Loading consultation history</string>
+    <string name="hist_error_title">Could not load history</string>
+    <string name="hist_error_subtitle">Please check your connection and try again.</string>
+    <!-- Thank You Modal Cards -->
+    <string name="thank_you_check_cd">Success</string>
+    <string name="thank_you_session_title">Thank you for connecting</string>
+    <string name="thank_you_session_body">We hope today\'s guidance brought you clarity and calm. Your trust means a lot to us.</string>
+    <string name="thank_you_session_primary">Go to Home</string>
+    <string name="thank_you_session_secondary">Share Feedback</string>
+    <string name="thank_you_recharge_title">Recharge successful, thank you</string>
+    <string name="thank_you_recharge_body">Your balance has been added safely to your wallet. You can now seek guidance whenever you are ready.</string>
+    <string name="thank_you_recharge_primary">Continue</string>
 </resources>

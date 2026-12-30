@@ -14,8 +14,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.LocalDarkTheme
 
 private enum class LegalDialogType {
     TERMS,
@@ -142,10 +144,13 @@ fun LoginRoute(
     )
 
     activeLegalDialog?.let { dialogType ->
+        val isDark = LocalDarkTheme.current
+        val colorScheme = MaterialTheme.colorScheme
+        val dialogBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
         AlertDialog(
             onDismissRequest = { activeLegalDialog = null },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(20.dp),
+            containerColor = dialogBg,
             title = {
                 Text(
                     text = loginText(
@@ -156,7 +161,9 @@ fun LoginRoute(
                         },
                         selectedLanguage
                     ),
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onSurface
                 )
             },
             text = {
@@ -170,7 +177,7 @@ fun LoginRoute(
                         selectedLanguage
                     ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colorScheme.onSurfaceVariant
                 )
             },
             confirmButton = {
@@ -178,7 +185,11 @@ fun LoginRoute(
                     onClick = { activeLegalDialog = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text(text = loginText(R.string.login_dialog_close, selectedLanguage))
+                    Text(
+                        text = loginText(R.string.login_dialog_close, selectedLanguage),
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.primary
+                    )
                 }
             }
         )

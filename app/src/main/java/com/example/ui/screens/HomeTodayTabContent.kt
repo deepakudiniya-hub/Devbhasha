@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -12,18 +15,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.ui.models.SadhakItem
 import com.example.utils.AnalyticsHelper
 import com.example.utils.HapticFeedbackHelper
@@ -54,7 +66,10 @@ internal fun HomeTodayTabContent(
     onOpenCard: (cardId: String, targetView: String) -> Unit,
     onOpenDreamComposer: () -> Unit,
     onClaimFirstRecharge: () -> Unit = onOpenWallet,
-    onStartConsultation: (SadhakItem, String) -> Unit
+    onStartConsultation: (SadhakItem, String) -> Unit,
+    isSadhaksLoading: Boolean = false,
+    sadhaksLoadError: String? = null,
+    onRetrySadhaks: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val remoteConfig by RemoteConfigManager.configState.collectAsStateWithLifecycle()
@@ -111,7 +126,7 @@ internal fun HomeTodayTabContent(
                 .fillMaxWidth()
                 .weight(1f)
                 .testTag("home_lazy_column"),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 132.dp + navBarBottomPadding)
+            contentPadding = PaddingValues(top = 10.dp, bottom = 116.dp + navBarBottomPadding)
         ) {
             item(key = "home_search_pill") {
                 EditorialSearchPill(
@@ -167,13 +182,18 @@ internal fun HomeTodayTabContent(
                             recentSearches = userSession.getRecentSearches().reversed()
                             onSearchQueryChange("")
                             onStartConsultation(sadhak, "chat")
+                        },
+                        onBrowseSadhaks = {
+                            HapticFeedbackHelper.playLightTap(haptic)
+                            onSearchQueryChange("")
+                            onNavigateView("sadhak")
                         }
                     )
                 }
             }
 
             item(key = "home_life_topics") {
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 EditorialLifeTopicsSection(
                     topics = HomeLifeTopics,
                     selectedTopicId = homeInlineTopicId,
@@ -196,29 +216,29 @@ internal fun HomeTodayTabContent(
 
             if (isFirstRechargeEligible || !userSession.isAuthenticatedUser()) {
                 item(key = "home_featured_offer") {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    SadhakFirstRechargeOfferBanner(
-                        isHindi = isHindi,
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HomeFirstRechargeImageBanner(
                         onClaimClick = onClaimFirstRecharge,
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .testTag("home_featured_offer_banner")
+                        modifier = Modifier.testTag("home_featured_offer_banner")
                     )
                 }
             }
 
             if (!activeAnnouncement.isNullOrBlank()) {
                 item(key = "home_announcement_strip") {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     AnnouncementStrip(activeAnnouncement)
                 }
             }
 
             item(key = "home_verified_sadhaks") {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 EditorialOnlineSadhaksSection(
                     sadhaks = saadhakList,
                     isHindi = isHindi,
+                    isLoading = isSadhaksLoading,
+                    loadError = sadhaksLoadError,
+                    onRetryClick = onRetrySadhaks,
                     onChatClick = { sadhak -> onStartConsultation(sadhak, "chat") },
                     onCallClick = { sadhak -> onStartConsultation(sadhak, "call") },
                     onSeeAllClick = {
@@ -229,7 +249,7 @@ internal fun HomeTodayTabContent(
             }
 
             item(key = "home_bento_pillars") {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 EditorialBentoPillars(
                     dreamCount = dreamCount,
                     remedyActiveCount = activeRemedyCount,
@@ -251,10 +271,41 @@ internal fun HomeTodayTabContent(
             }
 
             item(key = "home_trust_privacy_strip") {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 TrustPrivacyStrip(isHindi = isHindi)
             }
 
         }
+    }
+}
+
+@Composable
+private fun HomeFirstRechargeImageBanner(
+    onClaimClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val contentDesc = "${stringResource(R.string.sadhak_offer_badge)}. " +
+        "${stringResource(R.string.sadhak_offer_title)}. " +
+        stringResource(R.string.sadhak_offer_subtitle)
+    val shape = RoundedCornerShape(18.dp)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .then(modifier)
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClaimClick),
+        shape = shape,
+        color = Color(0xFFFDF7EE),
+        border = BorderStroke(1.dp, Color(0xFFEBD6BC)),
+        shadowElevation = 2.dp
+    ) {
+        Image(
+            painter = painterResource(R.drawable.banner_first_recharge_offer),
+            contentDescription = contentDesc,
+            contentScale = ContentScale.FillWidth,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }

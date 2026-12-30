@@ -3,14 +3,18 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,23 +41,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.DevShimmerBox
 import com.example.ui.components.SadhakAvatar
 import com.example.ui.components.SessionController
 import com.example.ui.components.SessionStatusBar
 import com.example.ui.models.SadhakItem
 import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.OfferAntiqueGold
+import com.example.ui.theme.OfferCharcoalStart
+import com.example.ui.theme.OfferWarmGoldMuted
 import com.example.ui.theme.online
+import com.example.utils.HapticFeedbackHelper
 import com.example.utils.localizedString
 
 @Composable
@@ -64,34 +80,58 @@ internal fun CallPermissionRationaleDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+    val dialogShape = RoundedCornerShape(20.dp)
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = dialogShape,
+        containerColor = colorScheme.background,
+        tonalElevation = 0.dp,
+        modifier = Modifier.border(1.dp, colorScheme.outline, dialogShape),
         title = {
             Text(
                 text = context.localizedString(R.string.call_mic_rationale_title, isHindi),
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = colorScheme.onBackground
             )
         },
         text = {
             Text(
                 text = context.localizedString(R.string.call_mic_rationale_body, isHindi),
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                color = colorScheme.onSurfaceVariant
             )
         },
         confirmButton = {
             Button(
                 onClick = onAllow,
-                modifier = Modifier.testTag("mic_rationale_allow_button")
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colorScheme.primary,
+                    contentColor = colorScheme.onPrimary
+                ),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("mic_rationale_allow_button")
             ) {
-                Text(context.localizedString(R.string.call_allow_cta, isHindi))
+                Text(
+                    text = context.localizedString(R.string.call_allow_cta, isHindi),
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onCancel,
-                modifier = Modifier.testTag("mic_rationale_cancel_button")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("mic_rationale_cancel_button")
             ) {
-                Text(context.localizedString(R.string.call_end_call_cta, isHindi))
+                Text(
+                    text = context.localizedString(R.string.call_end_call_cta, isHindi),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colorScheme.onSurfaceVariant
+                )
             }
         }
     )
@@ -105,34 +145,58 @@ internal fun CallPermissionSettingsDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+    val dialogShape = RoundedCornerShape(20.dp)
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = dialogShape,
+        containerColor = colorScheme.background,
+        tonalElevation = 0.dp,
+        modifier = Modifier.border(1.dp, colorScheme.outline, dialogShape),
         title = {
             Text(
                 text = context.localizedString(R.string.call_mic_settings_title, isHindi),
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = colorScheme.onBackground
             )
         },
         text = {
             Text(
                 text = context.localizedString(R.string.call_mic_settings_body, isHindi),
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                color = colorScheme.onSurfaceVariant
             )
         },
         confirmButton = {
             Button(
                 onClick = onOpenSettings,
-                modifier = Modifier.testTag("mic_open_settings_button")
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colorScheme.primary,
+                    contentColor = colorScheme.onPrimary
+                ),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("mic_open_settings_button")
             ) {
-                Text(context.localizedString(R.string.call_open_settings_cta, isHindi))
+                Text(
+                    text = context.localizedString(R.string.call_open_settings_cta, isHindi),
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onCancel,
-                modifier = Modifier.testTag("mic_settings_cancel_button")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("mic_settings_cancel_button")
             ) {
-                Text(context.localizedString(R.string.call_end_call_cta, isHindi))
+                Text(
+                    text = context.localizedString(R.string.call_end_call_cta, isHindi),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colorScheme.onSurfaceVariant
+                )
             }
         }
     )
@@ -145,35 +209,56 @@ internal fun EndCallConfirmDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+    val dialogShape = RoundedCornerShape(20.dp)
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = dialogShape,
+        containerColor = colorScheme.background,
+        tonalElevation = 0.dp,
+        modifier = Modifier.border(1.dp, colorScheme.outline, dialogShape),
         title = {
             Text(
                 text = context.localizedString(R.string.call_end_confirm_title, isHindi),
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = colorScheme.onBackground
             )
         },
         text = {
             Text(
                 text = context.localizedString(R.string.call_end_confirm_body, isHindi),
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                color = colorScheme.onSurfaceVariant
             )
         },
         confirmButton = {
             Button(
                 onClick = onConfirmEnd,
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
+                    containerColor = ErrorRed,
+                    contentColor = Color.White
                 ),
-                modifier = Modifier.testTag("confirm_end_call_button")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_end_call_button")
             ) {
-                Text(context.localizedString(R.string.call_end_call_cta, isHindi))
+                Text(
+                    text = context.localizedString(R.string.call_end_call_cta, isHindi),
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(context.localizedString(R.string.call_continue_cta, isHindi))
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(
+                    text = context.localizedString(R.string.call_continue_cta, isHindi),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colorScheme.onSurfaceVariant
+                )
             }
         }
     )
@@ -196,21 +281,27 @@ internal fun CallStatusHeader(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.padding(top = 12.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
     ) {
         Surface(
             shape = CircleShape,
-            color = colorScheme.onBackground.copy(alpha = 0.10f),
-            border = BorderStroke(1.dp, colorScheme.onBackground.copy(alpha = 0.16f))
+            color = OfferCharcoalStart.copy(alpha = 0.85f),
+            border = BorderStroke(
+                1.dp,
+                if (isCallConnected) colorScheme.online.copy(alpha = 0.55f)
+                else OfferAntiqueGold.copy(alpha = 0.35f)
+            )
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val dotColor = if (isCallConnected) colorScheme.online else colorScheme.primary
+                val dotColor = if (isCallConnected) colorScheme.online else OfferAntiqueGold
                 Box(
                     modifier = Modifier
-                        .size(9.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
                         .background(if (!isCallConnected) dotColor.copy(alpha = pulseAlpha) else dotColor)
                 )
@@ -222,13 +313,42 @@ internal fun CallStatusHeader(
                         else -> context.localizedString(R.string.call_status_calling, isHindi)
                     },
                     style = MaterialTheme.typography.labelLarge.copy(
-                        color = colorScheme.onBackground
+                        color = colorScheme.onBackground,
+                        fontWeight = FontWeight.SemiBold
                     )
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        if (sessionController.isStarting && !isCallConnected) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = CircleShape,
+                color = OfferCharcoalStart.copy(alpha = 0.7f),
+                border = BorderStroke(1.dp, OfferAntiqueGold.copy(alpha = 0.25f)),
+                modifier = Modifier.testTag("call_connecting_shimmer")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DevShimmerBox(
+                        modifier = Modifier
+                            .width(12.dp)
+                            .height(12.dp),
+                        cornerRadius = 6.dp
+                    )
+                    Text(
+                        text = context.localizedString(R.string.call_connecting_shimmer_label, isHindi),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OfferWarmGoldMuted
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -237,48 +357,57 @@ internal fun CallStatusHeader(
             Icon(
                 imageVector = Icons.Outlined.Lock,
                 contentDescription = null,
-                tint = colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(13.dp)
+                tint = OfferWarmGoldMuted.copy(alpha = 0.85f),
+                modifier = Modifier.size(12.dp)
             )
             Text(
                 text = context.localizedString(R.string.call_private_secure_label, isHindi),
-                style = MaterialTheme.typography.bodySmall.copy(
+                style = MaterialTheme.typography.labelSmall.copy(
                     color = colorScheme.onSurfaceVariant
                 )
             )
         }
 
         if (initialQuestion.isNotBlank()) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Surface(
-                color = colorScheme.surfaceContainerLow.copy(alpha = 0.85f),
-                shape = RoundedCornerShape(16.dp),
+                color = colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, colorScheme.outline),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("call_question_note")
             ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(
-                        text = context.localizedString(R.string.call_your_question_label, isHindi),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            color = colorScheme.onSurfaceVariant
+                Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .background(colorScheme.primary)
+                    )
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                        Text(
+                            text = context.localizedString(R.string.call_your_question_label, isHindi),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                color = OfferWarmGoldMuted
+                            )
                         )
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = initialQuestion.trim(),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = colorScheme.onSurface
-                        ),
-                        maxLines = 3
-                    )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = initialQuestion.trim(),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = colorScheme.onSurface
+                            ),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         SessionStatusBar(
             controller = sessionController,
@@ -288,17 +417,17 @@ internal fun CallStatusHeader(
         )
 
         callError?.let { errorMsg ->
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Surface(
                 color = colorScheme.errorContainer,
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.4f)),
+                border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("call_error_banner")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
@@ -333,44 +462,46 @@ internal fun CallAvatarStage(
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
+    val displayName = if (isHindi) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi }
+    val displayTitle = if (isHindi) sadhak.titleHi.ifBlank { sadhak.titleEn } else sadhak.titleEn.ifBlank { sadhak.titleHi }
+    val ringColor = if (isCallConnected) colorScheme.online else OfferAntiqueGold
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(196.dp)
+            modifier = Modifier.size(176.dp)
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val c = Offset(size.width / 2f, size.height / 2f)
-                val baseR = 62.dp.toPx()
-                val ringColor = if (isCallConnected) colorScheme.online else colorScheme.primary
+                val baseR = 57.dp.toPx()
                 if (!isCallConnected) {
-                    val r1 = baseR + rippleProgress * 34.dp.toPx()
+                    val r1 = baseR + rippleProgress * 30.dp.toPx()
                     val a1 = (1f - rippleProgress) * 0.45f
                     drawCircle(
                         color = ringColor.copy(alpha = a1),
                         radius = r1,
                         center = c,
-                        style = Stroke(width = 2.dp.toPx())
+                        style = Stroke(width = 1.8.dp.toPx())
                     )
                     val p2 = (rippleProgress + 0.5f) % 1f
-                    val r2 = baseR + p2 * 34.dp.toPx()
-                    val a2 = (1f - p2) * 0.35f
+                    val r2 = baseR + p2 * 30.dp.toPx()
+                    val a2 = (1f - p2) * 0.32f
                     drawCircle(
                         color = ringColor.copy(alpha = a2),
                         radius = r2,
                         center = c,
-                        style = Stroke(width = 1.5.dp.toPx())
+                        style = Stroke(width = 1.2.dp.toPx())
                     )
                 } else {
                     drawCircle(
-                        color = ringColor.copy(alpha = 0.25f),
-                        radius = baseR + 12.dp.toPx(),
+                        color = ringColor.copy(alpha = 0.28f),
+                        radius = baseR + 10.dp.toPx(),
                         center = c,
                         style = Stroke(width = 1.5.dp.toPx())
                     )
                     drawCircle(
-                        color = ringColor.copy(alpha = 0.12f),
-                        radius = baseR + 26.dp.toPx(),
+                        color = ringColor.copy(alpha = 0.14f),
+                        radius = baseR + 22.dp.toPx(),
                         center = c,
                         style = Stroke(width = 1.dp.toPx())
                     )
@@ -380,42 +511,53 @@ internal fun CallAvatarStage(
             SadhakAvatar(
                 sadhak = sadhak,
                 isHindi = isHindi,
-                size = 122.dp,
-                borderColor = if (isCallConnected) colorScheme.online else colorScheme.primary,
-                borderWidth = 3.dp,
-                backgroundColor = colorScheme.surfaceContainerHigh,
-                initialTextColor = colorScheme.onSurface,
-                initialFontSize = 44.sp,
+                size = 110.dp,
+                borderColor = ringColor,
+                borderWidth = 2.5.dp,
+                backgroundColor = OfferCharcoalStart,
+                initialTextColor = colorScheme.onBackground,
+                initialFontSize = 40.sp,
                 showOnlineBadge = false
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = displayName,
+            style = MaterialTheme.typography.headlineSmall.copy(
+                color = colorScheme.onBackground,
+                fontWeight = FontWeight.Bold
+            ),
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() }
+        )
+
+        if (displayTitle.isNotBlank()) {
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = displayTitle,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = OfferWarmGoldMuted,
+                    fontWeight = FontWeight.Medium
+                ),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Text(
-            text = if (isHindi) sadhak.nameHi else sadhak.nameEn,
-            style = MaterialTheme.typography.headlineMedium.copy(
-                color = colorScheme.onBackground
-            ),
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Text(
-            text = if (isHindi) sadhak.titleHi else sadhak.titleEn,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                color = colorScheme.secondary,
-                fontWeight = FontWeight.Medium
-            ),
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
         Surface(
-            color = colorScheme.onBackground.copy(alpha = 0.08f),
-            border = BorderStroke(1.dp, colorScheme.onBackground.copy(alpha = 0.10f)),
+            color = OfferCharcoalStart.copy(alpha = 0.78f),
+            border = BorderStroke(
+                1.dp,
+                if (isCallConnected) colorScheme.online.copy(alpha = 0.45f)
+                else OfferAntiqueGold.copy(alpha = 0.32f)
+            ),
             shape = CircleShape
         ) {
             Text(
@@ -424,8 +566,9 @@ internal fun CallAvatarStage(
                     callStatus == "REJECTED" -> context.localizedString(R.string.call_badge_busy, isHindi)
                     else -> context.localizedString(R.string.call_badge_ringing, isHindi)
                 },
-                style = MaterialTheme.typography.labelMedium.copy(
-                    color = colorScheme.onSurface
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium
                 ),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
             )
@@ -443,32 +586,54 @@ internal fun CallControlsTray(
     onToggleSpeaker: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
+    val muteStateDesc = context.localizedString(
+        if (isMuted) R.string.call_state_muted else R.string.call_state_unmuted,
+        isHindi
+    )
+    val speakerStateDesc = context.localizedString(
+        if (isSpeakerOn) R.string.call_state_speaker_on else R.string.call_state_speaker_off,
+        isHindi
+    )
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = colorScheme.onBackground.copy(alpha = 0.06f),
-        border = BorderStroke(1.dp, colorScheme.onBackground.copy(alpha = 0.10f)),
+        shape = RoundedCornerShape(24.dp),
+        color = colorScheme.surfaceContainerLow.copy(alpha = 0.90f),
+        border = BorderStroke(1.dp, OfferAntiqueGold.copy(alpha = 0.25f)),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 16.dp)
+            .padding(bottom = 8.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(
-                    onClick = onToggleMute,
+                    onClick = {
+                        HapticFeedbackHelper.playLightTap(haptic)
+                        onToggleMute()
+                    },
                     modifier = Modifier
-                        .size(60.dp)
+                        .size(58.dp)
                         .clip(CircleShape)
                         .background(
-                            if (isMuted) colorScheme.onBackground else colorScheme.onBackground.copy(alpha = 0.14f)
+                            if (isMuted) colorScheme.onBackground else colorScheme.surfaceContainerHigh
                         )
+                        .border(
+                            1.dp,
+                            if (isMuted) colorScheme.onBackground else OfferAntiqueGold.copy(alpha = 0.25f),
+                            CircleShape
+                        )
+                        .semantics {
+                            role = Role.Button
+                            selected = isMuted
+                            stateDescription = muteStateDesc
+                        }
                         .testTag("call_mute_button")
                 ) {
                     Icon(
@@ -477,43 +642,48 @@ internal fun CallControlsTray(
                             if (isMuted) R.string.call_unmute_cd else R.string.call_mute_cd,
                             isHindi
                         ),
-                        tint = if (isMuted) colorScheme.background else colorScheme.onBackground,
-                        modifier = Modifier.size(26.dp)
+                        tint = if (isMuted) OfferCharcoalStart else colorScheme.onBackground,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = context.localizedString(
                         if (isMuted) R.string.call_muted_label else R.string.call_mic_label,
                         isHindi
                     ),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        color = colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = if (isMuted) colorScheme.onBackground else colorScheme.onSurfaceVariant,
+                        fontWeight = if (isMuted) FontWeight.SemiBold else FontWeight.Medium
                     )
                 )
             }
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(
-                    onClick = onEndCallClick,
+                    onClick = {
+                        HapticFeedbackHelper.playLightTap(haptic)
+                        onEndCallClick()
+                    },
                     modifier = Modifier
-                        .size(72.dp)
-                        .shadow(10.dp, CircleShape)
+                        .size(68.dp)
                         .clip(CircleShape)
                         .background(ErrorRed)
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                        .semantics { role = Role.Button }
                         .testTag("call_end_button")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.CallEnd,
                         contentDescription = context.localizedString(R.string.call_end_call_cta, isHindi),
                         tint = Color.White,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(30.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = context.localizedString(R.string.call_end_call_cta, isHindi),
-                    style = MaterialTheme.typography.labelMedium.copy(
+                    style = MaterialTheme.typography.labelSmall.copy(
                         color = colorScheme.error,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -522,30 +692,44 @@ internal fun CallControlsTray(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(
-                    onClick = onToggleSpeaker,
+                    onClick = {
+                        HapticFeedbackHelper.playLightTap(haptic)
+                        onToggleSpeaker()
+                    },
                     modifier = Modifier
-                        .size(60.dp)
+                        .size(58.dp)
                         .clip(CircleShape)
                         .background(
-                            if (isSpeakerOn) colorScheme.primary else colorScheme.onBackground.copy(alpha = 0.14f)
+                            if (isSpeakerOn) colorScheme.primary else colorScheme.surfaceContainerHigh
                         )
+                        .border(
+                            1.dp,
+                            if (isSpeakerOn) colorScheme.primary else OfferAntiqueGold.copy(alpha = 0.25f),
+                            CircleShape
+                        )
+                        .semantics {
+                            role = Role.Button
+                            selected = isSpeakerOn
+                            stateDescription = speakerStateDesc
+                        }
                         .testTag("call_speaker_button")
                 ) {
                     Icon(
                         imageVector = if (isSpeakerOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                         contentDescription = context.localizedString(R.string.call_speaker_cd, isHindi),
                         tint = if (isSpeakerOn) colorScheme.onPrimary else colorScheme.onBackground,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = context.localizedString(
                         if (isSpeakerOn) R.string.call_speaker_on_label else R.string.call_speaker_label,
                         isHindi
                     ),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        color = colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = if (isSpeakerOn) colorScheme.onBackground else colorScheme.onSurfaceVariant,
+                        fontWeight = if (isSpeakerOn) FontWeight.SemiBold else FontWeight.Medium
                     )
                 )
             }

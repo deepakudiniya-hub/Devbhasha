@@ -23,12 +23,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.SessionController
 import com.example.ui.models.SadhakItem
+import com.example.ui.theme.BackgroundDark
 import com.example.ui.theme.DevbhashaTheme
+import com.example.ui.theme.OfferAntiqueGold
+import com.example.ui.theme.OfferCharcoalStart
+import com.example.ui.theme.OfferTerracottaEnd
 import com.example.ui.theme.online
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 internal fun CallConsultationDialogs(
@@ -111,7 +119,7 @@ internal fun LiveCallContent(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(2200, easing = FastOutSlowInEasing),
+                animation = tween(2400, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "callRipple"
@@ -119,7 +127,7 @@ internal fun LiveCallContent(
 
         Scaffold(
             modifier = Modifier.testTag("call_consultation_screen"),
-            containerColor = colorScheme.surfaceContainerLowest
+            containerColor = BackgroundDark
         ) { innerPadding ->
             Box(
                 modifier = Modifier
@@ -127,9 +135,9 @@ internal fun LiveCallContent(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                colorScheme.surfaceContainerLow,
-                                colorScheme.background,
-                                colorScheme.surfaceContainerLowest
+                                OfferCharcoalStart,
+                                OfferTerracottaEnd,
+                                BackgroundDark
                             )
                         )
                     )
@@ -139,27 +147,64 @@ internal fun LiveCallContent(
                         .fillMaxSize()
                         .testTag("call_ambient_canvas")
                 ) {
-                    val center = Offset(size.width / 2f, size.height * 0.45f)
-                    val glowColor = if (isCallConnected) colorScheme.online else colorScheme.primary
+                    val center = Offset(size.width / 2f, size.height * 0.44f)
+                    val glowColor = if (isCallConnected) colorScheme.online else OfferAntiqueGold
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                glowColor.copy(alpha = 0.20f),
+                                glowColor.copy(alpha = 0.16f),
                                 Color.Transparent
                             ),
                             center = center,
-                            radius = size.minDimension * 0.65f
+                            radius = size.minDimension * 0.68f
                         ),
                         center = center,
-                        radius = size.minDimension * 0.65f
+                        radius = size.minDimension * 0.68f
                     )
+
+                    // Subtle antique-gold concentric mandala watermark
+                    val outerRadius = size.minDimension * 0.46f
+                    val innerRadius = size.minDimension * 0.34f
+                    val strokeColor = OfferAntiqueGold.copy(alpha = 0.08f)
+                    drawCircle(
+                        color = strokeColor,
+                        radius = outerRadius,
+                        center = center,
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                    drawCircle(
+                        color = strokeColor,
+                        radius = innerRadius,
+                        center = center,
+                        style = Stroke(width = 0.8.dp.toPx())
+                    )
+                    val rayCount = 12
+                    val tickInner = innerRadius + 6.dp.toPx()
+                    val tickOuter = outerRadius - 6.dp.toPx()
+                    for (i in 0 until rayCount) {
+                        val angle = (i * 360.0 / rayCount) * (PI / 180.0)
+                        val start = Offset(
+                            x = center.x + (cos(angle) * tickInner).toFloat(),
+                            y = center.y + (sin(angle) * tickInner).toFloat()
+                        )
+                        val end = Offset(
+                            x = center.x + (cos(angle) * tickOuter).toFloat(),
+                            y = center.y + (sin(angle) * tickOuter).toFloat()
+                        )
+                        drawLine(
+                            color = OfferAntiqueGold.copy(alpha = 0.06f),
+                            start = start,
+                            end = end,
+                            strokeWidth = 1.dp.toPx()
+                        )
+                    }
                 }
 
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
-                        .padding(horizontal = 24.dp, vertical = 20.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                         .testTag("call_content_column"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceBetween

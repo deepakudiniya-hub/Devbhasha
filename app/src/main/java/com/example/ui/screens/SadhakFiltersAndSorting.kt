@@ -145,6 +145,41 @@ internal fun sadhakLanguageLabels(sadhak: SadhakItem, context: Context, isHindi:
     return out
 }
 
+/**
+ * Formats Latin Sadhak display names to clean Title Case (e.g. "ishika Bhuranda" -> "Ishika Bhuranda")
+ * without mutating Devanagari script or existing uppercase characters.
+ */
+internal fun formatSadhakDisplayName(raw: String): String {
+    val trimmed = raw.trim().replace(Regex("\\s+"), " ")
+    if (trimmed.isEmpty()) return ""
+    return trimmed.split(" ").joinToString(" ") { word ->
+        if (word.isEmpty()) {
+            word
+        } else {
+            val first = word[0]
+            if (first.isLetter() && first.isLowerCase() && first.code < 128) {
+                first.uppercaseChar() + word.substring(1)
+            } else {
+                word
+            }
+        }
+    }
+}
+
+/**
+ * Returns a clean specialty string, hiding blank or redundant generic labels like "Sadhak".
+ */
+internal fun resolveSadhakSpecialty(rawSpecialty: String): String {
+    val trimmed = rawSpecialty.trim()
+    if (trimmed.isBlank()) return ""
+    val normalized = trimmed.lowercase(Locale.ROOT)
+    return if (normalized == "sadhak" || normalized == "saadhak" || normalized == "साधक") {
+        ""
+    } else {
+        trimmed
+    }
+}
+
 internal fun filterSadhaksDirectory(
     sadhaks: List<SadhakItem>,
     searchQuery: String,
@@ -161,7 +196,8 @@ internal fun filterSadhaksDirectory(
             sadhak.nameHi.lowercase(Locale.ROOT).contains(q) ||
             sadhak.titleEn.lowercase(Locale.ROOT).contains(q) ||
             sadhak.titleHi.lowercase(Locale.ROOT).contains(q) ||
-            sadhak.bio.lowercase(Locale.ROOT).contains(q)
+            sadhak.bio.lowercase(Locale.ROOT).contains(q) ||
+            sadhak.languages.any { it.lowercase(Locale.ROOT).contains(q) }
 
         val combined = "${sadhak.titleEn} ${sadhak.titleHi} ${sadhak.bio}".lowercase(Locale.ROOT)
         val matchesCategory = when (selectedFilter) {

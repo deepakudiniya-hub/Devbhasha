@@ -7,7 +7,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -22,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -30,12 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -47,6 +47,7 @@ import com.example.ui.components.SadhakAvatar
 import com.example.ui.models.SadhakItem
 import com.example.ui.theme.LocalDarkTheme
 import com.example.ui.theme.online
+import com.example.utils.HapticFeedbackHelper
 import com.example.utils.localizedString
 
 @Composable
@@ -56,121 +57,175 @@ internal fun ChatRoomTopBar(
     isSadhakTyping: Boolean,
     isSessionActive: Boolean,
     hasConnectionError: Boolean,
+    ratePerMin: Int = 0,
     onBackClick: () -> Unit,
     onCallClick: () -> Unit,
     onMenuClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val isDark = LocalDarkTheme.current
+    val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
-    val headerBrush = if (isDark) {
-        Brush.horizontalGradient(listOf(colorScheme.surfaceContainerHighest, colorScheme.surfaceContainerHigh))
-    } else {
-        Brush.horizontalGradient(listOf(colorScheme.primary, colorScheme.secondary))
+    val displayName = if (isHindi) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi }
+
+    val pulseTransition = rememberInfiniteTransition(label = "chat_status_dot")
+    val dotPulse by pulseTransition.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(850),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "chat_status_dot_alpha"
+    )
+
+    val statusDotColor = when {
+        isSessionActive -> colorScheme.online
+        hasConnectionError -> colorScheme.error
+        else -> colorScheme.primary
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(headerBrush)
+    val statusText = when {
+        isSadhakTyping -> context.localizedString(R.string.chat_status_typing, isHindi)
+        isSessionActive -> context.localizedString(R.string.chat_status_connected, isHindi)
+        hasConnectionError -> context.localizedString(R.string.chat_status_not_connected, isHindi)
+        else -> context.localizedString(R.string.chat_status_connecting, isHindi)
+    }
+
+    Surface(
+        color = colorScheme.background,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 6.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = onBackClick,
-                modifier = Modifier.testTag("chat_back_button")
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = context.localizedString(R.string.profile_back_cd, isHindi),
-                    tint = Color.White
-                )
-            }
-
-            SadhakAvatar(
-                sadhak = sadhak,
-                isHindi = isHindi,
-                size = 42.dp,
-                borderColor = colorScheme.onPrimary.copy(alpha = 0.75f),
-                borderWidth = 1.5.dp,
-                backgroundColor = colorScheme.primaryContainer,
-                initialTextColor = colorScheme.onPrimaryContainer,
-                initialFontSize = 17.sp,
-                showOnlineBadge = false
-            )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isHindi) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi },
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                IconButton(
+                    onClick = {
+                        HapticFeedbackHelper.playLightTap(haptic)
+                        onBackClick()
+                    },
+                    modifier = Modifier.testTag("chat_back_button")
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    isSessionActive -> MaterialTheme.colorScheme.online
-                                    hasConnectionError -> MaterialTheme.colorScheme.error
-                                    else -> colorScheme.primaryContainer
-                                }
-                            )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = context.localizedString(R.string.profile_back_cd, isHindi),
+                        tint = colorScheme.onBackground
                     )
+                }
+
+                SadhakAvatar(
+                    sadhak = sadhak,
+                    isHindi = isHindi,
+                    size = 38.dp,
+                    borderColor = if (isSessionActive) colorScheme.online else colorScheme.outline,
+                    borderWidth = 1.5.dp,
+                    backgroundColor = colorScheme.primaryContainer,
+                    initialTextColor = colorScheme.onPrimaryContainer,
+                    initialFontSize = 15.sp,
+                    showOnlineBadge = false
+                )
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = when {
-                            isSadhakTyping -> context.localizedString(R.string.chat_status_typing, isHindi)
-                            isSessionActive -> context.localizedString(R.string.chat_status_connected, isHindi)
-                            hasConnectionError -> context.localizedString(R.string.chat_status_not_connected, isHindi)
-                            else -> context.localizedString(R.string.chat_status_connecting, isHindi)
-                        },
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = Color.White.copy(alpha = 0.85f)
+                        text = displayName,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = colorScheme.onBackground
                         ),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .alpha(if (isSessionActive) 1f else dotPulse)
+                                .clip(CircleShape)
+                                .background(statusDotColor)
+                        )
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = when {
+                                    hasConnectionError -> colorScheme.error
+                                    isSessionActive -> colorScheme.online
+                                    else -> colorScheme.onSurfaceVariant
+                                },
+                                fontWeight = FontWeight.Medium
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (ratePerMin > 0) {
+                            Text(
+                                text = "·",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = context.localizedString(R.string.chat_rate_per_min, isHindi, ratePerMin),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = {
+                        HapticFeedbackHelper.playLightTap(haptic)
+                        onCallClick()
+                    },
+                    modifier = Modifier.testTag("chat_call_button")
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.28f)),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Phone,
+                                contentDescription = context.localizedString(R.string.chat_audio_call_cd, isHindi),
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = {
+                        HapticFeedbackHelper.playLightTap(haptic)
+                        onMenuClick()
+                    },
+                    modifier = Modifier.testTag("chat_menu_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = context.localizedString(R.string.chat_menu_cd, isHindi),
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
-
-            IconButton(
-                onClick = onCallClick,
-                modifier = Modifier.testTag("chat_call_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Phone,
-                    contentDescription = context.localizedString(R.string.chat_audio_call_cd, isHindi),
-                    tint = Color.White,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
-
-            IconButton(
-                onClick = onMenuClick,
-                modifier = Modifier.testTag("chat_menu_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.MoreVert,
-                    contentDescription = context.localizedString(R.string.chat_menu_cd, isHindi),
-                    tint = Color.White,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
+            HorizontalDivider(thickness = 1.dp, color = colorScheme.outline)
         }
     }
 }
@@ -187,46 +242,57 @@ internal fun ChatComposerBar(
     onSendClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = LocalDarkTheme.current
+    val fieldContainer = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
     val canSend = inputMessage.isNotBlank() && !isSending
 
     Surface(
-        color = colorScheme.surface,
-        shadowElevation = 6.dp,
+        color = colorScheme.background,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier
             .navigationBarsPadding()
             .imePadding()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.65f))
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            HorizontalDivider(thickness = 1.dp, color = colorScheme.outline)
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(bottom = 10.dp)
+                    modifier = Modifier.padding(bottom = 6.dp)
                 ) {
                     items(quickQuestions, key = { it }) { q ->
-                        Surface(
-                            shape = CircleShape,
-                            color = colorScheme.primaryContainer.copy(alpha = 0.5f),
-                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.24f)),
+                        Box(
                             modifier = Modifier
-                                .heightIn(min = 38.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = !isSending) { onQuickQuestionClick(q) }
+                                .minimumInteractiveComponentSize()
+                                .clickable(enabled = !isSending) {
+                                    HapticFeedbackHelper.playLightTap(haptic)
+                                    onQuickQuestionClick(q)
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            Surface(
+                                shape = CircleShape,
+                                color = fieldContainer,
+                                border = BorderStroke(1.dp, colorScheme.outline),
+                                modifier = Modifier.heightIn(min = 34.dp)
                             ) {
-                                Text(
-                                    text = q,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        color = colorScheme.primary,
-                                        fontWeight = FontWeight.Medium
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = q,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = colorScheme.onSurface,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -239,12 +305,15 @@ internal fun ChatComposerBar(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = colorScheme.surfaceContainerLow,
+                        color = fieldContainer,
                         border = BorderStroke(1.dp, colorScheme.outline),
                         modifier = Modifier.size(48.dp)
                     ) {
                         IconButton(
-                            onClick = onShareBirthDetails,
+                            onClick = {
+                                HapticFeedbackHelper.playLightTap(haptic)
+                                onShareBirthDetails()
+                            },
                             enabled = !isSending,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -264,9 +333,9 @@ internal fun ChatComposerBar(
                         onValueChange = onInputChange,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 50.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("chat_input_field"),
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
                             color = colorScheme.onSurface
                         ),
                         placeholder = {
@@ -274,28 +343,42 @@ internal fun ChatComposerBar(
                                 text = context.localizedString(R.string.chat_input_placeholder, isHindi),
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     color = colorScheme.onSurfaceVariant
-                                )
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { if (canSend) onSendClick() }),
+                        keyboardActions = KeyboardActions(
+                            onSend = {
+                                if (canSend) {
+                                    HapticFeedbackHelper.playLightTap(haptic)
+                                    onSendClick()
+                                }
+                            }
+                        ),
                         maxLines = 4,
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = colorScheme.primary,
-                            unfocusedBorderColor = colorScheme.outlineVariant,
-                            focusedContainerColor = colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = colorScheme.surfaceContainerLow
+                            unfocusedBorderColor = colorScheme.outline,
+                            focusedContainerColor = fieldContainer,
+                            unfocusedContainerColor = fieldContainer,
+                            cursorColor = colorScheme.primary
                         )
                     )
 
                     Surface(
                         shape = CircleShape,
-                        color = if (canSend) colorScheme.primary else colorScheme.surfaceVariant,
+                        color = if (canSend) colorScheme.primary else colorScheme.surfaceContainerHigh,
+                        border = if (canSend) null else BorderStroke(1.dp, colorScheme.outline),
                         modifier = Modifier.size(48.dp)
                     ) {
                         IconButton(
-                            onClick = onSendClick,
+                            onClick = {
+                                HapticFeedbackHelper.playLightTap(haptic)
+                                onSendClick()
+                            },
                             enabled = canSend,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -331,49 +414,59 @@ internal fun ChatMessageBubble(
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
     val isDark = LocalDarkTheme.current
+    val cardColor = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
 
     if (msg.isSpecialCard) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = colorScheme.tertiaryContainer,
-            border = BorderStroke(1.dp, colorScheme.tertiary.copy(alpha = 0.55f)),
-            shadowElevation = 2.dp,
+            shape = RoundedCornerShape(16.dp),
+            color = cardColor,
+            border = BorderStroke(1.dp, colorScheme.outline),
+            shadowElevation = 0.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colorScheme.tertiary.copy(alpha = 0.22f),
-                        modifier = Modifier.size(30.dp)
+            Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .fillMaxHeight()
+                        .background(colorScheme.primary)
+                )
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_spiritual_lotus),
-                                contentDescription = null,
-                                tint = colorScheme.onTertiaryContainer,
-                                modifier = Modifier.size(16.dp)
-                            )
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.25f)),
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_spiritual_lotus),
+                                    contentDescription = null,
+                                    tint = colorScheme.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
+                        Text(
+                            text = msg.cardTitle?.takeIf { it.isNotBlank() }
+                                ?: context.localizedString(R.string.chat_default_special_card_title, isHindi),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = colorScheme.onSurface
+                        )
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = msg.cardTitle?.takeIf { it.isNotBlank() }
-                            ?: context.localizedString(R.string.chat_default_special_card_title, isHindi),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = colorScheme.onTertiaryContainer
+                        text = msg.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurface
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = msg.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colorScheme.onTertiaryContainer
-                )
             }
         }
         return
@@ -381,56 +474,45 @@ internal fun ChatMessageBubble(
 
     val isUser = msg.isFromUser
     val bubbleShape = RoundedCornerShape(
-        topStart = 20.dp,
-        topEnd = 20.dp,
-        bottomStart = if (isUser) 20.dp else 6.dp,
-        bottomEnd = if (isUser) 6.dp else 20.dp
+        topStart = 16.dp,
+        topEnd = 16.dp,
+        bottomStart = if (isUser) 16.dp else 4.dp,
+        bottomEnd = if (isUser) 4.dp else 16.dp
     )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
     ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = 304.dp)
-                .shadow(if (isUser) 2.dp else 1.dp, bubbleShape)
-                .clip(bubbleShape)
-                .then(
-                    if (isUser) {
-                        Modifier.background(
-                            Brush.linearGradient(
-                                if (isDark) listOf(colorScheme.primary, colorScheme.secondary)
-                                else listOf(colorScheme.primary, colorScheme.secondary)
-                            )
-                        )
-                    } else {
-                        Modifier
-                            .background(colorScheme.surfaceContainerLow)
-                            .border(1.dp, colorScheme.outline, bubbleShape)
-                    }
-                )
+        Surface(
+            shape = bubbleShape,
+            color = if (isUser) colorScheme.primary else cardColor,
+            border = if (isUser) null else BorderStroke(1.dp, colorScheme.outline),
+            shadowElevation = 0.dp,
+            modifier = Modifier.widthIn(max = 296.dp)
         ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
                 if (!isUser) {
                     Text(
                         text = msg.senderName,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
                             color = colorScheme.primary
-                        )
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                 }
 
                 Text(
                     text = msg.text,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        color = if (isUser) Color.White else colorScheme.onSurface
+                        color = if (isUser) colorScheme.onPrimary else colorScheme.onSurface
                     )
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(3.dp))
 
                 Row(
                     modifier = Modifier.align(Alignment.End),
@@ -440,7 +522,8 @@ internal fun ChatMessageBubble(
                     Text(
                         text = msg.formattedTime,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (isUser) Color.White.copy(alpha = 0.8f) else colorScheme.onSurfaceVariant
+                            color = if (isUser) colorScheme.onPrimary.copy(alpha = 0.82f)
+                            else colorScheme.onSurfaceVariant
                         )
                     )
                     if (isUser) {
@@ -448,7 +531,7 @@ internal fun ChatMessageBubble(
                         Icon(
                             imageVector = Icons.Filled.DoneAll,
                             contentDescription = context.localizedString(R.string.chat_read_cd, isHindi),
-                            tint = Color.White.copy(alpha = 0.88f),
+                            tint = colorScheme.onPrimary.copy(alpha = 0.88f),
                             modifier = Modifier.size(13.dp)
                         )
                     }
@@ -465,6 +548,7 @@ internal fun ChatTypingBubble(
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = LocalDarkTheme.current
     val transition = rememberInfiniteTransition(label = "chat_typing_dots")
     val dot1 by transition.animateFloat(
         initialValue = 0.35f,
@@ -480,13 +564,13 @@ internal fun ChatTypingBubble(
     )
 
     Surface(
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp),
-        color = colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 4.dp),
+        color = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, colorScheme.outline),
-        modifier = Modifier.padding(start = 2.dp)
+        shadowElevation = 0.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -516,37 +600,149 @@ internal fun ChatTypingBubble(
 internal fun ChatEmptyNoticeCard(
     sadhakName: String,
     isActive: Boolean,
-    isHindi: Boolean
+    isHindi: Boolean,
+    quickQuestions: List<String> = emptyList(),
+    onQuickQuestionClick: ((String) -> Unit)? = null,
+    onShareBirthDetails: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = LocalDarkTheme.current
+    val cardColor = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
+
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = colorScheme.primaryContainer.copy(alpha = 0.5f),
-        border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.25f)),
-        modifier = Modifier.fillMaxWidth()
+        shape = RoundedCornerShape(18.dp),
+        color = cardColor,
+        border = BorderStroke(1.dp, colorScheme.outline),
+        shadowElevation = 0.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("chat_empty_notice_card")
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_spiritual_lotus),
-                contentDescription = null,
-                tint = colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.25f)),
+                modifier = Modifier.size(46.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_spiritual_lotus),
+                        contentDescription = null,
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
             Text(
                 text = context.localizedString(
                     if (isActive) R.string.chat_empty_connected else R.string.chat_empty_pending,
                     isHindi,
                     sadhakName
                 ),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = null,
+                    tint = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = context.localizedString(R.string.chat_empty_privacy_note, isHindi),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (quickQuestions.isNotEmpty() && onQuickQuestionClick != null) {
+                HorizontalDivider(thickness = 1.dp, color = colorScheme.outline)
+
+                Text(
+                    text = context.localizedString(R.string.chat_empty_starter_label, isHindi),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colorScheme.onSurfaceVariant
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    quickQuestions.take(3).forEach { question ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colorScheme.background,
+                            border = BorderStroke(1.dp, colorScheme.outline),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    HapticFeedbackHelper.playLightTap(haptic)
+                                    onQuickQuestionClick(question)
+                                }
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = question,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = colorScheme.onSurface,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (onShareBirthDetails != null) {
+                OutlinedButton(
+                    onClick = {
+                        HapticFeedbackHelper.playLightTap(haptic)
+                        onShareBirthDetails()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = colorScheme.primary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("chat_empty_share_birth_cta")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = context.localizedString(R.string.chat_empty_share_birth_cta, isHindi),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
         }
     }
 }
@@ -559,9 +755,9 @@ internal fun ChatMessagesErrorCard(
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = colorScheme.errorContainer,
-        border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("chat_messages_error_card")
@@ -579,7 +775,7 @@ internal fun ChatMessagesErrorCard(
             )
             Button(
                 onClick = onRetry,
-                shape = RoundedCornerShape(15.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colorScheme.error,
                     contentColor = colorScheme.onError

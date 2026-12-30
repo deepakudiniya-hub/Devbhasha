@@ -34,10 +34,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.models.ALL_AVATAR_OPTIONS
+import com.example.ui.theme.LocalDarkTheme
 import com.example.utils.HapticFeedbackHelper
 import com.example.utils.UserSession
 import com.example.utils.localizedString
@@ -56,11 +60,14 @@ internal fun ProfileAvatarQuickStrip(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = LocalDarkTheme.current
+    val cardBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+        shape = RoundedCornerShape(16.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, colorScheme.outline),
+        shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp)
@@ -83,7 +90,7 @@ internal fun ProfileAvatarQuickStrip(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable {
+                        .clickable(role = Role.Button) {
                             HapticFeedbackHelper.playClick(haptic)
                             onSeeAllClick()
                         }
@@ -113,7 +120,9 @@ internal fun ProfileAvatarQuickStrip(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(48.dp)
-                            .clickable {
+                            .clip(CircleShape)
+                            .semantics { selected = isMonogramSelected }
+                            .clickable(role = Role.Button) {
                                 HapticFeedbackHelper.playClick(haptic)
                                 if (userSession.setAvatarId("")) {
                                     onAvatarUpdated(
@@ -131,7 +140,7 @@ internal fun ProfileAvatarQuickStrip(
                             color = colorScheme.primaryContainer,
                             border = BorderStroke(
                                 width = if (isMonogramSelected) 2.5.dp else 1.dp,
-                                color = if (isMonogramSelected) colorScheme.primary else colorScheme.outlineVariant
+                                color = if (isMonogramSelected) colorScheme.primary else colorScheme.outline
                             ),
                             modifier = Modifier.size(46.dp)
                         ) {
@@ -140,7 +149,7 @@ internal fun ProfileAvatarQuickStrip(
                                     text = cleanInitial,
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontWeight = FontWeight.Bold,
-                                        color = colorScheme.primary
+                                        color = colorScheme.onPrimaryContainer
                                     )
                                 )
                             }
@@ -149,7 +158,7 @@ internal fun ProfileAvatarQuickStrip(
                             Surface(
                                 shape = CircleShape,
                                 color = colorScheme.primary,
-                                border = BorderStroke(1.5.dp, colorScheme.surface),
+                                border = BorderStroke(1.5.dp, cardBg),
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .size(16.dp)
@@ -174,7 +183,9 @@ internal fun ProfileAvatarQuickStrip(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(48.dp)
-                            .clickable {
+                            .clip(CircleShape)
+                            .semantics { selected = isSelected }
+                            .clickable(role = Role.Button) {
                                 HapticFeedbackHelper.playClick(haptic)
                                 if (userSession.setAvatarId(opt.id)) {
                                     onAvatarUpdated(
@@ -192,7 +203,7 @@ internal fun ProfileAvatarQuickStrip(
                             color = opt.bgColor,
                             border = BorderStroke(
                                 width = if (isSelected) 2.5.dp else 1.dp,
-                                color = if (isSelected) colorScheme.primary else colorScheme.outlineVariant
+                                color = if (isSelected) colorScheme.primary else colorScheme.outline
                             ),
                             modifier = Modifier.size(46.dp)
                         ) {
@@ -209,7 +220,7 @@ internal fun ProfileAvatarQuickStrip(
                             Surface(
                                 shape = CircleShape,
                                 color = colorScheme.primary,
-                                border = BorderStroke(1.5.dp, colorScheme.surface),
+                                border = BorderStroke(1.5.dp, cardBg),
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .size(16.dp)

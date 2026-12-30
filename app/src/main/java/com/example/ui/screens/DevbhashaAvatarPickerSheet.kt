@@ -24,6 +24,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -55,7 +59,7 @@ fun DevbhashaAvatarPickerSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = colorScheme.surface,
+        containerColor = colorScheme.background,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { DevSheetDragHandle() }
     ) {
@@ -63,8 +67,8 @@ fun DevbhashaAvatarPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -75,11 +79,14 @@ fun DevbhashaAvatarPickerSheet(
                 Text(
                     text = context.localizedString(R.string.avatar_picker_title, isHindi),
                     style = MaterialTheme.typography.titleLarge,
-                    color = colorScheme.onSurface
+                    color = colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() }
                 )
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.testTag("avatar_picker_close_button")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("avatar_picker_close_button")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
@@ -96,16 +103,16 @@ fun DevbhashaAvatarPickerSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 380.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(vertical = 8.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(vertical = 6.dp)
             ) {
                 item(key = "avatar_picker_monogram") {
                     val isSelected = selectedId.isBlank()
@@ -117,7 +124,8 @@ fun DevbhashaAvatarPickerSheet(
                             modifier = Modifier
                                 .size(72.dp)
                                 .clip(CircleShape)
-                                .clickable {
+                                .semantics { selected = isSelected }
+                                .clickable(role = Role.Button) {
                                     HapticFeedbackHelper.playClick(haptic)
                                     selectedId = ""
                                 }
@@ -128,7 +136,7 @@ fun DevbhashaAvatarPickerSheet(
                                 color = colorScheme.primaryContainer,
                                 border = BorderStroke(
                                     width = if (isSelected) 3.dp else 1.dp,
-                                    color = if (isSelected) colorScheme.primary else colorScheme.outlineVariant
+                                    color = if (isSelected) colorScheme.primary else colorScheme.outline
                                 ),
                                 modifier = Modifier.fillMaxSize()
                             ) {
@@ -166,7 +174,8 @@ fun DevbhashaAvatarPickerSheet(
                             modifier = Modifier
                                 .size(72.dp)
                                 .clip(CircleShape)
-                                .clickable {
+                                .semantics { selected = isSelected }
+                                .clickable(role = Role.Button) {
                                     HapticFeedbackHelper.playClick(haptic)
                                     selectedId = avatar.id
                                 }
@@ -177,7 +186,7 @@ fun DevbhashaAvatarPickerSheet(
                                 color = avatar.bgColor,
                                 border = BorderStroke(
                                     width = if (isSelected) 3.dp else 1.dp,
-                                    color = if (isSelected) colorScheme.primary else colorScheme.outlineVariant
+                                    color = if (isSelected) colorScheme.primary else colorScheme.outline
                                 ),
                                 modifier = Modifier.fillMaxSize()
                             ) {
@@ -238,7 +247,7 @@ private fun AvatarSelectedBadge(
     Surface(
         shape = CircleShape,
         color = colorScheme.primary,
-        border = BorderStroke(1.5.dp, colorScheme.surface),
+        border = BorderStroke(1.5.dp, colorScheme.background),
         modifier = modifier.size(24.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {

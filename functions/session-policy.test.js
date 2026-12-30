@@ -427,15 +427,17 @@ test('P0 backend contracts: userId-only comment check, webhook status retries, t
   assert.equal(hasNotificationLogIndex, true);
 });
 
-test('50:50 revenue share and 18% exclusive GST contracts in index.js', () => {
+test('50:50 revenue share and gated GST contracts in index.js', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const indexSrc = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
 
   assert.match(indexSrc, /const SADHAK_SHARE_PERCENT\s*=\s*50;/);
   assert.match(indexSrc, /sadhakSharePercent:\s*50,/);
+  assert.match(indexSrc, /const GST_ENABLED\s*=\s*false;/);
   assert.match(indexSrc, /const GST_RATE_PERCENT\s*=\s*18;/);
-  assert.match(indexSrc, /const gstPaise\s*=\s*Math\.round\(amountPaise \* GST_RATE_PERCENT \/ 100\);/);
+  assert.match(indexSrc, /const effectiveGstRatePercent\s*=\s*GST_ENABLED \? GST_RATE_PERCENT : 0;/);
+  assert.match(indexSrc, /const gstPaise\s*=\s*GST_ENABLED \? Math\.round\(amountPaise \* GST_RATE_PERCENT \/ 100\) : 0;/);
   assert.match(indexSrc, /const payablePaise\s*=\s*amountPaise \+ gstPaise;/);
   assert.match(indexSrc, /amount:\s*payablePaise,/);
   assert.match(indexSrc, /const expectedPayablePaise\s*=\s*Number\(order\.payablePaise \?\? order\.amountPaise\);/);

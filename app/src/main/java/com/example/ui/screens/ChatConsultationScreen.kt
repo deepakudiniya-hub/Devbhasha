@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.components.PostConsultationReviewDialog
 import com.example.ui.components.SessionStatusBar
+import com.example.ui.components.ThankYouModalCard
 import com.example.ui.components.rememberSessionController
 import com.example.ui.components.sessionErrorText
 import com.example.ui.models.SadhakItem
@@ -90,6 +92,7 @@ fun LiveChatRoomScreen(
     com.example.security.SecureScreenEffect(enabled = true)
 
     var currentSessionId by remember(sadhak.id, sessionId) { mutableStateOf(sessionId) }
+    var showPostSessionThankYou by remember { mutableStateOf(false) }
     var showChatReviewDialog by remember { mutableStateOf(false) }
     var showEndChatConfirmDialog by remember { mutableStateOf(false) }
     var showSwitchToCallConfirmDialog by remember { mutableStateOf(false) }
@@ -100,7 +103,7 @@ fun LiveChatRoomScreen(
         onExpired = {
             AnalyticsHelper.logSessionEnd()
             showSnack(context.localizedString(R.string.chat_session_ended_time_over, isHindi))
-            showChatReviewDialog = true
+            showPostSessionThankYou = true
         }
     )
 
@@ -115,7 +118,7 @@ fun LiveChatRoomScreen(
         } else {
             sessionController.end()
             if (sessionController.session != null) {
-                showChatReviewDialog = true
+                showPostSessionThankYou = true
             } else {
                 onCloseChat()
             }
@@ -131,7 +134,7 @@ fun LiveChatRoomScreen(
                 showEndChatConfirmDialog = false
                 sessionController.end()
                 if (sessionController.session != null) {
-                    showChatReviewDialog = true
+                    showPostSessionThankYou = true
                 } else {
                     onCloseChat()
                 }
@@ -151,6 +154,28 @@ fun LiveChatRoomScreen(
                 onStartCall()
             },
             onDismiss = { showSwitchToCallConfirmDialog = false }
+        )
+    }
+
+    if (showPostSessionThankYou) {
+        val finishToHome = {
+            showPostSessionThankYou = false
+            sessionController.end()
+            onCloseChat()
+        }
+        ThankYouModalCard(
+            title = context.localizedString(R.string.thank_you_session_title, isHindi),
+            body = context.localizedString(R.string.thank_you_session_body, isHindi),
+            primaryLabel = context.localizedString(R.string.thank_you_session_primary, isHindi),
+            onPrimaryClick = finishToHome,
+            onDismiss = finishToHome,
+            secondaryLabel = context.localizedString(R.string.thank_you_session_secondary, isHindi),
+            onSecondaryClick = {
+                showPostSessionThankYou = false
+                showChatReviewDialog = true
+            },
+            isHindi = isHindi,
+            cardTestTag = "post_session_thank_you_card"
         )
     }
 
@@ -392,6 +417,25 @@ fun LiveChatRoomScreen(
     }
     val sadhakDisplayName = if (isHindi) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi }
 
+    fun shareBirthDetails() {
+        val sessionPrefs = UserSession(context)
+        val dob = sessionPrefs.getBirthDate().trim()
+        val tob = sessionPrefs.getBirthTime().trim()
+        val pob = sessionPrefs.getBirthPlace().trim()
+        val parts = buildList {
+            if (dob.isNotBlank()) add(context.localizedString(R.string.chat_birth_dob_part, isHindi, dob))
+            if (tob.isNotBlank()) add(context.localizedString(R.string.chat_birth_time_part, isHindi, tob))
+            if (pob.isNotBlank()) add(context.localizedString(R.string.chat_birth_place_part, isHindi, pob))
+        }
+        if (parts.isEmpty()) {
+            showSnack(context.localizedString(R.string.chat_birth_details_missing, isHindi))
+        } else {
+            sendMessage(context.localizedString(R.string.chat_birth_details_tag, isHindi, parts.joinToString(" | ")))
+        }
+    }
+
+    val activeChatRate = remember(sadhak) { com.example.utils.Pricing.displayChatRate(sadhak) }
+
     Scaffold(
         modifier = Modifier.testTag("chat_room_screen"),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -403,6 +447,7 @@ fun LiveChatRoomScreen(
                 isSadhakTyping = isSadhakTyping,
                 isSessionActive = sessionController.isActive,
                 hasConnectionError = sessionController.error != null && sessionController.session == null,
+                ratePerMin = activeChatRate,
                 onBackClick = { requestEndChat() },
                 onCallClick = { showSwitchToCallConfirmDialog = true },
                 onMenuClick = { showSessionInfoSheet = true }
@@ -416,22 +461,7 @@ fun LiveChatRoomScreen(
                 quickQuestions = quickQuestions,
                 onInputChange = { inputMessage = it },
                 onQuickQuestionClick = { sendMessage(it) },
-                onShareBirthDetails = {
-                    val sessionPrefs = UserSession(context)
-                    val dob = sessionPrefs.getBirthDate().trim()
-                    val tob = sessionPrefs.getBirthTime().trim()
-                    val pob = sessionPrefs.getBirthPlace().trim()
-                    val parts = buildList {
-                        if (dob.isNotBlank()) add(context.localizedString(R.string.chat_birth_dob_part, isHindi, dob))
-                        if (tob.isNotBlank()) add(context.localizedString(R.string.chat_birth_time_part, isHindi, tob))
-                        if (pob.isNotBlank()) add(context.localizedString(R.string.chat_birth_place_part, isHindi, pob))
-                    }
-                    if (parts.isEmpty()) {
-                        showSnack(context.localizedString(R.string.chat_birth_details_missing, isHindi))
-                    } else {
-                        sendMessage(context.localizedString(R.string.chat_birth_details_tag, isHindi, parts.joinToString(" | ")))
-                    }
-                },
+                onShareBirthDetails = { shareBirthDetails() },
                 onSendClick = { sendMessage(inputMessage) }
             )
         }
@@ -458,31 +488,31 @@ fun LiveChatRoomScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 12.dp)
                     .testTag("chat_messages_list"),
-                contentPadding = PaddingValues(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item(key = "chat_date_chip") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier.testTag("chat_date_chip")
                         ) {
                             Text(
                                 text = todayFormatted,
-                                style = MaterialTheme.typography.labelMedium.copy(
+                                style = MaterialTheme.typography.labelSmall.copy(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Medium
                                 ),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -498,12 +528,21 @@ fun LiveChatRoomScreen(
                 }
 
                 if (messages.isEmpty() && !messagesLoadError) {
-                    item(key = "chat_empty_notice") {
-                        ChatEmptyNoticeCard(
-                            sadhakName = sadhakDisplayName,
-                            isActive = sessionController.isActive,
-                            isHindi = isHindi
-                        )
+                    if (sessionController.isStarting) {
+                        item(key = "chat_shimmer_loading") {
+                            ChatMessageSkeletonList(isHindi = isHindi)
+                        }
+                    } else {
+                        item(key = "chat_empty_notice") {
+                            ChatEmptyNoticeCard(
+                                sadhakName = sadhakDisplayName,
+                                isActive = sessionController.isActive,
+                                isHindi = isHindi,
+                                quickQuestions = quickQuestions,
+                                onQuickQuestionClick = { sendMessage(it) },
+                                onShareBirthDetails = { shareBirthDetails() }
+                            )
+                        }
                     }
                 }
 
@@ -522,15 +561,19 @@ fun LiveChatRoomScreen(
 
     pendingCrisisMessage?.let { msg ->
         val colorScheme = MaterialTheme.colorScheme
+        val crisisShape = RoundedCornerShape(20.dp)
         AlertDialog(
             onDismissRequest = { pendingCrisisMessage = null },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = colorScheme.surface,
-            modifier = Modifier.testTag("chat_crisis_dialog"),
+            shape = crisisShape,
+            containerColor = colorScheme.background,
+            tonalElevation = 0.dp,
+            modifier = Modifier
+                .border(1.dp, colorScheme.outline, crisisShape)
+                .testTag("chat_crisis_dialog"),
             title = {
                 Text(
                     text = context.localizedString(R.string.crisis_dialog_title, isHindi),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = colorScheme.primary
                 )
             },
@@ -544,7 +587,7 @@ fun LiveChatRoomScreen(
             confirmButton = {
                 Button(
                     onClick = { com.example.utils.SafetyAndCrisisManager.callTeleManas(context) },
-                    shape = RoundedCornerShape(15.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colorScheme.primary,
                         contentColor = colorScheme.onPrimary
@@ -571,7 +614,8 @@ fun LiveChatRoomScreen(
                 ) {
                     Text(
                         text = context.localizedString(R.string.crisis_send_anyway, isHindi),
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colorScheme.onSurfaceVariant
                     )
                 }
             }

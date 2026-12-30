@@ -26,16 +26,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import com.example.R
 import com.example.ui.models.SadhakItem
 import com.example.ui.theme.online
+import com.example.utils.localizedString
 import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.tasks.await
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 private object SadhakPhotoUrlCache {
@@ -61,8 +66,10 @@ fun SadhakAvatar(
     initialTextColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
     initialFontSize: TextUnit = MaterialTheme.typography.titleMedium.fontSize,
     showOnlineBadge: Boolean = false,
+    showOfflineBadge: Boolean = false,
     onlineBadgeSize: Dp = 14.dp,
     onlineBadgeColor: Color = MaterialTheme.colorScheme.online,
+    offlineBadgeColor: Color = MaterialTheme.colorScheme.outline,
     onlineBadgeBorderWidth: Dp = 2.dp
 ) {
     val context = LocalContext.current
@@ -118,10 +125,24 @@ fun SadhakAvatar(
         }
     }
 
-    val initialText = if (isHindi) {
-        sadhak.initialHi.ifBlank { sadhak.nameHi.firstOrNull()?.toString() ?: "सा" }
-    } else {
-        sadhak.initialEn.take(2).ifBlank { sadhak.nameEn.firstOrNull()?.uppercase() ?: "S" }
+    val initialText = remember(sadhak.initialEn, sadhak.initialHi, sadhak.nameEn, sadhak.nameHi, isHindi) {
+        if (isHindi) {
+            sadhak.initialHi.trim().ifBlank {
+                sadhak.nameHi.trim().firstOrNull()?.toString() ?: "सा"
+            }
+        } else {
+            val rawInit = sadhak.initialEn.trim().take(2)
+            if (rawInit.isNotBlank()) {
+                rawInit.uppercase(Locale.ROOT)
+            } else {
+                val words = sadhak.nameEn.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                when {
+                    words.size >= 2 -> "${words[0].first().uppercaseChar()}${words[1].first().uppercaseChar()}"
+                    words.size == 1 -> words[0].first().uppercaseChar().toString()
+                    else -> sadhak.nameHi.trim().firstOrNull()?.toString() ?: "S"
+                }
+            }
+        }
     }
 
     val contentDesc = sadhak.nameEn.ifBlank { sadhak.nameHi }.ifBlank { "Sadhak" }
@@ -131,7 +152,7 @@ fun SadhakAvatar(
         val fallbackBrush = backgroundBrush ?: Brush.linearGradient(
             colors = listOf(
                 backgroundColor,
-                backgroundColor.copy(alpha = 0.85f)
+                cs.secondaryContainer.copy(alpha = 0.72f)
             )
         )
         Box(
@@ -140,11 +161,18 @@ fun SadhakAvatar(
                 .background(fallbackBrush),
             contentAlignment = Alignment.Center
         ) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Transparent,
+                border = BorderStroke(0.75.dp, initialTextColor.copy(alpha = 0.14f)),
+                modifier = Modifier.fillMaxSize()
+            ) {}
             Text(
                 text = initialText,
                 fontSize = initialFontSize,
                 fontWeight = FontWeight.Bold,
-                color = initialTextColor
+                color = initialTextColor,
+                maxLines = 1
             )
         }
     }
@@ -230,17 +258,22 @@ fun SadhakAvatar(
             }
         }
 
-        if (showOnlineBadge && sadhak.isOnline) {
+        if (showOnlineBadge && (sadhak.isOnline || showOfflineBadge)) {
+            val statusCd = context.localizedString(
+                if (sadhak.isOnline) R.string.sadhak_status_online_cd else R.string.sadhak_status_offline_cd,
+                isHindi
+            )
             Box(
                 modifier = Modifier
                     .size(onlineBadgeSize)
                     .align(Alignment.BottomEnd)
-                    .shadow(1.dp, CircleShape)
+                    .shadow(if (sadhak.isOnline) 1.5.dp else 0.5.dp, CircleShape)
                     .clip(CircleShape)
                     .background(cs.surface)
                     .padding(onlineBadgeBorderWidth)
                     .clip(CircleShape)
-                    .background(onlineBadgeColor)
+                    .background(if (sadhak.isOnline) onlineBadgeColor else offlineBadgeColor)
+                    .semantics { contentDescription = statusCd }
             )
         }
     }

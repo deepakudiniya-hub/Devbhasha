@@ -126,7 +126,10 @@ fun BentoEditorialRechargeSheet(
         0
     }
     val totalCredit = activeAmount + bonusAmount
-    val gstBreakdown = computeRechargeGstBreakdown(activeAmount)
+    val gstBreakdown = computeRechargeGstBreakdown(
+        activeAmountRupees = activeAmount,
+        gstEnabled = Constants.GST_ENABLED
+    )
     val formattedGst = formatPaiseAmount(gstBreakdown.gstPaise)
     val formattedPayable = formatPaiseAmount(gstBreakdown.payablePaise)
 
@@ -392,7 +395,8 @@ fun BentoEditorialRechargeSheet(
                 borderCol = borderCol,
                 inkPrimary = inkPrimary,
                 inkMuted = inkMuted,
-                bonusInk = bonusInk
+                bonusInk = bonusInk,
+                showGst = Constants.GST_ENABLED
             )
 
             // Payment method buttons: dynamically show only installed UPI apps

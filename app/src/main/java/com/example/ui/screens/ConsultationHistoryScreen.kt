@@ -4,20 +4,25 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -25,10 +30,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -49,15 +56,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.components.DevDreamCardSkeleton
-import com.example.ui.components.DevSadhakCardSkeleton
+import com.example.ui.components.DevShimmerBox
 import com.example.ui.components.PostConsultationReviewDialog
+import com.example.ui.components.devShimmerBrush
 import com.example.ui.models.SadhakItem
+import com.example.ui.theme.LocalDarkTheme
 import com.example.utils.FirestoreProvider
 import com.example.utils.localizedString
 import com.google.firebase.Timestamp
@@ -113,6 +126,7 @@ fun ConsultationHistoryScreen(
     var historyList by remember { mutableStateOf<List<ConsultationRecord>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
+    var hasLoadError by remember { mutableStateOf(false) }
     var selectedTabFilter by remember { mutableStateOf("all") }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -144,11 +158,13 @@ fun ConsultationHistoryScreen(
             ?: userId.takeIf { it.isNotBlank() && it != "guest_explorer" }
         if (effectiveUid.isNullOrBlank()) {
             historyList = emptyList()
+            hasLoadError = false
             isLoading = false
             isRefreshing = false
             return
         }
 
+        hasLoadError = false
         if (!isRefreshing) {
             isLoading = true
         }
@@ -211,6 +227,7 @@ fun ConsultationHistoryScreen(
                     }
             }
             .addOnFailureListener {
+                hasLoadError = true
                 isLoading = false
                 isRefreshing = false
             }
@@ -248,47 +265,55 @@ fun ConsultationHistoryScreen(
     val dateFormatter = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
 
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = LocalDarkTheme.current
+    val cardBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = colorScheme.background,
         topBar = {
             Surface(color = colorScheme.background) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, colorScheme.outline),
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable { onBackClick() }
-                            .testTag("consultation_history_back_button")
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = context.localizedString(R.string.hist_back_cd, isHindi),
-                                tint = colorScheme.onSurface,
-                                modifier = Modifier.size(19.dp)
-                            )
+                        Surface(
+                            shape = CircleShape,
+                            color = cardBg,
+                            border = BorderStroke(1.dp, colorScheme.outline),
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button) { onBackClick() }
+                                .testTag("consultation_history_back_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = context.localizedString(R.string.hist_back_cd, isHindi),
+                                    tint = colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
-                    }
 
-                    Text(
-                        text = context.localizedString(R.string.hist_title, isHindi),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                        Text(
+                            text = context.localizedString(R.string.hist_title, isHindi),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics { heading() }
+                        )
+                    }
+                    HorizontalDivider(color = colorScheme.outline, thickness = 1.dp)
                 }
             }
         }
@@ -328,12 +353,14 @@ fun ConsultationHistoryScreen(
                     val isSelected = selectedTabFilter == key
                     Surface(
                         shape = CircleShape,
-                        color = if (isSelected) colorScheme.primary else colorScheme.surfaceContainerLow,
+                        color = if (isSelected) colorScheme.primary else cardBg,
                         border = BorderStroke(1.dp, if (isSelected) colorScheme.primary else colorScheme.outline),
+                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(CircleShape)
-                            .clickable { selectedTabFilter = key }
+                            .semantics { selected = isSelected }
+                            .clickable(role = Role.Button) { selectedTabFilter = key }
                             .testTag("history_filter_$key")
                     ) {
                         Text(
@@ -362,82 +389,162 @@ fun ConsultationHistoryScreen(
                     .testTag("history_pull_to_refresh")
             ) {
                 if (isLoading) {
-                    Column(
+                    ConsultationHistorySkeletonList(
+                        loadingCd = context.localizedString(R.string.hist_loading_cd, isHindi),
+                        cardBg = cardBg
+                    )
+                } else if (hasLoadError && historyList.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = cardBg,
+                        border = BorderStroke(1.dp, colorScheme.outline),
+                        shadowElevation = 0.dp,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        DevSadhakCardSkeleton()
-                        DevDreamCardSkeleton()
-                        DevSadhakCardSkeleton()
-                    }
-                } else if (filteredList.isEmpty()) {
-                    val hasActiveFilters = selectedTabFilter != "all" || searchQuery.isNotBlank()
-                    Column(
-                        modifier = Modifier
+                            .fillMaxWidth()
                             .align(Alignment.Center)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.History,
-                            contentDescription = null,
-                            tint = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(54.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = context.localizedString(
-                                if (hasActiveFilters) R.string.hist_empty_filtered_title else R.string.hist_empty_title,
-                                isHindi
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = context.localizedString(
-                                if (hasActiveFilters) R.string.hist_empty_filtered_subtitle else R.string.hist_empty_subtitle,
-                                isHindi
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        if (hasActiveFilters) {
-                            OutlinedButton(
-                                onClick = {
-                                    selectedTabFilter = "all"
-                                    searchQuery = ""
-                                },
-                                shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("history_clear_filters_button")
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colorScheme.errorContainer,
+                                modifier = Modifier.size(56.dp)
                             ) {
-                                Text(
-                                    text = context.localizedString(R.string.hist_clear_filters_cta, isHindi),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = colorScheme.onErrorContainer,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
                             }
-                        } else {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = context.localizedString(R.string.hist_error_title, isHindi),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = context.localizedString(R.string.hist_error_subtitle, isHindi),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
                             OutlinedButton(
                                 onClick = { refreshHistory() },
                                 shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, colorScheme.primary),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("history_retry_button")
                             ) {
                                 Text(
-                                    text = context.localizedString(R.string.hist_refresh, isHindi),
+                                    text = context.localizedString(R.string.settings_retry, isHindi),
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color = colorScheme.primary
                                 )
+                            }
+                        }
+                    }
+                } else if (filteredList.isEmpty()) {
+                    val hasActiveFilters = selectedTabFilter != "all" || searchQuery.isNotBlank()
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = cardBg,
+                        border = BorderStroke(1.dp, colorScheme.outline),
+                        shadowElevation = 0.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.Center)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.85f else 0.7f),
+                                border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.25f)),
+                                modifier = Modifier.size(56.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.History,
+                                        contentDescription = null,
+                                        tint = colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = context.localizedString(
+                                    if (hasActiveFilters) R.string.hist_empty_filtered_title else R.string.hist_empty_title,
+                                    isHindi
+                                ),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = context.localizedString(
+                                    if (hasActiveFilters) R.string.hist_empty_filtered_subtitle else R.string.hist_empty_subtitle,
+                                    isHindi
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            if (hasActiveFilters) {
+                                OutlinedButton(
+                                    onClick = {
+                                        selectedTabFilter = "all"
+                                        searchQuery = ""
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(1.dp, colorScheme.primary),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("history_clear_filters_button")
+                                ) {
+                                    Text(
+                                        text = context.localizedString(R.string.hist_clear_filters_cta, isHindi),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.primary
+                                    )
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { refreshHistory() },
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(1.dp, colorScheme.primary),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("history_retry_button")
+                                ) {
+                                    Text(
+                                        text = context.localizedString(R.string.hist_refresh, isHindi),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }
@@ -557,13 +664,130 @@ fun ConsultationHistoryScreen(
     if (disputeStatusMessage != null) {
         AlertDialog(
             onDismissRequest = { disputeStatusMessage = null },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = cardBg,
             title = { Text(stringResource(R.string.history_dispute_status_title), fontWeight = FontWeight.Bold) },
             text = { Text(disputeStatusMessage ?: "") },
             confirmButton = {
-                Button(onClick = { disputeStatusMessage = null }) {
+                Button(
+                    onClick = { disputeStatusMessage = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text(stringResource(R.string.history_dispute_ok))
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun ConsultationHistorySkeletonList(
+    loadingCd: String,
+    cardBg: androidx.compose.ui.graphics.Color
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics { contentDescription = loadingCd }
+            .testTag("history_loading_shimmer"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        repeat(3) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, colorScheme.outline),
+                shadowElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .background(devShimmerBrush())
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(devShimmerBrush())
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                DevShimmerBox(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.55f)
+                                        .height(14.dp),
+                                    cornerRadius = 6.dp
+                                )
+                                DevShimmerBox(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.36f)
+                                        .height(11.dp),
+                                    cornerRadius = 5.dp
+                                )
+                            }
+                            DevShimmerBox(
+                                modifier = Modifier
+                                    .width(48.dp)
+                                    .height(20.dp),
+                                cornerRadius = 6.dp
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DevShimmerBox(
+                                modifier = Modifier
+                                    .width(84.dp)
+                                    .height(22.dp),
+                                cornerRadius = 8.dp
+                            )
+                            DevShimmerBox(
+                                modifier = Modifier
+                                    .width(72.dp)
+                                    .height(22.dp),
+                                cornerRadius = 8.dp
+                            )
+                        }
+                        HorizontalDivider(color = colorScheme.outline.copy(alpha = 0.5f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DevShimmerBox(
+                                modifier = Modifier
+                                    .width(104.dp)
+                                    .height(14.dp),
+                                cornerRadius = 6.dp
+                            )
+                            DevShimmerBox(
+                                modifier = Modifier
+                                    .width(92.dp)
+                                    .height(30.dp),
+                                cornerRadius = 10.dp
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

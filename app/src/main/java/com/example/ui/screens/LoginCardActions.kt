@@ -66,11 +66,13 @@ internal fun LoginPrimaryOtpButton(
     isInspectionMode: Boolean,
     selectedLanguage: LoginLanguage,
     primarySaffron: Color,
+    activeContentColor: Color = MaterialTheme.colorScheme.onPrimary,
     otpSuccessComposition: LottieComposition?,
     otpSuccessProgress: Float,
     otpSuccessDynamicProperties: LottieDynamicProperties,
     onClick: () -> Unit
 ) {
+    val isDark = LocalDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
     val ctaVisualState = when {
         isOtpRequestSuccess -> OtpButtonVisualState.SUCCESS
@@ -78,13 +80,14 @@ internal fun LoginPrimaryOtpButton(
         else -> OtpButtonVisualState.IDLE
     }
     val isActiveVisual = isPhoneValid || isOtpRequestSuccess || isSubmitting
+    val disabledContainerColor = if (isDark) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainer
     val animatedContainerColor by animateColorAsState(
-        targetValue = if (isActiveVisual) primarySaffron else colorScheme.surfaceContainerHigh,
+        targetValue = if (isActiveVisual) primarySaffron else disabledContainerColor,
         animationSpec = tween(durationMillis = 220),
         label = "otp_cta_container_color"
     )
     val animatedContentColor by animateColorAsState(
-        targetValue = if (isActiveVisual) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+        targetValue = if (isActiveVisual) activeContentColor else colorScheme.onSurfaceVariant,
         animationSpec = tween(durationMillis = 220),
         label = "otp_cta_content_color"
     )
@@ -101,8 +104,9 @@ internal fun LoginPrimaryOtpButton(
         enabled = isPhoneValid && !isBusy,
         shape = RoundedCornerShape(14.dp),
         colors = ctaButtonColors,
+        border = if (isActiveVisual) null else BorderStroke(1.dp, colorScheme.outline),
         elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = if (isActiveVisual) 1.dp else 0.dp,
+            defaultElevation = if (isActiveVisual && !isDark) 1.5.dp else 0.dp,
             disabledElevation = 0.dp
         ),
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
@@ -146,7 +150,7 @@ internal fun LoginPrimaryOtpButton(
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
                             strokeWidth = 2.dp,
-                            color = colorScheme.onPrimary
+                            color = animatedContentColor
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
@@ -207,7 +211,8 @@ internal fun LoginSocialAndGuestActions(
     titleInk: Color,
     mutedInk: Color,
     onGoogleClick: () -> Unit,
-    onGuestClick: () -> Unit
+    onGuestClick: () -> Unit,
+    googleButtonBg: Color = cardBg
 ) {
     val isDark = LocalDarkTheme.current
     val googleLabel = loginText(R.string.login_btn_google_cd, selectedLanguage)
@@ -221,8 +226,11 @@ internal fun LoginSocialAndGuestActions(
             onClick = onGoogleClick,
             enabled = !isBusy,
             shape = RoundedCornerShape(14.dp),
-            color = if (isBusy) cardBg.copy(alpha = 0.6f) else cardBg,
-            border = BorderStroke(1.dp, outlineColor),
+            color = if (isBusy) googleButtonBg.copy(alpha = 0.65f) else googleButtonBg,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (isBusy) outlineColor.copy(alpha = 0.6f) else outlineColor
+            ),
             shadowElevation = if (isDark || isBusy) 0.dp else 1.5.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -249,15 +257,15 @@ internal fun LoginSocialAndGuestActions(
                 Text(
                     text = googleLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = if (isBusy) titleInk.copy(alpha = 0.48f) else titleInk,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isBusy) titleInk.copy(alpha = 0.55f) else titleInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         TextButton(
             onClick = onGuestClick,
