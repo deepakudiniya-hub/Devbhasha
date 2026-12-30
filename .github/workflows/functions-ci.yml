@@ -44,9 +44,18 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install dependencies
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install dependencies (functions)
         working-directory: functions
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+
+      - name: Install dependencies (root)
+        run: npm ci --no-audit --no-fund
 
       - name: Syntax check
         run: |
@@ -60,3 +69,6 @@ jobs:
       - name: Unit tests (session policy)
         working-directory: functions
         run: node --test session-policy.test.js
+
+      - name: Rules & integration tests
+        run: npm run test:rules

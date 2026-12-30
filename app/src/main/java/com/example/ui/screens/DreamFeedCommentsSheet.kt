@@ -162,13 +162,9 @@ fun DreamCommentsSheetContent(
     val colorScheme = MaterialTheme.colorScheme
     val fieldBg = if (isDark) colorScheme.surfaceContainerLow else colorScheme.surfaceContainerLowest
 
-    val seekerName = if (dream.isAnonymous) {
-        context.localizedString(R.string.dream_anonymous_author, isHindi)
-    } else {
-        dream.authorName.trim()
-            .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
-            ?: context.localizedString(R.string.dream_seeker_default, isHindi)
-    }
+    val seekerName = dream.authorName.trim()
+        .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
+        ?: context.localizedString(R.string.dream_seeker_default, isHindi)
 
     Column(
         modifier = modifier

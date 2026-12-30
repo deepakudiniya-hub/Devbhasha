@@ -139,9 +139,6 @@ internal fun sadhakLanguageLabels(sadhak: SadhakItem, context: Context, isHindi:
     if (sadhakSupportsLanguage(sadhak, SadhakLanguageFilter.SANSKRIT)) {
         out += context.localizedString(R.string.sadhak_lang_sanskrit, isHindi)
     }
-    if (out.isEmpty()) {
-        out += context.localizedString(R.string.sadhak_lang_hindi, isHindi)
-    }
     return out
 }
 

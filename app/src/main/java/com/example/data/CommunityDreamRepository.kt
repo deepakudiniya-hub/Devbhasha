@@ -84,27 +84,25 @@ class CommunityDreamRepository(context: Context) {
                             var dreamText = doc.getString("dreamText") ?: ""
                             @Suppress("UNCHECKED_CAST")
                             var tags = (doc.get("tags") as? List<String>) ?: emptyList()
-                            val timestamp = doc.getLong("timestamp")
+                            val timestamp = doc.getTimestamp("timestamp")?.toDate()?.time
+                                ?: doc.getLong("timestamp")
                                 ?: doc.getTimestamp("createdAt")?.toDate()?.time
-                                ?: System.currentTimeMillis()
+                                ?: 0L
                             val likeCount = (doc.getLong("likeCount") ?: 0L).toInt()
                             val commentCount = (doc.getLong("commentCount") ?: 0L).toInt()
 
-                            val isAnonymous = doc.getBoolean("isAnonymous") == true
-                            val resolvedAuthorName = if (isAnonymous) {
-                                "साधक भक्त"
-                            } else if (rawAuthorName.isBlank() || rawAuthorName.equals("Anonymous", ignoreCase = true)) {
+                            val resolvedAuthorName = if (rawAuthorName.isBlank() || rawAuthorName.equals("Anonymous", ignoreCase = true)) {
                                 "Seeker"
                             } else {
                                 rawAuthorName
                             }
-                            val resolvedCity = if (isAnonymous) "" else authorCity
+                            val resolvedCity = authorCity
 
                             val topSadhakData = doc.get("topSadhakComment") as? Map<*, *>
                             val topSadhakComment = topSadhakData?.let {
                                 val tsValue = when (val rawTs = it["timestamp"] ?: it["createdAt"]) {
-                                    is Number -> rawTs.toLong()
                                     is Timestamp -> rawTs.toDate().time
+                                    is Number -> rawTs.toLong()
                                     else -> 0L
                                 }
                                 SadhakCommentSnippet(
@@ -129,10 +127,10 @@ class CommunityDreamRepository(context: Context) {
                                 timestamp = timestamp,
                                 likeCount = likeCount,
                                 commentCount = commentCount,
-                                isAnonymous = isAnonymous,
+                                isAnonymous = false,
                                 topSadhakComment = topSadhakComment,
-                                authorAvatarId = if (isAnonymous) "" else authorAvatarId,
-                                authorPhotoUrl = if (isAnonymous) "" else authorPhotoUrl
+                                authorAvatarId = authorAvatarId,
+                                authorPhotoUrl = authorPhotoUrl
                             )
                         } catch (e: Exception) {
                             Log.w(TAG, "Failed to parse dream document ${doc.id}: ${e.message}")
@@ -210,19 +208,16 @@ class CommunityDreamRepository(context: Context) {
         authorCity: String = "",
         customTags: List<String> = emptyList(),
         authorAvatarId: String = "",
-        authorPhotoUrl: String = "",
-        isAnonymous: Boolean = false
+        authorPhotoUrl: String = ""
     ): Result<PublicDreamItem> {
         return try {
             val dreamId = UUID.randomUUID().toString()
-            val finalAuthor = if (isAnonymous) {
-                "साधक भक्त"
-            } else {
-                authorName.trim().takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) } ?: "Seeker"
-            }
-            val finalCity = if (isAnonymous) "" else authorCity.trim()
-            val cleanAvatarId = if (isAnonymous) "" else sanitizeAvatarId(authorAvatarId)
-            val cleanPhotoUrl = if (isAnonymous) "" else sanitizePhotoUrl(authorPhotoUrl)
+            val finalAuthor = authorName.trim()
+                .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
+                ?: "Seeker"
+            val finalCity = authorCity.trim()
+            val cleanAvatarId = sanitizeAvatarId(authorAvatarId)
+            val cleanPhotoUrl = sanitizePhotoUrl(authorPhotoUrl)
             val detectedTags = autoDetectVedicTags(dreamText)
             val extractedTags = if (customTags.isNotEmpty()) {
                 (customTags + detectedTags).distinct().take(4)
@@ -241,7 +236,7 @@ class CommunityDreamRepository(context: Context) {
                 timestamp = now,
                 likeCount = 0,
                 commentCount = 0,
-                isAnonymous = isAnonymous,
+                isAnonymous = false,
                 authorAvatarId = cleanAvatarId,
                 authorPhotoUrl = cleanPhotoUrl
             )
@@ -252,11 +247,11 @@ class CommunityDreamRepository(context: Context) {
                 "authorName" to finalAuthor,
                 "dreamText" to dreamText.trim(),
                 "tags" to extractedTags,
-                "timestamp" to now,
+                "timestamp" to FieldValue.serverTimestamp(),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "likeCount" to 0,
                 "commentCount" to 0,
-                "isAnonymous" to isAnonymous,
+                "isAnonymous" to false,
                 "authorAvatarId" to cleanAvatarId,
                 "authorPhotoUrl" to cleanPhotoUrl
             )
@@ -286,7 +281,7 @@ class CommunityDreamRepository(context: Context) {
             if (isCurrentlyLiked) {
                 likeDocRef.delete().await()
             } else {
-                likeDocRef.set(mapOf("userId" to userId, "timestamp" to System.currentTimeMillis())).await()
+                likeDocRef.set(mapOf("userId" to userId, "timestamp" to FieldValue.serverTimestamp())).await()
             }
 
             Result.success(!isCurrentlyLiked)
@@ -351,7 +346,7 @@ class CommunityDreamRepository(context: Context) {
                 "userId" to userId,
                 "authorName" to commentItem.authorName,
                 "text" to text.trim(),
-                "timestamp" to now,
+                "timestamp" to FieldValue.serverTimestamp(),
                 "authorRole" to authorRole,
                 "authorAvatarId" to cleanAvatarId,
                 "authorPhotoUrl" to cleanPhotoUrl

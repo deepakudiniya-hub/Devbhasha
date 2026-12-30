@@ -194,11 +194,25 @@ test('SESSION_30 ₹999, 30 min = 99900 charge, payout 49950', () => {
     pricePerMinPaise: 0,
     providerAccepted: true,
     startedAt: 100000,
+    seekerJoinedAt: 100000,
   }, 100000 + 30 * 60000);
   assert.equal(res.charged, 99900);
   assert.equal(res.payout, 49950);
   assert.equal(res.refund, 0);
   assert.equal(res.minutes, 30);
+
+  const unjoined = settlement({
+    type: 'SESSION_30',
+    amountPaise: 99900,
+    reservedPaise: 99900,
+    pricePerMinPaise: 0,
+    providerAccepted: true,
+    acceptedAt: 100000,
+    startedAt: 100000,
+    seekerJoinedAt: null,
+  }, 100000 + 30 * 60000);
+  assert.equal(unjoined.charged, 0);
+  assert.equal(unjoined.refund, 99900);
 });
 
 test('Chat ₹20/min, 7 min = 14000 charge', () => {
@@ -427,15 +441,16 @@ test('P0 backend contracts: userId-only comment check, webhook status retries, t
   assert.equal(hasNotificationLogIndex, true);
 });
 
-test('50:50 revenue share and 18% exclusive GST contracts in index.js', () => {
+test('50:50 revenue share and GST_ENABLED=false contracts in index.js', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const indexSrc = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
 
   assert.match(indexSrc, /const SADHAK_SHARE_PERCENT\s*=\s*50;/);
   assert.match(indexSrc, /sadhakSharePercent:\s*50,/);
-  assert.match(indexSrc, /const GST_RATE_PERCENT\s*=\s*18;/);
-  assert.match(indexSrc, /const gstPaise\s*=\s*Math\.round\(amountPaise \* GST_RATE_PERCENT \/ 100\);/);
+  assert.match(indexSrc, /const GST_ENABLED\s*=\s*false;/);
+  assert.match(indexSrc, /const GST_RATE_PERCENT\s*=\s*0;/);
+  assert.match(indexSrc, /const gstPaise\s*=\s*GST_ENABLED\s*\?\s*Math\.round\(amountPaise \* GST_RATE_PERCENT \/ 100\)\s*:\s*0;/);
   assert.match(indexSrc, /const payablePaise\s*=\s*amountPaise \+ gstPaise;/);
   assert.match(indexSrc, /amount:\s*payablePaise,/);
   assert.match(indexSrc, /const expectedPayablePaise\s*=\s*Number\(order\.payablePaise \?\? order\.amountPaise\);/);

@@ -42,7 +42,11 @@ internal data class RechargeGstBreakdown(
 internal fun computeRechargeGstBreakdown(activeAmountRupees: Int): RechargeGstBreakdown {
     val safeRupees = activeAmountRupees.coerceAtLeast(0)
     val basePaise = safeRupees * 100L
-    val gstPaise = kotlin.math.round(basePaise * 0.18).toLong()
+    val gstPaise = if (com.example.utils.Constants.GST_ENABLED) {
+        kotlin.math.round(basePaise * com.example.utils.Constants.GST_RATE_PERCENT / 100.0).toLong()
+    } else {
+        0L
+    }
     val payablePaise = basePaise + gstPaise
     return RechargeGstBreakdown(
         basePaise = basePaise,
@@ -101,23 +105,6 @@ internal fun RechargeSummaryCard(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = inkPrimary
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = context.localizedString(R.string.recharge_summary_gst, isHi),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = inkMuted
-                )
-                Text(
-                    text = "+₹$formattedGst",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = inkPrimary,
-                    modifier = Modifier.testTag("recharge_summary_gst_value")
                 )
             }
             if (bonusAmount > 0) {

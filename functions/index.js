@@ -86,11 +86,11 @@ async function getServerConfig() {
   const priv = privSnap.exists ? privSnap.data() : {};
   const settings = settingsSnap.exists ? settingsSnap.data() : {};
   _serverConfigCache = {
-    sadhakSharePercent: 50,
     videoCallEnabled: false,
     agreementVersion: "2.0",
     ...settings,
     ...priv,
+    sadhakSharePercent: 50,
   };
   _serverConfigCachedAt = now;
   return _serverConfigCache;
@@ -123,14 +123,15 @@ const FREE_TRIAL = Object.freeze({
   freeMinutes: 5,
   sadhakPayoutPaise: 5000, // ₹50 fixed subsidy to the sadhak for the first 5 free minutes
 });
-const SADHAK_SHARE_PERCENT = 50; // Devbhasha keeps the remaining 50%
+const SADHAK_SHARE_PERCENT = 50; // Devbhasha keeps the remaining 50% (hard lock)
 // Answered text questions (legacy flow): fixed server price, same as the
 // previous default in this file (₹51). The client can no longer set it.
 const QUESTION_PRICE_PAISE = 5100;
 
 const SESSION_TYPES = ["DREAM_CHAT", "DREAM_CALL", "CHAT_PER_MIN", "CALL_PER_MIN", "SESSION_30"];
 const CALL_TYPES = ["DREAM_CALL", "CALL_PER_MIN", "SESSION_30"]; // types that may get an Agora token
-const GST_RATE_PERCENT = 18; // Exclusive 18% GST charged on wallet recharges
+const GST_ENABLED = false; // Hard lock: GST disabled
+const GST_RATE_PERCENT = 0; // Hard lock: gstPaise = 0
 const MIN_RECHARGE_PAISE = 10000; // ₹100 minimum recharge
 const MAX_RECHARGE_PAISE = 500000; // ₹5,000 cap per recharge
 const FIRST_RECHARGE_MIN_PAISE = 10000; // ₹100 minimum recharge for first-recharge cashback
@@ -138,11 +139,16 @@ const FIRST_RECHARGE_BONUS_PAISE = 10000; // ₹100 cashback on first eligible r
 const MIN_REFERRAL_QUALIFYING_PAISE = 10000; // ₹100 minimum recharge to trigger referral bonus
 const REFERRAL_BONUS_PAISE = 10000; // ₹100 referral bonus for referee and referrer (on first paid recharge)
 
+function normalizeE164Phone(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length === 12 && digits.startsWith("91")) return `+${digits}`;
+  if (digits.length >= 11 && digits.length <= 15) return `+${digits}`;
+  return "";
+}
+
 async function sadhakPayoutFor(paidPaise) {
-  const config = await getServerConfig();
-  const share=config.sadhakSharePercent ?? SADHAK_SHARE_PERCENT;
-  if(!Number.isInteger(share) || share<0 || share>100) throw new HttpsError('failed-precondition','Invalid revenue share configuration.');
-  return Math.floor(paidPaise*share/100);
+  return Math.floor(Math.max(0, Number(paidPaise) || 0) * SADHAK_SHARE_PERCENT / 100);
 }
 
 // ---------------------------------------------------------------------------
@@ -247,9 +253,18 @@ function requireId(value, name) {
   return s;
 }
 
-function balancePaiseOf(snapshot) {
+function walletBalanceOf(snapshot) {
   const v = snapshot.exists ? snapshot.get("walletBalance") : 0;
   return Number.isInteger(v) ? v : 0;
+}
+
+function bonusBalanceOf(snapshot) {
+  const v = snapshot.exists ? snapshot.get("bonusBalance") : 0;
+  return Number.isInteger(v) ? v : 0;
+}
+
+function balancePaiseOf(snapshot) {
+  return walletBalanceOf(snapshot);
 }
 
 function millisOf(ts) {
@@ -281,7 +296,7 @@ function channelFor(sessionId) {
 exports.createRazorpayOrder = onCall({ secrets: RAZORPAY_SECRETS }, async (request) => {
   const uid = requireUid(request);
   const amountPaise = requireRechargePaise(request.data && request.data.amountPaise);
-  const gstPaise = Math.round(amountPaise * GST_RATE_PERCENT / 100);
+  const gstPaise = GST_ENABLED ? Math.round(amountPaise * GST_RATE_PERCENT / 100) : 0;
   const payablePaise = amountPaise + gstPaise;
 
   const userSnap = await db.collection("users").doc(uid).get();
@@ -424,6 +439,8 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
       return {
         alreadyProcessed: true,
         balancePaise: balancePaiseOf(userSnap),
+        walletBalancePaise: walletBalanceOf(userSnap),
+        bonusBalancePaise: bonusBalanceOf(userSnap),
         creditedPaise: order.amountPaise + prevBonus + prevReferral,
         rechargePaise: order.amountPaise,
         gstPaise: recordedGstPaise,
@@ -439,6 +456,8 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
       return {
         alreadyProcessed: true,
         balancePaise: balancePaiseOf(userSnap),
+        walletBalancePaise: walletBalanceOf(userSnap),
+        bonusBalancePaise: bonusBalanceOf(userSnap),
         creditedPaise: order.amountPaise + prevBonus + prevReferral,
         rechargePaise: order.amountPaise,
         gstPaise: recordedGstPaise,
@@ -448,12 +467,15 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
       };
     }
     const userData = userSnap.exists ? userSnap.data() || {} : {};
-    const rawPhone = String(userData.phone || userData.phoneNumber || "").replace(/\s+/g, "").trim();
-    const phoneHash = rawPhone ? crypto.createHash("sha256").update(rawPhone).digest("hex") : "";
+    const verifiedPhone = userData.phoneVerified === true
+      ? normalizeE164Phone(userData.phone || userData.phoneNumber || "")
+      : "";
+    const phoneHash = verifiedPhone ? crypto.createHash("sha256").update(verifiedPhone).digest("hex") : "";
     const phoneBonusRef = phoneHash ? db.collection("bonusClaimsByPhone").doc(`first_${phoneHash}`) : null;
     const phoneBonusSnap = phoneBonusRef ? await tx.get(phoneBonusRef) : { exists: false };
 
     const firstRechargeEligible =
+      Boolean(phoneHash) &&
       order.amountPaise >= FIRST_RECHARGE_MIN_PAISE &&
       userData.firstRechargeBonusClaimed !== true &&
       userData.firstRechargeCompleted !== true &&
@@ -532,6 +554,8 @@ async function creditCapturedPayment(uid, rawOrderId, rawPaymentId) {
     return {
       alreadyProcessed: false,
       balancePaise: balancePaiseOf(userSnap) + totalCredited,
+      walletBalancePaise: walletBalanceOf(userSnap) + order.amountPaise,
+      bonusBalancePaise: bonusBalanceOf(userSnap) + firstRechargeBonus + referralBonus,
       creditedPaise: totalCredited,
       rechargePaise: order.amountPaise,
       gstPaise: recordedGstPaise,
@@ -813,7 +837,7 @@ async function settleLegacySession(sessionId, endedBy) {
 
     const sadhakPayoutPaise = s.isFreeTrial
       ? (s.providerAccepted === true && s.seekerParticipated === true && s.providerParticipated === true ? FREE_TRIAL.sadhakPayoutPaise : 0)
-      : await sadhakPayoutFor(amountPaise);
+      : Math.floor(Math.max(0, amountPaise) * SADHAK_SHARE_PERCENT / 100);
     const platformSharePaise = Math.max(0, amountPaise - sadhakPayoutPaise);
 
     const expireAt = Timestamp.fromMillis(nowMs + 365 * 24 * 60 * 60 * 1000);
@@ -1121,9 +1145,18 @@ async function executeSettleQuestion(questionId) {
 
     const chargePaise = QUESTION_PRICE_PAISE; // never read from the document
     const hasHold = Number(qData.holdPaise || 0) === chargePaise;
-    const paidPart = hasHold && Number.isSafeInteger(qData.paidHoldPaise) ? qData.paidHoldPaise : chargePaise;
-    const bonusPart = hasHold && Number.isSafeInteger(qData.bonusHoldPaise) ? qData.bonusHoldPaise : 0;
-    const payoutPaise = await sadhakPayoutFor(paidPart);
+    let paidPart = chargePaise;
+    let bonusPart = 0;
+    if (hasHold) {
+      const rawPaid = Number.isSafeInteger(qData.paidHoldPaise) ? qData.paidHoldPaise : chargePaise;
+      const rawBonus = Number.isSafeInteger(qData.bonusHoldPaise) ? qData.bonusHoldPaise : 0;
+      if (rawPaid < 0 || rawBonus < 0 || rawPaid + rawBonus !== chargePaise) {
+        return { skipped: true, reason: "invalid_hold_split" };
+      }
+      paidPart = rawPaid;
+      bonusPart = rawBonus;
+    }
+    const payoutPaise = Math.floor(Math.max(0, paidPart) * SADHAK_SHARE_PERCENT / 100);
 
     const userRef = db.collection("users").doc(userId);
     const provRef = db.collection("providers").doc(providerId);
@@ -1683,11 +1716,18 @@ exports.adminSetRole = onCall(async (request) => {
   if (role === "none") {
     delete newClaims.admin;
     delete newClaims.role;
-  } else if (role === "super_admin" || role === "admin") {
+    newClaims.super_admin = false;
+  } else if (role === "super_admin") {
     newClaims.admin = true;
+    newClaims.super_admin = true;
+    newClaims.role = role;
+  } else if (role === "admin") {
+    newClaims.admin = true;
+    newClaims.super_admin = false;
     newClaims.role = role;
   } else {
     delete newClaims.admin;
+    newClaims.super_admin = false;
     newClaims.role = role;
   }
 
@@ -1899,21 +1939,27 @@ exports.adminRefundToWallet = onCall(async (request) => {
   });
 
   if (result && result.success && !result.alreadyProcessed && result.isRechargeSource && result.rzpPaymentId) {
+    const idempotencyKey = `refund_${referenceId}_${refundDocId}`;
     try {
       const rzpRefund = await razorpayClient().payments.refund(result.rzpPaymentId, {
         amount: amountPaise,
-        notes: { reason, refundId: refundDocId, referenceType, referenceId },
+        notes: { reason, refundId: refundDocId, referenceType, referenceId, idempotencyKey },
       });
       await refundRef.set({
         status: "completed",
+        idempotencyKey,
         razorpayRefundId: rzpRefund?.id || "",
         completedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
       result.razorpayRefundId = rzpRefund?.id || "";
     } catch (err) {
+      const statusCode = Number(err?.statusCode || 0);
+      const nextStatus = statusCode >= 400 && statusCode < 500 ? "failed" : "needs_reconciliation";
       await refundRef.set({
-        status: "failed",
+        status: nextStatus,
+        idempotencyKey,
         error: String(err?.message || "Razorpay refund failed").slice(0, 300),
+        updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
       throw new HttpsError("internal", "Razorpay refund failed.");
     }
@@ -2715,8 +2761,9 @@ async function executePurgeExpiredChats() {
     let progressed = false;
     for (const doc of expiredSessionsSnap.docs) {
       const createdMs = getRecordMillis(doc.get("createdAt")) || 0;
-      if (createdMs > 0 && createdMs > eightYearsAgoMs) {
-        // Retain financial record for 8 years; scrub PII instead of deleting.
+      if (createdMs === 0 || createdMs > eightYearsAgoMs) {
+        // Retain financial record for 8 years (including legacy docs missing createdAt); scrub PII instead of deleting.
+        const fallbackCreatedMs = createdMs > 0 ? createdMs : Date.now();
         batch.update(doc.ref, {
           seekerName: FieldValue.delete(),
           providerName: FieldValue.delete(),
@@ -2724,7 +2771,7 @@ async function executePurgeExpiredChats() {
           phone: FieldValue.delete(),
           phoneNumber: FieldValue.delete(),
           piiScrubbed: true,
-          expireAt: Timestamp.fromMillis(createdMs + 8 * 365 * 86400000),
+          expireAt: Timestamp.fromMillis(fallbackCreatedMs + 8 * 365 * 86400000),
         });
       } else {
         batch.delete(doc.ref);
@@ -2738,20 +2785,24 @@ async function executePurgeExpiredChats() {
     if (!progressed || expiredSessionsSnap.size < BATCH_LIMIT) break;
   }
 
-  // 4. Expired callableRateLimits (paginated)
-  for (;;) {
-    const expiredRlSnap = await db.collection("callableRateLimits")
-      .where("expireAt", "<=", now)
-      .limit(BATCH_LIMIT)
-      .get();
-    if (expiredRlSnap.empty) break;
-    for (const doc of expiredRlSnap.docs) {
-      batch.delete(doc.ref);
-      batchOps++;
-      if (batchOps >= BATCH_LIMIT) await flushBatch();
+  // 4. Expired callableRateLimits (paginated, limit 400)
+  try {
+    for (;;) {
+      const expiredRlSnap = await db.collection("callableRateLimits")
+        .where("expireAt", "<=", now)
+        .limit(400)
+        .get();
+      if (expiredRlSnap.empty) break;
+      for (const doc of expiredRlSnap.docs) {
+        batch.delete(doc.ref);
+        batchOps++;
+        if (batchOps >= BATCH_LIMIT) await flushBatch();
+      }
+      await flushBatch();
+      if (expiredRlSnap.size < 400) break;
     }
-    await flushBatch();
-    if (expiredRlSnap.size < BATCH_LIMIT) break;
+  } catch (rlErr) {
+    console.warn("purgeExpiredChats: callableRateLimits cleanup skipped:", rlErr?.message || rlErr);
   }
 
   console.log(`purgeExpiredChats complete: deleted ${deletedMessagesCount} messages, ${deletedChatsCount} chats, ${deletedSessionsCount} sessions.`);
@@ -3416,15 +3467,21 @@ exports.onSessionMessage = onDocumentCreated(
 exports.acceptSadhakAgreement = onCall(async (request) => {
   const uid = requireUid(request);
   const data = request.data || {};
+  if (data.accepted !== true) {
+    throw new HttpsError("failed-precondition", "Agreement acceptance must be explicitly confirmed.");
+  }
   const config = await getServerConfig();
   const requiredVersion = config.agreementVersion || "2.0";
   const suppliedVersion = (typeof data.version === "string" && data.version.trim())
     ? data.version.trim()
     : ((typeof data.agreementVersion === "string" && data.agreementVersion.trim()) ? data.agreementVersion.trim() : "");
-  const version = suppliedVersion || requiredVersion;
-  if (version !== requiredVersion) {
+  if (!suppliedVersion) {
+    throw new HttpsError("invalid-argument", "Agreement version is required.");
+  }
+  if (suppliedVersion !== requiredVersion) {
     throw new HttpsError("failed-precondition", "Agreement version is no longer current.");
   }
+  const version = suppliedVersion;
   const deviceId = typeof data.deviceId === "string" ? data.deviceId.trim().slice(0, 128) : "";
   const appVersion = typeof data.appVersion === "string" ? data.appVersion.trim().slice(0, 64) : "";
 
@@ -3813,11 +3870,14 @@ exports.processComplaintHolds = onSchedule("every 24 hours", async () => {
             walletPatch.arrearsPaise = FieldValue.increment(arrearsAdded);
           }
 
+          const bonusUsedPaise = Math.min(refundAmountPaise, Math.max(0, Number(fresh.bonusUsedPaise || fresh.bonusHoldPaise || 0)));
+          const paidRefundPaise = Math.max(0, refundAmountPaise - bonusUsedPaise);
+
           if (seekerId && refundAmountPaise > 0 && !alreadyRefunded) {
-            tx.set(db.doc(`users/${seekerId}`), {
-              walletBalance: FieldValue.increment(refundAmountPaise),
-              updatedAt: FieldValue.serverTimestamp()
-            }, { merge: true });
+            const seekerPatch = { updatedAt: FieldValue.serverTimestamp() };
+            if (paidRefundPaise > 0) seekerPatch.walletBalance = FieldValue.increment(paidRefundPaise);
+            if (bonusUsedPaise > 0) seekerPatch.bonusBalance = FieldValue.increment(bonusUsedPaise);
+            tx.set(db.doc(`users/${seekerId}`), seekerPatch, { merge: true });
           }
 
           tx.set(walletRef, walletPatch, { merge: true });
@@ -3830,6 +3890,8 @@ exports.processComplaintHolds = onSchedule("every 24 hours", async () => {
               seekerId,
               sessionId,
               amountPaise: alreadyRefunded ? 0 : refundAmountPaise,
+              paidRefundPaise: alreadyRefunded ? 0 : paidRefundPaise,
+              bonusRefundPaise: alreadyRefunded ? 0 : bonusUsedPaise,
               alreadyRefundedViaAdmin: priorAdminRefundSnap.exists,
               providerDebitPaise: actualDebit,
               arrearsPaise: arrearsAdded,

@@ -143,13 +143,18 @@ object DeviceIntegrityManager {
         var process: Process? = null
         return try {
             process = Runtime.getRuntime().exec(arrayOf("getprop", name))
+            val finished = process.waitFor(2L, java.util.concurrent.TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                return null
+            }
             BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
                 reader.readLine()?.trim()
             }
         } catch (_: Exception) {
             null
         } finally {
-            runCatching { process?.destroy() }
+            runCatching { process?.destroyForcibly() }
         }
     }
 

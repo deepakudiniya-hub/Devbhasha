@@ -48,17 +48,16 @@ class SadhakReviewsTest {
                 "userId" to "secret_uid_123"
             )
         )
-        assertNotNull(parsed)
-        assertEquals("r_ok", parsed!!.reviewId)
-        assertEquals(5, parsed.rating)
-        assertEquals("Very peaceful session", parsed.comment)
-        assertEquals(listOf("Calm", "Practical"), parsed.tags)
-        assertTrue(parsed.isAnonymous)
-        assertEquals(1_700_000_000_000L, parsed.createdAtMillis)
+        val parsedNonNull = requireNotNull(parsed)
+        assertEquals("r_ok", parsedNonNull.reviewId)
+        assertEquals(5, parsedNonNull.rating)
+        assertEquals("Very peaceful session", parsedNonNull.comment)
+        assertEquals(listOf("Calm", "Practical"), parsedNonNull.tags)
+        assertTrue(parsedNonNull.isAnonymous)
+        assertEquals(1_700_000_000_000L, parsedNonNull.createdAtMillis)
 
-        val nonAnon = parseSadhakReview("r_pub", mapOf("rating" to "4", "isAnonymous" to false))
-        assertNotNull(nonAnon)
-        assertEquals(4, nonAnon!!.rating)
+        val nonAnon = requireNotNull(parseSadhakReview("r_pub", mapOf("rating" to "4", "isAnonymous" to false)))
+        assertEquals(4, nonAnon.rating)
         assertFalse(nonAnon.isAnonymous)
     }
 }

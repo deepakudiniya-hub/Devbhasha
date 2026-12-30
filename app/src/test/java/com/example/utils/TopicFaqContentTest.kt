@@ -23,7 +23,7 @@ class TopicFaqContentTest {
     @Test
     fun everyTopicHasTenNonBlankItemsInBothLanguages() {
         expectedTopicIds.forEach { topicId ->
-            val topic = TopicFaqContent.get(topicId)!!
+            val topic = requireNotNull(TopicFaqContent.get(topicId))
             assertTrue("titleHi blank for $topicId", topic.titleHi.isNotBlank())
             assertTrue("subtitleHi blank for $topicId", topic.subtitleHi.isNotBlank())
             assertTrue("titleEn blank for $topicId", topic.titleEn.isNotBlank())
@@ -45,7 +45,7 @@ class TopicFaqContentTest {
     @Test
     fun englishContentContainsNoDevanagariCharacters() {
         expectedTopicIds.forEach { topicId ->
-            val topic = TopicFaqContent.get(topicId)!!
+            val topic = requireNotNull(TopicFaqContent.get(topicId))
             assertFalse("titleEn contains Devanagari for $topicId", devanagariRegex.containsMatchIn(topic.titleEn))
             assertFalse("subtitleEn contains Devanagari for $topicId", devanagariRegex.containsMatchIn(topic.subtitleEn))
             topic.itemsEn.forEachIndexed { idx, item ->
@@ -58,7 +58,7 @@ class TopicFaqContentTest {
     @Test
     fun languageHelpersReturnMatchingLocaleContent() {
         expectedTopicIds.forEach { topicId ->
-            val topic = TopicFaqContent.get(topicId)!!
+            val topic = requireNotNull(TopicFaqContent.get(topicId))
             assertEquals(topic.titleHi, topic.title(isHindi = true))
             assertEquals(topic.titleEn, topic.title(isHindi = false))
             assertEquals(topic.subtitleHi, topic.subtitle(isHindi = true))

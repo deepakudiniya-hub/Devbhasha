@@ -1086,7 +1086,7 @@ fun DreamEntryDetailDialog(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = entry.meaning!!,
+                                text = entry.meaning.orEmpty(),
                                 color = Ink,
                                 fontSize = 12.5.sp,
                                 lineHeight = 17.sp

@@ -174,7 +174,7 @@ fun LiveAudioCallScreen(
                 CallForegroundService.stop(context)
                 currentCallDocId?.let { cid ->
                     db.collection("active_calls").document(cid).update("status", "ENDED")
-                        .addOnFailureListener {}
+                        .addOnFailureListener { e -> CrashlyticsUtils.logNonFatal(e) }
                 }
                 showReviewDialog = true
             }
@@ -192,7 +192,7 @@ fun LiveAudioCallScreen(
         val activeId = currentCallDocId ?: sessionController.sessionId.takeIf { it.isNotBlank() }
         if (!activeId.isNullOrBlank()) {
             db.collection("active_calls").document(activeId).update("status", "ENDED")
-                .addOnFailureListener {}
+                .addOnFailureListener { e -> CrashlyticsUtils.logNonFatal(e) }
         }
         showReviewDialog = true
     }
@@ -203,6 +203,7 @@ fun LiveAudioCallScreen(
         CallForegroundService.stop(context)
         currentCallDocId?.let { cid ->
             db.collection("active_calls").document(cid).update("status", "ENDED")
+                .addOnFailureListener { e -> CrashlyticsUtils.logNonFatal(e) }
         }
         onEndCall()
     }
@@ -284,6 +285,8 @@ fun LiveAudioCallScreen(
         }
     }
 
+    val joiningSessionId = remember { java.util.concurrent.atomic.AtomicReference<String?>(null) }
+
     LaunchedEffect(sessionController.sessionId, hasMicPermission) {
         val sessionId = sessionController.sessionId
         if (sessionId.isBlank()) return@LaunchedEffect
@@ -293,6 +296,10 @@ fun LiveAudioCallScreen(
             AgoraVoiceManager.setMuted(isMuted)
             AgoraVoiceManager.setSpeaker(isSpeakerOn)
             return@LaunchedEffect
+        }
+        if (!joiningSessionId.compareAndSet(null, sessionId)) {
+            if (joiningSessionId.get() == sessionId) return@LaunchedEffect
+            joiningSessionId.set(sessionId)
         }
         val displayName = if (isHindi) sadhak.nameHi.ifBlank { sadhak.nameEn } else sadhak.nameEn.ifBlank { sadhak.nameHi }
         val generation = AgoraVoiceManager.prepareNewCall()
@@ -335,10 +342,12 @@ fun LiveAudioCallScreen(
                         if (joined) {
                             AgoraVoiceManager.markActiveSession(sessionId)
                         } else {
+                            joiningSessionId.compareAndSet(sessionId, null)
                             CallForegroundService.stop(context)
                             callError = context.localizedString(R.string.call_err_connect_failed, isHindi)
                         }
                     } else {
+                        joiningSessionId.compareAndSet(sessionId, null)
                         CallForegroundService.stop(context)
                         callError = context.localizedString(R.string.call_err_engine_init_failed, isHindi)
                     }
@@ -367,6 +376,7 @@ fun LiveAudioCallScreen(
             Toast.makeText(context, sessionErrorText(err, isHindi), Toast.LENGTH_LONG).show()
             currentCallDocId?.let { cid ->
                 db.collection("active_calls").document(cid).update("status", "ENDED")
+                    .addOnFailureListener { e -> CrashlyticsUtils.logNonFatal(e) }
             }
             val minRate = if (sessionType == SessionType.SESSION_30) {
                 (if (sadhak.sessionPrice30Min <= 0) Pricing.MIN_SESSION_30_RUPEES else Pricing.clampSession30Price(sadhak.sessionPrice30Min)).toDouble()
@@ -396,6 +406,7 @@ fun LiveAudioCallScreen(
             if (!activeId.isNullOrBlank()) {
                 coroutineScope.launch { SessionBilling.confirmConnection(activeId) }
                 db.collection("active_calls").document(activeId).update("status", "CONNECTED")
+                    .addOnFailureListener { e -> CrashlyticsUtils.logNonFatal(e) }
             }
             isCallConnected = true
         }
@@ -411,6 +422,7 @@ fun LiveAudioCallScreen(
                     val activeId = currentCallDocId ?: sessionController.sessionId.takeIf { it.isNotBlank() }
                     if (!activeId.isNullOrBlank()) {
                         db.collection("active_calls").document(activeId).update("status", "ENDED")
+                            .addOnFailureListener { e -> CrashlyticsUtils.logNonFatal(e) }
                     }
                     showReviewDialog = true
                 }
@@ -500,6 +512,7 @@ fun LiveAudioCallScreen(
                 sessionController.end()
                 currentCallDocId?.let { cid ->
                     db.collection("active_calls").document(cid).update("status", "ENDED")
+                        .addOnFailureListener { e -> CrashlyticsUtils.logNonFatal(e) }
                 }
                 onEndCall()
             },
@@ -508,6 +521,7 @@ fun LiveAudioCallScreen(
                 sessionController.end()
                 currentCallDocId?.let { cid ->
                     db.collection("active_calls").document(cid).update("status", "ENDED")
+                        .addOnFailureListener { e -> CrashlyticsUtils.logNonFatal(e) }
                 }
                 onEndCall()
             }

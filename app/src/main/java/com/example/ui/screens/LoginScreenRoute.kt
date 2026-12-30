@@ -251,12 +251,17 @@ fun LoginScreen(
         signInWithPhoneCredential(credential)
     }
 
+    val latestSignIn by rememberUpdatedState(::signInWithPhoneCredential)
+    val latestHandleError by rememberUpdatedState(::handleAuthException)
+    val latestStartTimer by rememberUpdatedState(::startTimer)
+    val latestFlowStep by rememberUpdatedState(flowStep)
+
     val callbacks = remember {
         object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
             override fun onVerificationCompleted(credential: PhoneAuthCredential) {
                 isOtpRequestSuccess = false
                 credential.smsCode?.let { otpCode = it }
-                signInWithPhoneCredential(credential)
+                latestSignIn(credential)
             }
 
             override fun onVerificationFailed(e: FirebaseException) {
@@ -264,7 +269,7 @@ fun LoginScreen(
                 isOtpRequestSuccess = false
                 verificationId = ""
                 otpStatusMessage = null
-                handleAuthException(e)
+                latestHandleError(e)
             }
 
             override fun onCodeSent(id: String, token: PhoneAuthProvider.ForceResendingToken) {
@@ -274,8 +279,8 @@ fun LoginScreen(
                 isOtpSent = true
                 otpErrorMessage = null
                 otpStatusMessage = context.getString(R.string.login_otp_sent_toast)
-                startTimer()
-                if (flowStep == LoginFlowStep.LOGIN) {
+                latestStartTimer()
+                if (latestFlowStep == LoginFlowStep.LOGIN) {
                     isOtpRequestSuccess = true
                 } else {
                     flowStep = LoginFlowStep.OTP_VERIFY

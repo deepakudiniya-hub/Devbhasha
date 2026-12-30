@@ -185,15 +185,11 @@ fun DreamConsultationCard(
     val colorScheme = MaterialTheme.colorScheme
     val isLongDream = dream.dreamText.length > 220
 
-    val displayAuthor = if (dream.isAnonymous) {
-        context.localizedString(R.string.dream_anonymous_author, isHindi)
-    } else {
-        dream.authorName.trim()
-            .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
-            ?: context.localizedString(R.string.dream_seeker_default, isHindi)
-    }
+    val displayAuthor = dream.authorName.trim()
+        .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
+        ?: context.localizedString(R.string.dream_seeker_default, isHindi)
     val timeLabel = formatDreamRelativeTime(context, dream.timestamp, isHindi = isHindi)
-    val metaLine = if (!dream.isAnonymous && dream.authorCity.isNotBlank()) "${dream.authorCity} · $timeLabel" else timeLabel
+    val metaLine = if (dream.authorCity.isNotBlank()) "${dream.authorCity} · $timeLabel" else timeLabel
 
     Surface(
         onClick = onCardClick,
@@ -210,16 +206,14 @@ fun DreamConsultationCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (!dream.isAnonymous) {
-                    CommunityAuthorAvatar(
-                        name = displayAuthor,
-                        avatarId = dream.authorAvatarId,
-                        photoUrl = dream.authorPhotoUrl,
-                        size = 40.dp,
-                        isHindi = isHindi
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                }
+                CommunityAuthorAvatar(
+                    name = displayAuthor,
+                    avatarId = dream.authorAvatarId,
+                    photoUrl = dream.authorPhotoUrl,
+                    size = 40.dp,
+                    isHindi = isHindi
+                )
+                Spacer(modifier = Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

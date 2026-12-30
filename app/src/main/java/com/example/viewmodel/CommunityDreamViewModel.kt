@@ -220,7 +220,6 @@ class CommunityDreamViewModel(
 
     fun postDream(
         dreamText: String,
-        isAnonymous: Boolean = false,
         onSuccess: () -> Unit
     ) {
         if (_uiState.value.isPostingDream) return
@@ -245,31 +244,26 @@ class CommunityDreamViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isPostingDream = true, errorMessage = null) }
-            val authorName = if (isAnonymous) {
-                "साधक भक्त"
-            } else {
-                userSession.getUserName()
-                    .trim()
-                    .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
-                    ?: "Seeker"
-            }
-            val authorAvatarId = if (isAnonymous) "" else CommunityDreamRepository.sanitizeAvatarId(userSession.getAvatarId())
-            val authorPhotoUrl = if (isAnonymous) "" else cachedSeekerPhotoUrl
+            val authorName = userSession.getUserName()
+                .trim()
+                .takeIf { it.isNotBlank() && !it.equals("Anonymous", ignoreCase = true) }
+                ?: "Seeker"
+            val authorAvatarId = CommunityDreamRepository.sanitizeAvatarId(userSession.getAvatarId())
+            val authorPhotoUrl = cachedSeekerPhotoUrl
 
             val result = repository.postPublicDream(
                 userId = authUid,
                 authorName = authorName,
                 dreamText = trimmed,
-                authorCity = if (isAnonymous) "" else cachedSeekerCity,
+                authorCity = cachedSeekerCity,
                 authorAvatarId = authorAvatarId,
-                authorPhotoUrl = authorPhotoUrl,
-                isAnonymous = isAnonymous
+                authorPhotoUrl = authorPhotoUrl
             )
 
             result.onSuccess {
                 com.example.utils.AnalyticsHelper.logDreamRecorded(
                     source = "community_dream_feed",
-                    isAnonymous = isAnonymous,
+                    isAnonymous = false,
                     categoryTag = ""
                 )
                 _uiState.update {

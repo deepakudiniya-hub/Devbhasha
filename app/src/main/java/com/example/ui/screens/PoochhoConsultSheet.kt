@@ -101,6 +101,7 @@ fun PoochhoProblemConsultSheet(
     onStartChat: (SadhakItem, String) -> Unit,
     onStartCall: (SadhakItem, String) -> Unit,
     onDismiss: () -> Unit,
+    onLowBalance: (() -> Unit)? = null,
     initialCategory: String? = null,
     isHindi: Boolean = false,
     language: String = if (isHindi) "hi" else "en"
@@ -124,6 +125,7 @@ fun PoochhoProblemConsultSheet(
     var currentStep by rememberSaveable { mutableIntStateOf(1) }
     var problemText by rememberSaveable { mutableStateOf("") }
     var isInputFocused by remember { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
     var selectedCategory by rememberSaveable(isHi, initialCategory) {
         mutableStateOf(initialCategory ?: quickProblems.first())
     }
@@ -340,12 +342,30 @@ fun PoochhoProblemConsultSheet(
                             selectedSadhak = if (selectedSadhak?.id == sadhak.id) null else sadhak
                         },
                         onStartChat = { active ->
+                            if (isSubmitting) return@PoochaStepTwoContent
                             HapticFeedbackHelper.playLightTap(haptic)
+                            val balance = com.example.utils.WalletRepository.balanceFlow.value ?: 0.0
+                            val minRate = com.example.utils.Pricing.displayChatRate(active).toDouble()
+                            if (balance < minRate) {
+                                onLowBalance?.invoke()
+                                onDismiss()
+                                return@PoochaStepTwoContent
+                            }
+                            isSubmitting = true
                             onStartChat(active, problemText)
                             onDismiss()
                         },
                         onStartCall = { active ->
+                            if (isSubmitting) return@PoochaStepTwoContent
                             HapticFeedbackHelper.playLightTap(haptic)
+                            val balance = com.example.utils.WalletRepository.balanceFlow.value ?: 0.0
+                            val minRate = com.example.utils.Pricing.displayCallRate(active).toDouble()
+                            if (balance < minRate) {
+                                onLowBalance?.invoke()
+                                onDismiss()
+                                return@PoochaStepTwoContent
+                            }
+                            isSubmitting = true
                             onStartCall(active, problemText)
                             onDismiss()
                         }
